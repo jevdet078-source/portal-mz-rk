@@ -12,18 +12,25 @@
 </head>
 <body>
 <!--
-  Личный кабинет → Моя семья → ЭПЗ ребёнка. Адрес: «ЭПЗ ребёнка.dc.html?iin=<ИИН ребёнка>#vaccination».
-  Постановка «Добавление детей и просмотр ЭПЗ ребёнка», п. 6:
-    6.1 «Назад в раздел Моя семья», заголовок, индикатор «Доступ законного представителя активен», карточка ребёнка
-        (ФИО, ИИН, дата рождения и возраст, пол, группа крови при наличии, МО прикрепления, участок, участковый врач),
-        «Скачать выписку (PDF)», «Поделиться с врачом (QR)»;
-    6.2 вкладки: Все разделы ЭПЗ · Вакцинация (Прививочный паспорт) · Аллергологический анамнез ·
-        Диагнозы и диспансеризация · История приёмов (вкладка — в адресе: #all, #vaccination, #allergy, #dispensary, #visits);
-    6.3 блоки: Антропометрия и развитие, Аллергологический статус, Национальный календарь прививок,
-        Диспансерный учёт и текущие диагнозы, История обращений и приёмов, Лабораторная диагностика;
-    6.4 состояния каждого блока: сведения имеются / отсутствуют («Сведения отсутствуют») / загружаются / ошибка / частично.
-  Ребёнок — из раздела «Моя семья» (FamilyData, localStorage mp-family); без него страница сообщает, что ребёнок не найден.
-  Сценарий сведений в прототипе — sessionStorage mp-epz-child-scn: data | partial | empty | error | slow (панель «Прототип»).
+  Личный кабинет → Моя семья → ЭПЗ ребёнка. Адрес: «ЭПЗ ребёнка.dc.html?iin=<ИИН ребёнка>#visits».
+
+  Постановка «Доработка ЭПЗ ребёнка» (01.12.2026, референс — макет Stitch «stitch_ (7).zip»), план и чек-лист —
+  docs/tz/2026-12-01-epz-rebenka.md:
+    • вверху — липкая плашка паспорта: «ЭПЗ ребёнка», ФИО (переключатель ребёнка, если детей несколько), дата рождения
+      и возраст, «Доступ законного представителя активен», «Скачать выписку (PDF)», «Поделиться с врачом (QR)»;
+      под ней вкладки: Обзор · Приёмы · Выписки · Исследования · Динамическое наблюдение · Скорая помощь ·
+      Вакцинация · Скрининги · Аллергоанамнез (подраздел — в адресе: #visits, #hosp, #diag, #disp, #calls, #vacc, #screen, #allergy);
+    • Обзор — сведения о ребёнке, антропометрия, аллергологический статус, «Разделы ЭПЗ» с числом записей;
+    • подраздел — каркас ЭПЗ гражданина (EpzView): шапка с бейджем количества → поиск и фильтры → таблица с «глазом» →
+      «Показано 1–N из M» и страницы → окно записи по центру (статус, «поле — значение», блоки-аккордеоны, подвал);
+    • фильтры и страница хранятся по ребёнку и подразделу (sessionStorage mp-epz-child-flt): закрыли окно, ушли во вкладку
+      и вернулись — тот же список;
+    • состояния: загрузка, нет записей, нет результатов по фильтрам («Сбросить фильтры»), ошибка («Повторить»),
+      частично заполнено, нет доступа к ЭПЗ ребёнка.
+  Прошлая постановка «Добавление детей и просмотр ЭПЗ ребёнка», п. 6 — сохранено: «Назад в раздел Моя семья», индикатор
+  доступа, сведения о ребёнке (ИИН, пол, группа крови, прикрепление), выписка PDF, QR для врача.
+  Ребёнок — из «Моей семьи» (FamilyData, localStorage mp-family); записи ЭПЗ — ChildEpzData (window.mpChildEpz).
+  Сценарий в прототипе — sessionStorage mp-epz-child-scn: data | partial | empty | slow | error | denied (панель «Прототип»).
 -->
 <x-dc>
 <helmet>
@@ -31,26 +38,27 @@
   :root{
     --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
     --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
-    --green:#38C793;--green-l:#EFFAF6;--green-m:#CBF5E5;--green-dk:#2D9F75;--green-d:#176448;
-    --teal:#35B9E9;--teal-l:#EBFAFF;--teal-m:#C2EFFF;--teal-dk:#1F87AD;--teal-d:#164564;
+    --green:#38C793;--green-l:#EFFAF6;--green-m:#CBF5E5;--green-d:#176448;
+    --teal:#35B9E9;--teal-l:#EBFAFF;--teal-d:#164564;
     --orange:#F17B2C;--orange-l:#FEF3EB;--orange-m:#FFDAC2;--orange-dk:#C2540A;--orange-d:#6E330C;
-    --yellow:#F2AE40;--yellow-l:#FEF7EC;--yellow-m:#FBDFB1;--yellow-d:#693D11;
-    --red:#DF1C41;--red-l:#FDEDF0;--red-m:#F8C9D2;--red-dk:#AF1D38;--red-d:#710E21;
+    --yellow:#F2AE40;--yellow-l:#FEF7EC;--yellow-d:#693D11;
+    --red:#DF1C41;--red-l:#FDEDF0;--red-m:#F8C9D2;--red-d:#710E21;
+    --purple:#6E3FF3;--purple-l:#EEEBFF;
     --stroke:#E2E4E9;--bg:#F6F8FA;
-    --sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-lg:0 16px 40px -12px rgba(14,18,27,.14);--sh-2xl:0 40px 96px -24px rgba(14,18,27,.24);
+    --sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-md:0 8px 16px rgba(10,13,20,.06);--sh-lg:0 16px 32px -12px rgba(10,13,20,.14);--sh-modal:0 24px 48px -12px rgba(10,13,20,.22);
     --hdr:72px;
   }
   *{box-sizing:border-box;}
   body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--bg);-webkit-font-smoothing:antialiased;}
+  button{font-family:inherit;}
   @keyframes mp-fade{from{opacity:0}to{opacity:1}}
+  @keyframes mp-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
   @keyframes mp-slidein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-  @keyframes ez-pop{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
   @keyframes ez-spin{to{transform:rotate(360deg)}}
   @keyframes ez-sh{0%{background-position:-320px 0}100%{background-position:320px 0}}
   @keyframes ez-pulse{0%{box-shadow:0 0 0 0 rgba(56,199,147,.45)}70%{box-shadow:0 0 0 6px rgba(56,199,147,0)}100%{box-shadow:0 0 0 0 rgba(56,199,147,0)}}
-  image-slot{display:block!important;width:100%!important;height:100%!important;}
 
-  /* Раскладка кабинета гражданина: на всю ширину окна, поля 32 (монитор) / 24 (ноутбук, планшет) / 16 px — как у шапки */
+  /* Раскладка кабинета гражданина — как у «Моей семьи» */
   .ez-wrap{padding:28px 32px 80px;}
   @media (max-width:1536px){ .ez-wrap{padding:24px 24px 80px;} }
   .ez-crumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--n400);margin-bottom:24px;}
@@ -59,189 +67,281 @@
   .lk-grid{display:grid;grid-template-columns:clamp(272px,18vw,300px) minmax(0,1fr);gap:24px;align-items:start;}
   @media (max-width:1536px){ .lk-grid{gap:20px;} }
   .cn-host{position:sticky;top:90px;}
-  .ez-main{min-width:0;display:flex;flex-direction:column;gap:16px;animation:mp-fade .2s ease;container-type:inline-size;container-name:ez;}
-
-  /* 6.1 Верхний блок */
+  .ez-main{min-width:0;display:flex;flex-direction:column;gap:16px;animation:mp-fade .2s ease;}
   .ez-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;margin:0 0 -6px -8px;border-radius:8px;font-size:13.5px;line-height:20px;font-weight:500;color:var(--n500);text-decoration:none;transition:background .15s,color .15s;}
   .ez-back i{font-size:18px;}
   .ez-back:hover{background:var(--n200);color:var(--n900);}
-  .ez-head{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;}
-  .ez-title{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;margin:0;}
-  .ez-access{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:999px;background:var(--green-l);border:1px solid var(--green-m);color:var(--green-d);font-size:13px;line-height:18px;font-weight:600;white-space:nowrap;cursor:default;}
-  .ez-access .dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:ez-pulse 2.4s ease-out infinite;}
 
-  .ez-card{background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);min-width:0;}
-  .ez-kid{container-type:inline-size;}
-  .ez-kid-h{display:flex;align-items:center;gap:16px;padding:20px 20px 18px 24px;flex-wrap:wrap;}
-  .ez-ava{width:56px;height:56px;border-radius:16px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;letter-spacing:.02em;flex:0 0 auto;}
-  .ez-kid-name{flex:1;min-width:220px;font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.015em;overflow-wrap:anywhere;}
-  .ez-acts{display:flex;gap:8px;flex-wrap:wrap;}
-  .ez-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border-top:1px solid var(--stroke);}
-  .ez-f{min-width:0;padding:14px 20px 14px 24px;border-right:1px solid var(--stroke);border-bottom:1px solid var(--stroke);}
-  .ez-f dt{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--n400);margin:0 0 4px;}
-  .ez-f dt i{font-size:14px;}
-  .ez-f dd{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
-  .ez-f dd span{color:var(--n500);font-weight:400;}
-  .ez-f.wide{grid-column:span 2;}
-  /* последняя колонка и последняя строка без внутренних линий */
-  .ez-facts .ez-f.r-end{border-right:none;}
-  .ez-facts .ez-f.b-end{border-bottom:none;}
-  @container (min-width:1240px){
-    .ez-facts{grid-template-columns:repeat(8,minmax(0,1fr));}
-    .ez-facts .ez-f{border-bottom:none;}
-    .ez-facts .ez-f.r-end{border-right:1px solid var(--stroke);}
-    .ez-facts .ez-f.last{border-right:none;}
-  }
+  /* ===== Плашка паспорта ребёнка: кто открыт + вкладки подразделов. Липкая — при прокрутке и смене подраздела видно, чей ЭПЗ ===== */
+  .cp-w{position:sticky;top:var(--hdr);z-index:25;}
+  .cp-w::before{content:"";position:absolute;left:0;right:0;top:-16px;bottom:-8px;background:var(--bg);z-index:-1;opacity:0;transition:opacity .15s;}
+  .cp-w.stuck::before{opacity:1;}
+  .cp{background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);transition:box-shadow .15s;}
+  .cp-w.stuck .cp{box-shadow:var(--sh-md);}
+  .cp-h{display:flex;align-items:center;gap:14px;padding:14px 16px 14px 20px;flex-wrap:wrap;}
+  .cp-ava{width:48px;height:48px;border-radius:14px;background:var(--teal-l);color:var(--teal-d);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;letter-spacing:.02em;flex:0 0 auto;}
+  .cp-id{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:3px;}
+  .cp-l1{display:flex;align-items:center;gap:10px;min-width:0;}
+  .cp-tag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;background:var(--primary-lighter);color:var(--primary-darker);font-size:12px;font-weight:600;white-space:nowrap;flex:0 0 auto;}
+  .cp-tag i{font-size:14px;color:var(--primary);}
+  .cp-name{margin:0;min-width:0;font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.015em;color:var(--n900);overflow-wrap:anywhere;}
+  .cp-sw{position:relative;min-width:0;margin-left:-6px;}
+  .cp-swb{display:inline-flex;align-items:center;gap:4px;max-width:100%;margin:0;padding:0 4px 0 6px;border:none;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .12s;}
+  .cp-swb:hover{background:var(--n100);}
+  .cp-swb > span{min-width:0;}
+  .cp-swb i{font-size:20px;color:var(--n400);transition:transform .15s;flex:0 0 auto;}
+  .cp-swb[aria-expanded="true"] i{transform:rotate(180deg);}
+  .cp-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:min(420px,calc(100vw - 48px));background:var(--n0);border:1px solid var(--stroke);border-radius:14px;box-shadow:var(--sh-lg);padding:6px;animation:mp-slidein .14s ease;}
+  .cp-opt{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;border:none;border-radius:10px;background:none;text-align:left;cursor:pointer;}
+  .cp-opt:hover{background:var(--n100);}
+  .cp-opt[aria-current="true"]{background:var(--primary-lighter);}
+  .cp-opt-a{width:36px;height:36px;border-radius:10px;background:var(--n100);color:var(--n600);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex:0 0 auto;}
+  .cp-opt[aria-current="true"] .cp-opt-a{background:var(--n0);color:var(--primary);}
+  .cp-opt-t{flex:1;min-width:0;display:flex;flex-direction:column;}
+  .cp-opt-n{font-size:14px;line-height:20px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
+  .cp-opt-s{font-size:12.5px;line-height:16px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .cp-opt > i{font-size:18px;color:var(--primary);flex:0 0 auto;}
+  .cp-meta{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-size:13px;line-height:18px;color:var(--n500);}
+  .cp-meta b{font-weight:500;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .cp-acc{display:inline-flex;align-items:center;gap:7px;color:var(--green-d);font-weight:500;cursor:default;border-radius:6px;}
+  .cp-acc .dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:ez-pulse 2.4s ease-out infinite;}
+  .cp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;}
+  .cp-acts.ico .ez-btn{width:40px;padding:0;}
+  .cp-acts.ico .cp-bl{display:none;}
+  .cp-tabs{display:flex;gap:0;padding:0 8px;border-top:1px solid var(--stroke);overflow-x:auto;scrollbar-width:none;}
+  .cp-tabs::-webkit-scrollbar{display:none;}
+  .cp-tab{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;height:46px;padding:0 8px;border:none;background:none;color:var(--n500);font-size:13.5px;line-height:20px;font-weight:500;cursor:pointer;white-space:nowrap;text-decoration:none;border-radius:8px 8px 0 0;transition:color .12s,background .12s;}
+  .cp-tab:hover{color:var(--n900);background:var(--n50);}
+  .cp-tab[aria-selected="true"]{color:var(--primary);font-weight:600;}
+  .cp-tab[aria-selected="true"]::after{content:'';position:absolute;left:7px;right:7px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--primary);}
 
   /* Кнопки */
-  .ez-btn{height:40px;padding:0 16px;border-radius:10px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s,opacity .15s;}
-  .ez-btn i{font-size:18px;line-height:1;}
-  .ez-btn.sec{border:1px solid var(--stroke);background:var(--n0);color:var(--n600);box-shadow:var(--sh-xs);}
-  .ez-btn.sec:not([disabled]):hover{background:var(--n100);border-color:var(--n300);color:var(--n900);}
-  .ez-btn.pri{border:1px solid var(--primary);background:var(--primary);color:#fff;font-weight:600;}
+  .ez-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n700);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;flex:0 0 auto;transition:background .12s,border-color .12s,color .12s;box-shadow:var(--sh-xs);text-decoration:none;}
+  .ez-btn:hover{background:var(--n100);}
+  .ez-btn i{font-size:18px;color:var(--n500);}
+  .ez-btn.pri{border-color:var(--primary);background:var(--primary);color:#fff;font-weight:600;}
+  .ez-btn.pri i{color:#fff;}
   .ez-btn.pri:hover{background:var(--primary-dark);border-color:var(--primary-dark);}
-  .ez-btn.sm{height:32px;padding:0 12px;font-size:13px;}
-  .ez-btn.sm i{font-size:16px;}
-  .ez-btn[disabled]{cursor:progress;}
+  .ez-btn.soft{border-color:var(--primary-light);background:var(--primary-lighter);color:var(--primary-darker);}
+  .ez-btn.soft i{color:var(--primary);}
+  .ez-btn.soft:hover{background:#E3E8FF;}
+  .ez-btn[disabled]{cursor:progress;opacity:.7;}
   .ez-spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ez-spin .7s linear infinite;flex:0 0 auto;}
 
-  /* 6.2 Вкладки */
-  .ez-tabs-w{position:sticky;top:var(--hdr);z-index:20;}
-  .ez-tabs-w::before{content:"";position:absolute;left:0;right:0;top:-16px;bottom:-8px;background:var(--bg);z-index:-1;opacity:0;transition:opacity .15s;}
-  .ez-tabs-w.stuck::before{opacity:1;}
-  .ez-tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--n0);border:1px solid var(--stroke);box-shadow:var(--sh-xs);overflow-x:auto;scrollbar-width:none;}
-  .ez-tabs::-webkit-scrollbar{display:none;}
-  .ez-tab{flex:1 0 auto;height:40px;padding:0 14px;border:none;border-radius:10px;background:none;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:var(--n500);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:background .15s,color .15s;}
-  .ez-tab i{font-size:18px;color:var(--n400);transition:color .15s;}
-  .ez-tab:hover{background:var(--n100);color:var(--n900);}
-  .ez-tab[aria-selected="true"]{background:var(--primary);color:#fff;font-weight:600;}
-  .ez-tab[aria-selected="true"] i{color:#fff;}
-  /* ноутбуки: без значков; узкая колонка — пять равных сегментов, длинные названия в две строки */
-  @container ez (max-width:1199px){ .ez-tab i{display:none;} .ez-tab{padding:0 10px;} }
-  @container ez (max-width:1059px){ .ez-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));} .ez-tab{height:48px;white-space:normal;text-align:center;font-size:13px;line-height:16px;padding:0 8px;} }
-  @container ez (max-width:640px){ .ez-tabs{display:flex;} .ez-tab{height:40px;white-space:nowrap;padding:0 12px;} }
-
-  /* 6.3 Блоки */
-  .ez-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;}
-  .ez-grid.one{grid-template-columns:minmax(0,1fr);}
-  .ez-blk{display:flex;flex-direction:column;min-width:0;overflow:hidden;animation:mp-fade .2s ease;container-type:inline-size;container-name:blk;}
-  .ez-blk.wide{grid-column:1 / -1;}
-  .ez-grid.pair .ez-blk.half{height:100%;}
-  @container ez (min-width:1500px){
-    .ez-grid.all{grid-template-columns:repeat(3,minmax(0,1fr));}
-    .ez-grid.all .o-disp{order:3;grid-column:auto;}
-    .ez-grid.all .o-vacc{order:4;}
-    .ez-grid.all .o-visits{order:5;}
-    .ez-grid.all .o-lab{order:6;}
-  }
-  .ez-bh{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 20px;border-bottom:1px solid var(--stroke);}
-  .ez-bic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto;background:var(--primary-lighter);color:var(--primary);}
-  .ez-bt{flex:1;min-width:0;margin:0;font-size:16px;line-height:22px;font-weight:600;letter-spacing:-.01em;}
-  .ez-bm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;font-size:13px;line-height:18px;color:var(--n500);}
-  .ez-bm b{font-weight:500;color:var(--n900);}
-  .ez-mdate{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:default;border-radius:6px;}
-  .ez-mdate i{font-size:15px;color:var(--n400);}
-  .ez-bt{overflow-wrap:anywhere;}
-  .ez-bb{padding:16px 20px 20px;flex:1;}
-  .ez-bb.flush{padding:0;}
-
-  .ez-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;line-height:16px;font-weight:600;white-space:nowrap;}
-  .ez-chip i{font-size:13px;}
+  /* ===== Каркас подраздела — как в ЭПЗ гражданина (EpzView) ===== */
+  .ez{display:flex;flex-direction:column;gap:12px;animation:mp-slidein .2s ease;}
+  .ez-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-top:4px;}
+  .ez-title{display:flex;align-items:center;gap:12px;min-width:0;}
+  .ez-ico{width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:21px;}
+  .ez-h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;color:var(--n900);}
+  .ez-cnt{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--primary-lighter);color:var(--primary);font-size:12.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .ez-hx{display:flex;align-items:center;gap:10px;font-size:13.5px;line-height:20px;color:var(--n500);}
+  .ez-hx b{font-weight:600;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .ez-bar{width:120px;height:6px;border-radius:999px;background:var(--n200);overflow:hidden;}
+  .ez-bar span{display:block;height:100%;border-radius:999px;background:var(--green);}
+  .ez-card{background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);}
+  .ez-cardp{background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);padding:18px 20px;min-width:0;}
+  .ez-cap{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:15px;line-height:20px;font-weight:600;color:var(--n900);}
+  .ez-cap i{font-size:18px;color:var(--primary);}
+  .ez-cap .ez-capx{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:500;color:var(--n500);white-space:nowrap;cursor:default;}
+  .ez-capx i{font-size:15px;color:var(--n400);}
+  .ez-tools{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--stroke);flex-wrap:wrap;}
+  .ez-search{flex:1 1 240px;min-width:200px;position:relative;display:flex;align-items:center;height:40px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);padding:0 6px 0 38px;transition:border-color .12s,box-shadow .12s;}
+  .ez-search:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .ez-search>i{position:absolute;left:12px;font-size:18px;color:var(--n400);pointer-events:none;}
+  .ez-search input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;font-family:inherit;font-size:14px;color:var(--n900);}
+  .ez-search input::placeholder{color:var(--n400);}
+  .ez-search input::-webkit-search-cancel-button{display:none;}
+  .ez-x{width:28px;height:28px;border:none;border-radius:7px;background:none;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .ez-x:hover{background:var(--n100);color:var(--n600);}
+  .ez-dd{position:relative;flex:0 0 auto;}
+  .ez-dd-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n600);font-size:14px;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s;}
+  .ez-dd-btn:hover{background:var(--n100);}
+  .ez-dd-btn>i:first-child{font-size:17px;color:var(--n400);}
+  .ez-chev{font-size:18px;color:var(--n400);transition:transform .15s;}
+  .ez-dd-btn[aria-expanded="true"] .ez-chev{transform:rotate(180deg);}
+  .ez-dd-btn.is-set{border-color:var(--primary-light);background:var(--primary-lighter);color:var(--primary-darker);}
+  .ez-dd-btn.is-set>i{color:var(--primary);}
+  .ez-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:100%;max-height:320px;overflow-y:auto;background:var(--n0);border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-md);padding:6px;animation:mp-slidein .14s ease;}
+  .ez-menu.r{left:auto;right:0;}
+  .ez-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:7px 10px;border:none;border-radius:8px;background:none;color:var(--n700);font-size:14px;text-align:left;cursor:pointer;white-space:nowrap;}
+  .ez-opt:hover{background:var(--n100);}
+  .ez-opt[aria-selected="true"]{color:var(--primary-darker);font-weight:500;}
+  .ez-opt i{margin-left:auto;font-size:18px;color:var(--primary);}
+  .ez-reset{border:none;background:none;padding:6px 4px;border-radius:6px;color:var(--primary);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .ez-reset:hover{color:var(--primary-dark);text-decoration:underline;text-underline-offset:3px;}
+  .ez-scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--n200) transparent;}
+  .ez-tr{display:grid;grid-template-columns:var(--cols);min-width:var(--minw,0);}
+  .ez-thead{background:var(--n50);border-bottom:1px solid var(--stroke);}
+  .ez-th{display:flex;align-items:center;min-height:40px;padding:10px;font-size:12.5px;line-height:16px;font-weight:500;color:var(--n500);min-width:0;}
+  .ez-row{border-top:1px solid var(--stroke);cursor:pointer;transition:background .1s;}
+  .ez-tbody .ez-row:first-child{border-top:none;}
+  .ez-row:hover{background:var(--n100);}
+  .ez-td{padding:12px 10px;font-size:13.5px;line-height:19px;color:var(--n600);min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;}
+  .ez-th:first-child,.ez-td:first-child{padding-left:16px;}
+  .ez-th:last-child,.ez-td:last-child{padding-right:14px;}
+  .ez-td.nw{white-space:nowrap;}
+  .ez-strong{font-weight:600;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .ez-sub{font-size:12.5px;line-height:17px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .ez-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .ez-code{display:inline-block;align-self:flex-start;padding:0 6px;border-radius:6px;background:var(--primary-lighter);color:var(--primary-darker);font-size:12.5px;font-weight:600;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .ez-td .ez-code{margin-bottom:3px;}
+  .ez-pill{display:inline-flex;align-items:center;align-self:flex-start;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;}
   .t-green{background:var(--green-l);color:var(--green-d);}
   .t-blue{background:var(--primary-lighter);color:var(--primary-darker);}
   .t-orange{background:var(--orange-l);color:var(--orange-d);}
   .t-red{background:var(--red-l);color:var(--red-d);}
   .t-gray{background:var(--n100);color:var(--n500);}
   .t-yellow{background:var(--yellow-l);color:var(--yellow-d);}
-  .ez-part{cursor:help;}
-  .ez-miss{color:var(--n400);font-weight:400;cursor:help;}
+  .t-teal{background:var(--teal-l);color:var(--teal-d);}
+  .t-purple{background:var(--purple-l);color:var(--purple);}
+  .ez-miss{color:var(--n400);font-weight:400;cursor:help;align-self:flex-start;}
+  .ez-act{align-items:flex-end;}
+  .ez-th.ez-act{align-items:center;justify-content:flex-end;}
+  .ez-eye{width:34px;height:34px;border:1px solid var(--stroke);border-radius:9px;background:var(--n0);color:var(--n500);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s,border-color .12s;}
+  .ez-eye i{font-size:18px;}
+  .ez-row:hover .ez-eye,.ez-eye:hover{border-color:var(--primary-light);color:var(--primary);}
+  .ez-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--stroke);flex-wrap:wrap;}
+  .ez-count{font-size:13px;line-height:18px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .ez-count b{font-weight:600;color:var(--n900);}
+  .ez-pages{display:flex;align-items:center;gap:4px;}
+  .ez-pg{min-width:32px;height:32px;padding:0 6px;border:1px solid var(--stroke);border-radius:8px;background:var(--n0);color:var(--n600);font-size:13px;font-weight:500;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .12s,border-color .12s;}
+  .ez-pg:not([disabled]):not([aria-current="page"]):hover{background:var(--n100);border-color:var(--n300);}
+  .ez-pg[aria-current="page"]{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;cursor:default;}
+  .ez-pg[disabled]{opacity:.45;cursor:not-allowed;}
+  .ez-pg i{font-size:18px;}
+  .ez-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:44px 24px;gap:0;}
+  .ez-empty-ico{width:48px;height:48px;border-radius:12px;background:var(--n100);color:var(--n400);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:12px;}
+  .ez-empty-ico.err{background:var(--red-l);color:var(--red);}
+  .ez-empty-ico.lock{background:var(--orange-l);color:var(--orange);}
+  .ez-empty-t{font-size:15px;font-weight:600;line-height:20px;color:var(--n900);}
+  .ez-empty-s{margin-top:4px;font-size:13.5px;line-height:20px;color:var(--n500);max-width:440px;}
+  .ez-empty .ez-btn{margin-top:16px;}
+  .ez-sk{display:block;border-radius:6px;background:linear-gradient(90deg,var(--n100) 0,#EDEFF3 40px,var(--n100) 80px) var(--n100);background-size:640px 100%;animation:ez-sh 1.2s linear infinite;}
+  .ez-skr{display:grid;grid-template-columns:var(--cols);min-width:var(--minw,0);border-top:1px solid var(--stroke);}
+  .ez-skr:first-child{border-top:none;}
+  .ez-skr > div{padding:16px 10px;}
+  .ez-skr > div:first-child{padding-left:16px;}
+  .ez-part{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;background:var(--yellow-l);color:var(--yellow-d);font-size:12.5px;font-weight:600;cursor:help;}
+  .ez-part i{font-size:14px;}
 
-  /* состояния блока */
-  .ez-st{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:148px;padding:24px 20px;text-align:center;}
-  .ez-st-ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;}
-  .ez-st-t{font-size:14px;line-height:20px;font-weight:500;color:var(--n500);}
-  .ez-st.err .ez-st-t{color:var(--n900);}
-  .ez-sk{border-radius:6px;background:linear-gradient(90deg,var(--n100) 0,#EDEFF3 40px,var(--n100) 80px) var(--n100);background-size:640px 100%;animation:ez-sh 1.2s linear infinite;}
-  .ez-skel{display:flex;flex-direction:column;gap:12px;padding:20px;}
+  /* Обзор */
+  .ov-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;}
+  .ez-kv{display:grid;grid-template-columns:repeat(var(--kv,3),minmax(0,1fr));gap:14px 20px;}
+  .ez-kv .span2{grid-column:span 2;}
+  .ez-k{font-size:12.5px;line-height:16px;color:var(--n500);}
+  .ez-v{margin-top:3px;font-size:14px;line-height:20px;font-weight:600;color:var(--n900);overflow-wrap:break-word;}
+  .ez-v .ez-pill{white-space:normal;height:auto;min-height:22px;padding:2px 8px;}
+  .ov-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .ov-tile{min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--stroke);display:flex;flex-direction:column;gap:4px;}
+  .ov-tl{font-size:12.5px;line-height:16px;color:var(--n500);}
+  .ov-tv{font-size:20px;line-height:26px;font-weight:700;letter-spacing:-.01em;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .ov-tv small{margin-left:4px;font-size:12.5px;font-weight:500;color:var(--n400);letter-spacing:0;}
+  .ov-tile .ez-pill{margin-top:2px;}
+  .ov-al{display:flex;flex-direction:column;gap:8px;}
+  .ov-ali{display:flex;align-items:flex-start;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid var(--stroke);}
+  .ov-ali.hi{border-color:var(--red-m);background:var(--red-l);}
+  .ov-ali-ic{width:30px;height:30px;border-radius:8px;background:var(--n100);color:var(--n500);display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 auto;}
+  .ov-ali.hi .ov-ali-ic{background:var(--red);color:#fff;}
+  .ov-ali-b{flex:1;min-width:0;}
+  .ov-ali-h{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;}
+  .ov-ali-n{font-size:14px;line-height:20px;font-weight:600;color:var(--n900);}
+  .ov-ali-d{font-size:13px;line-height:18px;color:var(--n600);margin-top:2px;}
+  .ov-ali.hi .ov-ali-d{color:var(--red-d);}
+  .ov-nd{display:flex;align-items:center;gap:10px;padding:14px 0 4px;font-size:14px;line-height:20px;color:var(--n500);}
+  .ov-nd i{font-size:20px;color:var(--n400);}
+  .ov-more{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:4px 6px;margin-left:-6px;border:none;border-radius:6px;background:none;color:var(--primary);font-size:13.5px;font-weight:600;cursor:pointer;}
+  .ov-more:hover{color:var(--primary-dark);background:var(--primary-lighter);}
+  .ov-more i{font-size:16px;}
+  .ov-qh{margin:4px 0 0;font-size:16px;line-height:22px;font-weight:600;color:var(--n900);}
+  .ov-q{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+  .ov-qt{display:flex;align-items:center;gap:12px;min-width:0;padding:14px;background:var(--n0);border:1px solid var(--stroke);border-radius:14px;text-align:left;cursor:pointer;box-shadow:var(--sh-xs);transition:border-color .12s,box-shadow .12s;}
+  .ov-qt:hover{border-color:var(--primary-light);box-shadow:var(--sh-md);}
+  .ov-qt-ic{width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto;}
+  .ov-qt-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+  .ov-qt-t{font-size:14px;line-height:20px;font-weight:600;color:var(--n900);overflow-wrap:anywhere;}
+  .ov-qt-s{font-size:12.5px;line-height:17px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .ov-qt > i{font-size:18px;color:var(--n300);flex:0 0 auto;transition:color .12s,transform .12s;}
+  .ov-qt:hover > i{color:var(--primary);transform:translateX(2px);}
 
-  /* Антропометрия */
-  .ez-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-  @container blk (min-width:640px){ .ez-tiles{grid-template-columns:repeat(4,minmax(0,1fr));} }
-  .ez-tile{min-width:0;padding:14px 16px;border-radius:12px;background:var(--n50);border:1px solid var(--stroke);display:flex;flex-direction:column;gap:6px;}
-  .ez-tile-l{font-size:12.5px;line-height:16px;color:var(--n500);}
-  .ez-tile-v{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
-  .ez-tile-v small{font-size:13px;font-weight:500;color:var(--n500);letter-spacing:0;}
-  .ez-tile .ez-chip{align-self:flex-start;}
-
-  /* Аллергии */
-  .ez-alg{display:flex;flex-direction:column;gap:10px;}
-  .ez-al{display:flex;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--stroke);background:var(--n0);}
-  .ez-al.hi{border-color:var(--red-m);background:var(--red-l);}
-  .ez-al-ic{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:0 0 auto;background:var(--n100);color:var(--n500);}
-  .ez-al.hi .ez-al-ic{background:var(--red);color:#fff;}
-  .ez-al-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
-  .ez-al-h{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;}
-  .ez-al-n{font-size:14.5px;line-height:20px;font-weight:600;color:var(--n900);margin-right:2px;}
-  .ez-al-d{font-size:13.5px;line-height:20px;color:var(--n600);}
-  .ez-al.hi .ez-al-d{color:var(--red-d);}
-
-  /* Таблицы: обводка — border карточки; шапка и ховер строк — внутри */
-  .ez-tw{overflow-x:auto;scrollbar-width:thin;}
-  .ez-tbl{width:100%;border-collapse:collapse;font-size:13.5px;line-height:20px;}
-  .ez-tbl th{padding:10px 12px;background:var(--n50);border-bottom:1px solid var(--stroke);text-align:left;font-size:11px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--n400);white-space:nowrap;}
-  .ez-tbl td{padding:12px;border-bottom:1px solid var(--stroke);vertical-align:top;color:var(--n700);}
-  .ez-tbl tr:last-child td{border-bottom:none;}
-  .ez-tbl td.rs-last{border-bottom:none;}
-  .ez-tbl th:first-child,.ez-tbl td:first-child{padding-left:20px;}
-  .ez-tbl th:last-child,.ez-tbl td:last-child{padding-right:20px;}
-  .ez-tbl tbody tr{transition:background .12s;}
-  .ez-tbl tbody tr:hover td{background:var(--n50);}
-  .ez-tbl .strong{font-weight:500;color:var(--n900);}
-  .ez-tbl .sub{display:block;font-size:12.5px;line-height:18px;color:var(--n500);}
-  .ez-tbl .nw{white-space:nowrap;}
-  .ez-tbl .num{font-variant-numeric:tabular-nums;}
-  .ez-tbl .r{text-align:right;}
-  .ez-tbl td.grp{background:var(--n0);}
-  .ez-tbl tbody.lab td.ind{padding-left:12px;}
-  .ez-tbl tbody.lab tr:hover td.grp{background:var(--n0);}
-  .ez-val-hi{color:var(--orange-dk);font-weight:600;}
-
-  /* Диспансерный учёт */
-  .ez-disp{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:16px;align-items:start;}
-  .ez-hg{padding:16px;border-radius:12px;background:var(--primary-lighter);border:1px solid #E0E6FF;display:flex;flex-direction:column;gap:2px;}
-  .ez-hg-l{font-size:12.5px;line-height:16px;color:var(--primary-darker);opacity:.8;}
-  .ez-hg-v{font-size:26px;line-height:34px;font-weight:700;letter-spacing:-.02em;color:var(--primary);}
-  .ez-dx{display:flex;flex-direction:column;border:1px solid var(--stroke);border-radius:12px;overflow:hidden;}
-  .ez-dx-r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--stroke);transition:background .12s;}
-  .ez-dx-r:last-child{border-bottom:none;}
-  .ez-dx-r:hover{background:var(--n50);}
-  .ez-code{display:inline-flex;align-items:center;justify-content:center;min-width:56px;height:26px;padding:0 8px;border-radius:7px;background:var(--n100);border:1px solid var(--stroke);font-size:12.5px;font-weight:600;color:var(--n700);font-variant-numeric:tabular-nums;}
-  .ez-dx-n{font-size:14px;line-height:20px;font-weight:500;color:var(--n900);}
-  .ez-dx-d{font-size:12.5px;line-height:18px;color:var(--n500);}
-  @container ez (min-width:1500px){ .ez-grid.all .ez-disp{grid-template-columns:minmax(0,1fr);} }
-  @container blk (max-width:480px){ .ez-dx-r{grid-template-columns:auto minmax(0,1fr);align-items:start;} .ez-dx-r > .ez-chip{grid-column:2;justify-self:start;} .ez-code{min-width:52px;} }
+  /* ===== Окно записи — по центру, шапка и подвал закреплены, прокрутка внутри (шаблон ez-dlg ЭПЗ гражданина) ===== */
+  .ez-ov{position:fixed;inset:0;z-index:120;background:rgba(10,13,20,.48);display:flex;align-items:center;justify-content:center;padding:24px;animation:mp-fade .18s ease;color:var(--n900);}
+  .ez-dlg{width:100%;max-width:var(--dw,720px);max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:var(--n0);border-radius:20px;box-shadow:var(--sh-modal);overflow:hidden;outline:none;animation:mp-pop .22s ease;}
+  .ez-dlg-head{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:16px 16px 16px 24px;border-bottom:1px solid var(--stroke);}
+  .ez-dlg-ico{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:22px;}
+  .ez-dlg-t{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere;}
+  .ez-dlg-s{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--n500);overflow-wrap:anywhere;}
+  .ez-close{width:40px;height:40px;border:none;border-radius:10px;background:transparent;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;margin-left:auto;align-self:flex-start;}
+  .ez-close:hover{background:var(--n100);color:var(--n600);}
+  .ez-close i{font-size:22px;}
+  .ez-dlg-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px;display:flex;flex-direction:column;gap:12px;background:var(--n50);scrollbar-width:thin;scrollbar-color:var(--n200) transparent;}
+  .ez-status{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid;}
+  .ez-status i{font-size:22px;flex:0 0 auto;}
+  .ez-status-t{font-size:14px;line-height:20px;font-weight:600;}
+  .ez-status-s{font-size:13px;line-height:18px;color:var(--n600);}
+  .st-green{background:var(--green-l);border-color:var(--green-m);} .st-green i,.st-green .ez-status-t{color:var(--green-d);}
+  .st-blue{background:var(--primary-lighter);border-color:var(--primary-light);} .st-blue i,.st-blue .ez-status-t{color:var(--primary-darker);}
+  .st-orange{background:var(--orange-l);border-color:var(--orange-m);} .st-orange i,.st-orange .ez-status-t{color:var(--orange-d);}
+  .st-red{background:var(--red-l);border-color:var(--red-m);} .st-red i,.st-red .ez-status-t{color:var(--red-d);}
+  .st-yellow{background:var(--yellow-l);border-color:#FBDFB1;} .st-yellow i,.st-yellow .ez-status-t{color:var(--yellow-d);}
+  .st-gray{background:var(--n100);border-color:var(--stroke);} .st-gray i,.st-gray .ez-status-t{color:var(--n600);}
+  .ez-box{background:var(--n0);border:1px solid var(--stroke);border-radius:14px;}
+  .ez-box-p{padding:16px 18px;}
+  .ez-sec-h{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 14px 10px 16px;border:none;border-radius:14px;background:none;text-align:left;cursor:pointer;transition:background .1s;}
+  .ez-sec-h:hover{background:var(--n50);}
+  .ez-sec-h[aria-expanded="true"]{border-radius:14px 14px 0 0;box-shadow:0 1px 0 var(--stroke);}
+  .ez-sec-ico{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:17px;}
+  .ez-sec-t{font-size:14.5px;line-height:20px;font-weight:600;color:var(--n900);}
+  .ez-badge{min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:var(--n100);box-shadow:inset 0 0 0 1px var(--stroke);color:var(--n600);font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;}
+  .ez-sec-chev{margin-left:auto;font-size:20px;color:var(--n400);transition:transform .18s;flex:0 0 auto;}
+  .ez-sec-h[aria-expanded="true"] .ez-sec-chev{transform:rotate(180deg);color:var(--n600);}
+  .ez-sec-b{padding:14px 18px 16px;display:flex;flex-direction:column;gap:12px;animation:mp-slidein .16s ease;}
+  .ez-p{margin:0;font-size:14px;line-height:22px;color:var(--n700);}
+  .ez-li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--stroke);font-size:14px;line-height:20px;color:var(--n700);}
+  .ez-li:first-child{border-top:none;padding-top:0;}
+  .ez-li:last-child{padding-bottom:0;}
+  .ez-li>i{font-size:17px;line-height:20px;flex:0 0 auto;}
+  .ez-li .ez-code{margin-right:8px;}
+  .ez-li .ez-pill{margin-left:auto;flex:0 0 auto;}
+  .ez-vg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+  .ez-vt{border:1px solid var(--stroke);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .ez-vt .ov-tv{font-size:18px;line-height:24px;}
+  .ez-mt{width:100%;border-collapse:collapse;font-size:13.5px;line-height:19px;}
+  .ez-mt th{padding:8px 10px;background:var(--n50);border-bottom:1px solid var(--stroke);text-align:left;font-size:12.5px;font-weight:500;color:var(--n500);white-space:nowrap;}
+  .ez-mt td{padding:9px 10px;border-bottom:1px solid var(--stroke);color:var(--n700);vertical-align:middle;}
+  .ez-mt tr:last-child td{border-bottom:none;}
+  .ez-mt .r{text-align:right;font-variant-numeric:tabular-nums;}
+  .ez-mt .num{font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .ez-mt .hi{color:var(--orange-dk);font-weight:600;}
+  .ez-mt-w{margin:-14px -18px -16px;border-radius:0 0 14px 14px;overflow:hidden;}
+  .ez-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));}
+  .ez-steps li{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;}
+  .ez-steps li+li::before{content:'';position:absolute;top:15px;right:calc(50% + 20px);left:calc(-50% + 20px);height:2px;background:var(--primary-light);}
+  .ez-step-dot{width:32px;height:32px;border-radius:50%;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:16px;margin-bottom:4px;}
+  .ez-step-t{font-size:15px;line-height:20px;font-weight:600;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .ez-dlg-foot{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:14px 24px;border-top:1px solid var(--stroke);background:var(--n0);}
+  .ez-sign{display:inline-flex;align-items:center;gap:6px;margin-right:auto;flex:1 1 auto;min-width:0;font-size:12.5px;line-height:16px;color:var(--n500);}
+  .ez-sign i{font-size:16px;color:var(--green);}
 
   /* Окно QR */
-  .ez-ov{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,13,20,.48);animation:mp-fade .15s ease;}
-  .ez-dlg{width:400px;max-width:100%;background:var(--n0);border-radius:20px;box-shadow:var(--sh-2xl);animation:ez-pop .2s ease;outline:none;overflow:hidden;}
-  .ez-dlg-h{display:flex;align-items:center;gap:8px;padding:18px 16px 0 24px;}
-  .ez-dlg-h h2{flex:1;margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:6px;}
-  .ez-x{width:32px;height:32px;border:none;border-radius:8px;background:none;color:var(--n500);display:inline-flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;padding:0;transition:background .15s,color .15s;}
-  .ez-x:hover{background:var(--n100);color:var(--n900);}
+  .qr-dlg{width:400px;max-width:100%;background:var(--n0);border-radius:20px;box-shadow:var(--sh-modal);animation:mp-pop .2s ease;outline:none;overflow:hidden;}
+  .qr-h{display:flex;align-items:center;gap:8px;padding:18px 16px 0 24px;}
+  .qr-h h2{flex:1;margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:6px;}
   .ez-info{width:24px;height:24px;border:none;border-radius:6px;background:none;color:var(--n400);display:inline-flex;align-items:center;justify-content:center;font-size:17px;cursor:help;padding:0;}
   .ez-info:hover{background:var(--n100);color:var(--n600);}
   .ez-qr{margin:20px auto 0;width:232px;height:232px;padding:8px;border-radius:16px;border:1px solid var(--stroke);background:#fff;}
-  
-  .ez-qr-n{margin:14px 24px 0;text-align:center;font-size:15px;line-height:22px;font-weight:600;}
+  .ez-qr-n{margin:14px 24px 0;text-align:center;font-size:15px;line-height:22px;font-weight:600;overflow-wrap:anywhere;}
   .ez-qr-i{margin:2px 24px 0;text-align:center;font-size:13px;line-height:18px;color:var(--n500);font-variant-numeric:tabular-nums;}
-  .ez-dlg-f{display:flex;padding:20px 24px 24px;}
-  .ez-dlg-f .ez-btn{flex:1;}
+  .qr-f{display:flex;padding:20px 24px 24px;}
+  .qr-f .ez-btn{flex:1;}
 
-  .ez-toast{position:fixed;right:28px;bottom:96px;z-index:80;display:flex;align-items:center;gap:10px;max-width:380px;padding:12px 16px 12px 14px;background:var(--n0);border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);font-size:14px;line-height:20px;font-weight:500;animation:mp-slidein .2s ease;}
+  .ez-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:130;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:12px 16px 12px 14px;background:var(--n900);color:#fff;border-radius:12px;box-shadow:var(--sh-lg);font-size:14px;line-height:20px;font-weight:500;animation:mp-slidein .2s ease;}
+  .ez-toast i{font-size:20px;flex:0 0 auto;}
 
-  .ez-btn:focus-visible,.ez-tab:focus-visible,.ez-back:focus-visible,.ez-x:focus-visible,.ez-info:focus-visible,.ez-access:focus-visible,.pp-btn:focus-visible,.ez-crumbs a:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .ez-btn:focus-visible,.cp-tab:focus-visible,.cp-swb:focus-visible,.cp-opt:focus-visible,.ez-back:focus-visible,.ez-x:focus-visible,.ez-info:focus-visible,.cp-acc:focus-visible,.pp-btn:focus-visible,.ez-crumbs a:focus-visible,
+  .ez-eye:focus-visible,.ez-dd-btn:focus-visible,.ez-opt:focus-visible,.ez-close:focus-visible,.ez-sec-h:focus-visible,.ez-reset:focus-visible,.ez-pg:focus-visible,.ov-qt:focus-visible,.ov-more:focus-visible,.ez-miss:focus-visible,.ez-part:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
 
-  .hm-tip{position:fixed;z-index:300;max-width:300px;padding:8px 11px;border-radius:10px;background:var(--n900);color:#fff;font:500 13px/1.45 'Inter',system-ui,sans-serif;letter-spacing:-.003em;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease;}
+  .hm-tip{position:fixed;z-index:300;max-width:320px;padding:8px 11px;border-radius:10px;background:var(--n900);color:#fff;font:500 13px/1.45 'Inter',system-ui,sans-serif;letter-spacing:-.003em;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease;}
   .hm-tip.on{opacity:1;transform:none;}
 
   .pp{position:fixed;left:20px;bottom:20px;z-index:50;background:#fff;border:1px solid var(--stroke);border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;}
@@ -252,28 +352,36 @@
   .pp-btn:hover{background:var(--n50);border-color:var(--n300);}
   .pp-btn[aria-checked="true"]{background:var(--primary-lighter);border-color:var(--primary-light);color:var(--primary-darker);}
 
+  @media (max-width:1280px){ .ov-q{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @media (max-width:1100px){ .ez-kv{--kv:2 !important;} .ez-kv .span2{grid-column:span 2;} }
   @media (max-width:1024px){
     .ez-wrap{padding:20px 24px 80px;}
     .lk-grid{grid-template-columns:minmax(0,1fr);gap:20px;}
     .cn-host{position:static;}
+    .cp-w{position:static;}
   }
-  @container ez (max-width:860px){
-    .ez-grid{grid-template-columns:minmax(0,1fr);}
-    .ez-facts{grid-template-columns:repeat(2,minmax(0,1fr));}
-    .ez-disp{grid-template-columns:minmax(0,1fr);}
-  }
+  @media (max-width:860px){ .ov-two{grid-template-columns:minmax(0,1fr);} .ez-vg{grid-template-columns:repeat(2,minmax(0,1fr));} }
   @media (max-width:640px){
     .ez-wrap{padding:16px 16px 80px;}
     .ez-crumbs{margin-bottom:16px;}
-    .ez-title{font-size:20px;line-height:28px;}
-    .ez-kid-h{padding:16px;}
-    .ez-acts{width:100%;}
-    .ez-acts .ez-btn{flex:1;padding:0 10px;}
-    .ez-f{padding:12px 16px;}
-    .ez-bh{padding:12px 16px;}
-    .ez-bb{padding:14px 16px 16px;}
-    .ez-tbl th:first-child,.ez-tbl td:first-child{padding-left:16px;}
-    .ez-toast{left:16px;right:16px;bottom:80px;max-width:none;}
+    .cp-h{padding:14px 14px 12px;}
+    .cp-l1{flex-wrap:wrap;row-gap:4px;}
+    .ez-h1{font-size:20px;line-height:26px;}
+    .ez-search{flex-basis:100%;}
+    .ez-dd{flex:1 1 auto;}
+    .ez-dd-btn{width:100%;}
+    .ov-q{grid-template-columns:minmax(0,1fr);}
+    .ez-kv{--kv:1 !important;} .ez-kv .span2{grid-column:auto;}
+    .ez-ov{padding:0;align-items:stretch;}
+    .ez-dlg{max-width:none;max-height:none;height:100%;border-radius:0;}
+    .ez-dlg-head{padding:12px 8px 12px 16px;}
+    .ez-dlg-body{padding:14px 16px;}
+    .ez-dlg-foot{padding:12px 16px;flex-wrap:wrap;}
+    .ez-sign{flex-basis:100%;}
+    .ez-dlg-foot .ez-btn{flex:1 1 0;padding:0 10px;}
+    .ez-dlg-foot .ez-btn:last-child{display:none;}
+    .ez-steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px;}
+    .ez-steps li:nth-child(3)::before{display:none;}
     .pp{left:16px;bottom:16px;}
   }
 </style>
@@ -282,284 +390,270 @@
 <div style="min-height:100vh;">
   <div class="ez-hdr" style="position:sticky;top:0;z-index:40;"><dc-import name="Header" variant="account" layout="wide" hint-size="100%,70px"></dc-import></div>
   <dc-import name="FamilyData" hint-size="0px,0px"></dc-import>
+  <dc-import name="ChildEpzData" hint-size="0px,0px"></dc-import>
 
   <div class="ez-wrap">
     <nav class="ez-crumbs" aria-label="Навигационная цепочка">
       <a href="Портал Минздрава - Главная.dc.html">Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
       <a href="Личный кабинет.dc.html">Личный кабинет</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
       <a href="Моя семья.dc.html">Моя семья</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
-      <span aria-current="page" style="color:var(--n700);font-weight:500;">ЭПЗ ребёнка</span>
+      <sc-if value="{{ inSec }}" hint-placeholder-val="{{ false }}">
+        <a href="{{ ovHref }}" onClick="{{ goOverview }}">ЭПЗ ребёнка</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+        <span aria-current="page" style="color:var(--n700);font-weight:500;">{{ secLabel }}</span>
+      </sc-if>
+      <sc-if value="{{ onOverview }}" hint-placeholder-val="{{ true }}">
+        <span aria-current="page" style="color:var(--n700);font-weight:500;">ЭПЗ ребёнка</span>
+      </sc-if>
     </nav>
 
     <div class="lk-grid">
       <aside class="cn-host">
-        <dc-import name="CitizenNav" active="family" hint-size="300px,560px"></dc-import>
+        <dc-import name="CitizenNav" active="family" epz="0" hint-size="300px,560px"></dc-import>
       </aside>
 
       <main class="ez-main">
         <a class="ez-back" href="Моя семья.dc.html"><i class="ri-arrow-left-line" aria-hidden="true"></i>Назад в раздел Моя семья</a>
-        <div class="ez-head">
-          <h1 class="ez-title">Электронный паспорт здоровья (ЭПЗ) ребёнка</h1>
-          <sc-if value="{{ hasKid }}" hint-placeholder-val="{{ true }}">
-            <span class="ez-access" tabIndex="0" data-tip="{{ accessTip }}"><span class="dot" aria-hidden="true"></span>Доступ законного представителя активен</span>
-          </sc-if>
-        </div>
 
         <sc-if value="{{ noKid }}" hint-placeholder-val="{{ false }}">
-          <div class="ez-card ez-st" style="min-height:240px;">
-            <span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-user-search-line"></i></span>
-            <div class="ez-st-t" style="color:var(--n900);">Ребёнок не найден в разделе «Моя семья»</div>
+          <div class="ez-card ez-empty" style="min-height:260px;justify-content:center;">
+            <span class="ez-empty-ico" aria-hidden="true"><i class="ri-user-search-line"></i></span>
+            <div class="ez-empty-t">Ребёнок не найден в разделе «Моя семья»</div>
+            <a class="ez-btn" href="Моя семья.dc.html">Перейти в «Моя семья»</a>
           </div>
         </sc-if>
 
         <sc-if value="{{ hasKid }}" hint-placeholder-val="{{ true }}">
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <!-- Карточка ребёнка -->
-            <section class="ez-card ez-kid" aria-label="Сведения о ребёнке">
-              <div class="ez-kid-h">
-                <span class="{{ avaCls }}" aria-hidden="true">{{ ini }}</span>
-                <div class="ez-kid-name">{{ fio }}</div>
-                <div class="ez-acts">
-                  <button type="button" class="ez-btn sec" onClick="{{ pdf }}" disabled="{{ pdfBusy }}">
-                    <sc-if value="{{ pdfBusy }}" hint-placeholder-val="{{ false }}"><span class="ez-spin" aria-hidden="true"></span>Формирование…</sc-if>
-                    <sc-if value="{{ pdfIdle }}" hint-placeholder-val="{{ true }}"><i class="ri-file-download-line" aria-hidden="true"></i>Скачать выписку (PDF)</sc-if>
-                  </button>
-                  <button type="button" class="ez-btn sec" onClick="{{ openQr }}" aria-haspopup="dialog"><i class="ri-qr-code-line" aria-hidden="true"></i>Поделиться с врачом (QR)</button>
+          <!-- Паспорт ребёнка: кто открыт + подразделы -->
+          <div class="{{ cpWrapCls }}" ref="{{ cpRef }}">
+            <section class="cp" aria-label="Электронный паспорт здоровья ребёнка">
+              <div class="cp-h">
+                <span class="cp-ava" aria-hidden="true">{{ ini }}</span>
+                <div class="cp-id">
+                  <div class="cp-l1">
+                    <sc-if value="{{ oneKid }}" hint-placeholder-val="{{ false }}"><h1 class="cp-name">{{ fio }}</h1></sc-if>
+                    <sc-if value="{{ manyKids }}" hint-placeholder-val="{{ true }}">
+                      <div class="cp-sw">
+                        <h1 class="cp-name"><button type="button" class="cp-swb" aria-haspopup="listbox" aria-expanded="{{ swOpen }}" onClick="{{ swToggle }}" data-tip="{{ swTip }}"><span>{{ fio }}</span><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button></h1>
+                        <sc-if value="{{ swOpen }}" hint-placeholder-val="{{ false }}">
+                          <div class="cp-menu" role="listbox" aria-label="Дети">
+                            <sc-for list="{{ kids }}" as="k" hint-placeholder-count="3">
+                              <button type="button" class="cp-opt" role="option" aria-selected="{{ k.cur }}" aria-current="{{ k.cur }}" onClick="{{ k.onClick }}">
+                                <span class="cp-opt-a" aria-hidden="true">{{ k.ini }}</span>
+                                <span class="cp-opt-t"><span class="cp-opt-n">{{ k.fio }}</span><span class="cp-opt-s">{{ k.sub }}</span></span>
+                                <sc-if value="{{ k.isCur }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line" aria-hidden="true"></i></sc-if>
+                              </button>
+                            </sc-for>
+                          </div>
+                        </sc-if>
+                      </div>
+                    </sc-if>
+                  </div>
+                  <div class="cp-meta">
+                    <span class="cp-tag" tabIndex="0" data-tip="Открыт электронный паспорт здоровья ребёнка"><i class="ri-parent-line" aria-hidden="true"></i>ЭПЗ ребёнка</span>
+                    <span>Дата рождения <b>{{ dob }}</b> · {{ age }}</span>
+                    <sc-if value="{{ access }}" hint-placeholder-val="{{ true }}"><span class="cp-acc" tabIndex="0" data-tip="Вы можете просматривать ЭПЗ ребёнка как законный представитель"><span class="dot" aria-hidden="true"></span>Доступ законного представителя активен</span></sc-if>
+                  </div>
                 </div>
+                <sc-if value="{{ access }}" hint-placeholder-val="{{ true }}">
+                  <div class="{{ actsCls }}">
+                    <button type="button" class="ez-btn" onClick="{{ pdf }}" disabled="{{ pdfBusy }}" aria-label="Скачать выписку (PDF)" data-tip="{{ pdfTip }}">
+                      <sc-if value="{{ pdfBusy }}" hint-placeholder-val="{{ false }}"><span class="ez-spin" aria-hidden="true"></span><span class="cp-bl">Формирование…</span></sc-if>
+                      <sc-if value="{{ pdfIdle }}" hint-placeholder-val="{{ true }}"><i class="ri-file-download-line" aria-hidden="true"></i><span class="cp-bl">Скачать выписку (PDF)</span></sc-if>
+                    </button>
+                    <button type="button" class="ez-btn" onClick="{{ openQr }}" aria-haspopup="dialog" aria-label="Поделиться с врачом (QR)" data-tip="{{ qrBtnTip }}"><i class="ri-qr-code-line" aria-hidden="true"></i><span class="cp-bl">Поделиться с врачом (QR)</span></button>
+                  </div>
+                </sc-if>
               </div>
-              <dl class="ez-facts">
-                <sc-for list="{{ facts }}" as="f" hint-placeholder-count="7">
-                  <div class="{{ f.cls }}"><dt>{{ f.label }}</dt><dd>{{ f.value }}<sc-if value="{{ f.hasSub }}" hint-placeholder-val="{{ false }}"> <span>· {{ f.sub }}</span></sc-if></dd></div>
-                </sc-for>
-              </dl>
+              <sc-if value="{{ access }}" hint-placeholder-val="{{ true }}">
+                <nav class="cp-tabs" role="tablist" aria-label="Подразделы ЭПЗ ребёнка">
+                  <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="9">
+                    <a class="cp-tab" role="tab" id="{{ t.domId }}" href="{{ t.href }}" aria-selected="{{ t.sel }}" tabIndex="{{ t.tabIndex }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}">{{ t.label }}</a>
+                  </sc-for>
+                </nav>
+              </sc-if>
             </section>
+          </div>
 
-            <!-- 6.2 Навигация по ЭПЗ -->
-            <div class="{{ tabsWrapCls }}" ref="{{ tabsRef }}">
-              <div class="ez-tabs" role="tablist" aria-label="Разделы ЭПЗ">
-                <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
-                  <button type="button" class="ez-tab" role="tab" id="{{ t.domId }}" aria-selected="{{ t.sel }}" aria-controls="ez-panel" tabIndex="{{ t.tabIndex }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}"><i class="{{ t.icon }}" aria-hidden="true"></i>{{ t.label }}</button>
-                </sc-for>
+          <!-- Нет доступа к ЭПЗ ребёнка -->
+          <sc-if value="{{ denied }}" hint-placeholder-val="{{ false }}">
+            <div class="ez-card ez-empty" style="min-height:300px;justify-content:center;">
+              <span class="ez-empty-ico lock" aria-hidden="true"><i class="ri-lock-2-line"></i></span>
+              <div class="ez-empty-t">Нет доступа к ЭПЗ ребёнка</div>
+              <div class="ez-empty-s">Права законного представителя не подтверждены. Обратитесь в медицинскую организацию прикрепления ребёнка</div>
+              <a class="ez-btn" href="Моя семья.dc.html"><i class="ri-arrow-left-line" aria-hidden="true"></i>Вернуться в «Моя семья»</a>
+            </div>
+          </sc-if>
+
+          <!-- ===== Обзор ===== -->
+          <sc-if value="{{ ovShow }}" hint-placeholder-val="{{ true }}">
+            <div class="ez" role="tabpanel" aria-labelledby="cp-tab-overview">
+              <sc-if value="{{ ovLoading }}" hint-placeholder-val="{{ false }}">
+                <div class="ez-cardp" aria-busy="true" aria-label="Загрузка"><span class="ez-sk" style="height:18px;width:180px;margin-bottom:16px;"></span><span class="ez-sk" style="height:44px;"></span></div>
+                <div class="ov-two"><div class="ez-cardp"><span class="ez-sk" style="height:150px;"></span></div><div class="ez-cardp"><span class="ez-sk" style="height:150px;"></span></div></div>
+              </sc-if>
+              <sc-if value="{{ ovError }}" hint-placeholder-val="{{ false }}">
+                <div class="ez-card ez-empty" role="alert">
+                  <span class="ez-empty-ico err" aria-hidden="true"><i class="ri-error-warning-line"></i></span>
+                  <div class="ez-empty-t">Не удалось загрузить сведения</div>
+                  <div class="ez-empty-s">Сервис ЭПЗ временно недоступен</div>
+                  <button type="button" class="ez-btn" onClick="{{ ovRetry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button>
+                </div>
+              </sc-if>
+              <sc-if value="{{ ovOk }}" hint-placeholder-val="{{ true }}">
+                <div class="ez-cardp">
+                  <div class="ez-cap"><i class="ri-user-heart-line" aria-hidden="true"></i>Сведения о ребёнке</div>
+                  <div class="ez-kv" style="--kv:4;">
+                    <sc-for list="{{ facts }}" as="f" hint-placeholder-count="6"><div class="{{ f.cls }}"><div class="ez-k">{{ f.k }}</div><div class="ez-v">{{ f.v }}</div></div></sc-for>
+                  </div>
+                </div>
+                <div class="ov-two">
+                  <div class="ez-cardp">
+                    <div class="ez-cap"><i class="ri-ruler-2-line" aria-hidden="true"></i>Антропометрия и развитие
+                      <sc-if value="{{ anHas }}" hint-placeholder-val="{{ true }}"><span class="ez-capx" tabIndex="0" data-tip="Дата измерения"><i class="ri-calendar-line" aria-hidden="true"></i>{{ anDate }}</span></sc-if>
+                    </div>
+                    <sc-if value="{{ anHas }}" hint-placeholder-val="{{ true }}">
+                      <div class="ov-tiles">
+                        <sc-for list="{{ anTiles }}" as="m" hint-placeholder-count="4">
+                          <div class="ov-tile">
+                            <span class="ov-tl">{{ m.l }}</span>
+                            <sc-if value="{{ m.has }}" hint-placeholder-val="{{ true }}"><span class="ov-tv">{{ m.v }}<small>{{ m.u }}</small></span><span class="{{ m.flagCls }}">{{ m.flag }}</span></sc-if>
+                            <sc-if value="{{ m.miss }}" hint-placeholder-val="{{ false }}"><span class="ov-tv ez-miss" tabIndex="0" data-tip="{{ missTip }}" style="font-weight:500;">—</span></sc-if>
+                          </div>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ anNone }}" hint-placeholder-val="{{ false }}"><div class="ov-nd"><i class="ri-inbox-line" aria-hidden="true"></i>Сведения отсутствуют</div></sc-if>
+                  </div>
+                  <div class="ez-cardp">
+                    <div class="ez-cap"><i class="ri-alert-line" aria-hidden="true" style="{{ alCapIc }}"></i>Аллергологический статус</div>
+                    <sc-if value="{{ alHas }}" hint-placeholder-val="{{ true }}">
+                      <div class="ov-al">
+                        <sc-for list="{{ alTop }}" as="a" hint-placeholder-count="2">
+                          <div class="{{ a.cls }}">
+                            <span class="ov-ali-ic" aria-hidden="true"><i class="{{ a.icon }}"></i></span>
+                            <div class="ov-ali-b">
+                              <div class="ov-ali-h"><span class="ov-ali-n">{{ a.name }}</span><span class="{{ a.riskCls }}">{{ a.risk }}</span></div>
+                              <div class="ov-ali-d">{{ a.reaction }}</div>
+                            </div>
+                          </div>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ alNone }}" hint-placeholder-val="{{ false }}"><div class="ov-nd"><i class="ri-shield-check-line" aria-hidden="true"></i>Аллергические реакции не зарегистрированы</div></sc-if>
+                  </div>
+                </div>
+                <h2 class="ov-qh">Разделы ЭПЗ</h2>
+                <div class="ov-q">
+                  <sc-for list="{{ quick }}" as="q" hint-placeholder-count="8">
+                    <button type="button" class="ov-qt" onClick="{{ q.onClick }}">
+                      <span class="ov-qt-ic" aria-hidden="true"><i class="{{ q.icon }}"></i></span>
+                      <span class="ov-qt-b"><span class="ov-qt-t">{{ q.label }}</span><span class="ov-qt-s">{{ q.sub }}</span></span>
+                      <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+                    </button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <!-- ===== Подраздел: шапка → поиск и фильтры → таблица с «глазом» → страницы ===== -->
+          <sc-if value="{{ secShow }}" hint-placeholder-val="{{ false }}">
+            <div class="ez" role="tabpanel" aria-labelledby="{{ panelBy }}">
+              <div class="ez-head">
+                <div class="ez-title">
+                  <span class="ez-ico" aria-hidden="true"><i class="{{ secIcon }}"></i></span>
+                  <h2 class="ez-h1">{{ secTitle }}</h2>
+                  <sc-if value="{{ secReady }}" hint-placeholder-val="{{ true }}"><span class="ez-cnt">{{ secCount }}</span></sc-if>
+                  <sc-if value="{{ secPartial }}" hint-placeholder-val="{{ false }}"><span class="ez-part" tabIndex="0" data-tip="Часть сведений не передана медицинской организацией"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if>
+                </div>
+                <sc-if value="{{ secHasX }}" hint-placeholder-val="{{ false }}">
+                  <div class="ez-hx"><span>Выполнено <b>{{ secX }}</b></span><span class="ez-bar" aria-hidden="true"><span style="{{ secXBar }}"></span></span></div>
+                </sc-if>
+              </div>
+              <div class="ez-card">
+                <sc-if value="{{ secToolsOn }}" hint-placeholder-val="{{ true }}">
+                  <div class="ez-tools">
+                    <label class="ez-search">
+                      <i class="ri-search-line" aria-hidden="true"></i>
+                      <input type="search" value="{{ fq }}" onInput="{{ onQ }}" placeholder="{{ ph }}" aria-label="{{ ph }}">
+                      <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="ez-x" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-line" style="font-size:18px;" aria-hidden="true"></i></button></sc-if>
+                    </label>
+                    <sc-for list="{{ dds }}" as="d" hint-placeholder-count="2">
+                      <div class="ez-dd">
+                        <button type="button" class="{{ d.cls }}" aria-haspopup="listbox" aria-expanded="{{ d.exp }}" onClick="{{ d.onToggle }}"><i class="{{ d.icon }}" aria-hidden="true"></i><span>{{ d.text }}</span><i class="ri-arrow-down-s-line ez-chev" aria-hidden="true"></i></button>
+                        <sc-if value="{{ d.open }}" hint-placeholder-val="{{ false }}">
+                          <div class="{{ d.menuCls }}" role="listbox" aria-label="{{ d.label }}">
+                            <sc-for list="{{ d.opts }}" as="o"><button type="button" class="ez-opt" role="option" aria-selected="{{ o.sel }}" onClick="{{ o.onClick }}">{{ o.label }}<sc-if value="{{ o.isSel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line" aria-hidden="true"></i></sc-if></button></sc-for>
+                          </div>
+                        </sc-if>
+                      </div>
+                    </sc-for>
+                    <sc-if value="{{ hasFilter }}" hint-placeholder-val="{{ false }}"><button type="button" class="ez-reset" onClick="{{ resetF }}">Сбросить</button></sc-if>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ secLoading }}" hint-placeholder-val="{{ false }}">
+                  <div class="ez-scroll" style="{{ tVars }}" aria-busy="true" aria-label="Загрузка">
+                    <div class="ez-tr ez-thead"><sc-for list="{{ tHead }}" as="c"><div class="ez-th">{{ c }}</div></sc-for><div class="ez-th ez-act">Действие</div></div>
+                    <sc-for list="{{ sk }}" as="z" hint-placeholder-count="5"><div class="ez-skr"><sc-for list="{{ z.cells }}" as="w"><div><span class="ez-sk" style="{{ w }}"></span></div></sc-for></div></sc-for>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ secError }}" hint-placeholder-val="{{ false }}">
+                  <div class="ez-empty" role="alert">
+                    <span class="ez-empty-ico err" aria-hidden="true"><i class="ri-error-warning-line"></i></span>
+                    <div class="ez-empty-t">Не удалось загрузить сведения</div>
+                    <div class="ez-empty-s">Сервис ЭПЗ временно недоступен</div>
+                    <button type="button" class="ez-btn" onClick="{{ secRetry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ secEmpty }}" hint-placeholder-val="{{ false }}">
+                  <div class="ez-empty">
+                    <span class="ez-empty-ico" aria-hidden="true"><i class="{{ secIcon }}"></i></span>
+                    <div class="ez-empty-t">{{ emptyT }}</div>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ secNoMatch }}" hint-placeholder-val="{{ false }}">
+                  <div class="ez-empty">
+                    <span class="ez-empty-ico" aria-hidden="true"><i class="ri-search-line"></i></span>
+                    <div class="ez-empty-t">Ничего не найдено</div>
+                    <div class="ez-empty-s">Измените запрос или условия фильтров</div>
+                    <button type="button" class="ez-btn" onClick="{{ resetF }}"><i class="ri-filter-off-line" aria-hidden="true"></i>Сбросить фильтры</button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ secRows }}" hint-placeholder-val="{{ true }}">
+                  <div class="ez-scroll" style="{{ tVars }}">
+                    <div class="ez-tr ez-thead"><sc-for list="{{ tHead }}" as="c"><div class="ez-th">{{ c }}</div></sc-for><div class="ez-th ez-act">Действие</div></div>
+                    <div class="ez-tbody">
+                      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+                        <div class="ez-tr ez-row" onClick="{{ r.onOpen }}">
+                          <sc-for list="{{ r.cells }}" as="c">
+                            <div class="{{ c.tdCls }}">
+                              <sc-if value="{{ c.isCode }}" hint-placeholder-val="{{ false }}"><span class="ez-code">{{ c.code }}</span></sc-if>
+                              <sc-if value="{{ c.isTxt }}" hint-placeholder-val="{{ true }}"><span class="{{ c.aCls }}" data-tip="{{ c.tip }}">{{ c.a }}</span></sc-if>
+                              <sc-if value="{{ c.isPill }}" hint-placeholder-val="{{ false }}"><span class="{{ c.pillCls }}">{{ c.pill }}</span></sc-if>
+                              <sc-if value="{{ c.isMiss }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" tabIndex="0" data-tip="{{ c.missTip }}">—</span></sc-if>
+                              <sc-if value="{{ c.hasB }}" hint-placeholder-val="{{ false }}"><span class="ez-sub">{{ c.b }}</span></sc-if>
+                            </div>
+                          </sc-for>
+                          <div class="ez-td ez-act"><button type="button" class="ez-eye" data-rid="{{ r.rid }}" aria-label="{{ r.aria }}" data-tip="Просмотр" onClick="{{ r.onOpen }}"><i class="ri-eye-line" aria-hidden="true"></i></button></div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </div>
+                  <div class="ez-foot">
+                    <span class="ez-count">Показано <b>{{ shown }}</b> из <b>{{ total }}</b></span>
+                    <sc-if value="{{ hasPages }}" hint-placeholder-val="{{ true }}">
+                      <nav class="ez-pages" aria-label="Страницы">
+                        <button type="button" class="ez-pg" disabled="{{ prevOff }}" onClick="{{ prevPg }}" aria-label="Предыдущая страница"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></button>
+                        <sc-for list="{{ pages }}" as="p" hint-placeholder-count="2"><button type="button" class="ez-pg" aria-current="{{ p.cur }}" aria-label="{{ p.aria }}" onClick="{{ p.onClick }}">{{ p.n }}</button></sc-for>
+                        <button type="button" class="ez-pg" disabled="{{ nextOff }}" onClick="{{ nextPg }}" aria-label="Следующая страница"><i class="ri-arrow-right-s-line" aria-hidden="true"></i></button>
+                      </nav>
+                    </sc-if>
+                  </div>
+                </sc-if>
               </div>
             </div>
-
-            <!-- 6.3 Медицинские сведения -->
-            <div class="{{ gridCls }}" id="ez-panel" role="tabpanel" aria-labelledby="{{ panelBy }}">
-
-              <!-- Антропометрия и развитие -->
-              <sc-if value="{{ B.anthro.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.anthro.cls }}" aria-labelledby="ez-h-anthro">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true"><i class="ri-ruler-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-anthro">Антропометрия и развитие</h2>
-                    <div class="ez-bm">
-                      <sc-if value="{{ B.anthro.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if>
-                      <sc-if value="{{ B.anthro.ok }}" hint-placeholder-val="{{ true }}"><span class="ez-mdate" tabIndex="0" data-tip="Дата измерения" aria-label="Дата измерения {{ anthro.date }}"><i class="ri-calendar-line" aria-hidden="true"></i><b class="num">{{ anthro.date }}</b></span></sc-if>
-                    </div>
-                  </header>
-                  <sc-if value="{{ B.anthro.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><div class="ez-tiles"><sc-for list="{{ sk4 }}" as="z" hint-placeholder-count="4"><span class="ez-sk" style="height:96px;border-radius:12px;"></span></sc-for></div></div></sc-if>
-                  <sc-if value="{{ B.anthro.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.anthro.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.anthro.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.anthro.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-bb">
-                      <div class="ez-tiles">
-                        <sc-for list="{{ anthro.tiles }}" as="m" hint-placeholder-count="4">
-                          <div class="ez-tile">
-                            <span class="ez-tile-l">{{ m.label }}</span>
-                            <sc-if value="{{ m.has }}" hint-placeholder-val="{{ true }}">
-                              <span class="ez-tile-v">{{ m.value }}<small>{{ m.unit }}</small></span>
-                              <span class="{{ m.chipCls }}">{{ m.flag }}</span>
-                            </sc-if>
-                            <sc-if value="{{ m.miss }}" hint-placeholder-val="{{ false }}">
-                              <span class="ez-tile-v ez-miss" data-tip="{{ missTip }}" style="font-weight:500;">—</span>
-                            </sc-if>
-                          </div>
-                        </sc-for>
-                      </div>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-
-              <!-- Аллергологический статус -->
-              <sc-if value="{{ B.allergy.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.allergy.cls }}" aria-labelledby="ez-h-allergy">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true" style="{{ allergyIcStyle }}"><i class="ri-alert-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-allergy">Аллергологический статус</h2>
-                    <div class="ez-bm">
-                      <sc-if value="{{ B.allergy.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if>
-                      
-                    </div>
-                  </header>
-                  <sc-if value="{{ B.allergy.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><span class="ez-sk" style="height:62px;border-radius:12px;"></span><span class="ez-sk" style="height:62px;border-radius:12px;"></span></div></sc-if>
-                  <sc-if value="{{ B.allergy.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.allergy.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.allergy.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.allergy.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-bb">
-                      <ul class="ez-alg" style="list-style:none;margin:0;padding:0;">
-                        <sc-for list="{{ allergies }}" as="a" hint-placeholder-count="2">
-                          <li class="{{ a.cls }}">
-                            <span class="ez-al-ic" aria-hidden="true"><i class="{{ a.icon }}"></i></span>
-                            <div class="ez-al-b">
-                              <div class="ez-al-h"><span class="ez-al-n">{{ a.name }}</span><span class="ez-chip t-gray">{{ a.type }}</span><span class="{{ a.riskCls }}">{{ a.risk }}</span></div>
-                              <sc-if value="{{ a.hasDesc }}" hint-placeholder-val="{{ true }}"><div class="ez-al-d">{{ a.desc }}</div></sc-if>
-                              <sc-if value="{{ a.noDesc }}" hint-placeholder-val="{{ false }}"><div class="ez-al-d ez-miss" data-tip="{{ missTip }}">Описание реакции не указано</div></sc-if>
-                            </div>
-                          </li>
-                        </sc-for>
-                      </ul>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-
-              <!-- Национальный календарь прививок -->
-              <sc-if value="{{ B.vacc.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.vacc.cls }}" aria-labelledby="ez-h-vacc">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true" style="background:var(--green-l);color:var(--green-dk);"><i class="ri-syringe-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-vacc">Национальный календарь прививок</h2>
-                    <div class="ez-bm">
-                      <sc-if value="{{ B.vacc.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if>
-                      <sc-if value="{{ B.vacc.ok }}" hint-placeholder-val="{{ true }}"><span>Выполнено <b class="num">{{ vaccDone }}</b></span></sc-if>
-                    </div>
-                  </header>
-                  <sc-if value="{{ B.vacc.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><sc-for list="{{ sk5 }}" as="z" hint-placeholder-count="5"><span class="ez-sk" style="height:18px;"></span></sc-for></div></sc-if>
-                  <sc-if value="{{ B.vacc.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.vacc.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.vacc.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.vacc.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-tw">
-                      <table class="ez-tbl" style="min-width:880px;">
-                        <thead><tr><th style="width:26%;">Наименование</th><th>Возраст / этап</th><th>Дата введения</th><th>Препарат</th><th>Медорганизация</th><th class="r">Статус</th></tr></thead>
-                        <tbody>
-                          <sc-for list="{{ vaccines }}" as="v" hint-placeholder-count="6">
-                            <tr>
-                              <td><span class="strong">{{ v.name }}</span><span class="sub">{{ v.inf }}</span></td>
-                              <td class="nw">{{ v.stage }}</td>
-                              <td class="nw num"><sc-if value="{{ v.hasDate }}" hint-placeholder-val="{{ true }}">{{ v.date }}</sc-if><sc-if value="{{ v.noDate }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" data-tip="{{ v.dateTip }}">—</span></sc-if></td>
-                              <td><sc-if value="{{ v.hasDrug }}" hint-placeholder-val="{{ true }}">{{ v.drug }}<span class="sub num">{{ v.series }}</span></sc-if><sc-if value="{{ v.noDrug }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" data-tip="{{ v.missTip }}">—</span></sc-if></td>
-                              <td><sc-if value="{{ v.hasMo }}" hint-placeholder-val="{{ true }}">{{ v.mo }}</sc-if><sc-if value="{{ v.noMo }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" data-tip="{{ v.missTip }}">—</span></sc-if></td>
-                              <td class="r"><span class="{{ v.stCls }}"><i class="{{ v.stIcon }}" aria-hidden="true"></i>{{ v.status }}</span></td>
-                            </tr>
-                          </sc-for>
-                        </tbody>
-                      </table>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-
-              <!-- Диспансерный учёт и текущие диагнозы -->
-              <sc-if value="{{ B.disp.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.disp.cls }}" aria-labelledby="ez-h-disp">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true" style="background:var(--teal-l);color:var(--teal-dk);"><i class="ri-stethoscope-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-disp">Диспансерный учёт и текущие диагнозы</h2>
-                    <div class="ez-bm"><sc-if value="{{ B.disp.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if></div>
-                  </header>
-                  <sc-if value="{{ B.disp.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><span class="ez-sk" style="height:56px;border-radius:12px;"></span><span class="ez-sk" style="height:56px;border-radius:12px;"></span></div></sc-if>
-                  <sc-if value="{{ B.disp.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.disp.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.disp.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.disp.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-bb">
-                      <div class="ez-disp">
-                        <div class="ez-hg">
-                          <span class="ez-hg-l">Группа здоровья</span>
-                          <sc-if value="{{ disp.hasGroup }}" hint-placeholder-val="{{ true }}"><span class="ez-hg-v">{{ disp.group }}</span></sc-if>
-                          <sc-if value="{{ disp.noGroup }}" hint-placeholder-val="{{ false }}"><span class="ez-hg-v ez-miss" data-tip="{{ missTip }}" style="color:var(--n400);">—</span></sc-if>
-                        </div>
-                        <sc-if value="{{ disp.hasDx }}" hint-placeholder-val="{{ true }}">
-                          <div class="ez-dx" role="list" aria-label="Диагнозы">
-                            <sc-for list="{{ disp.dx }}" as="d" hint-placeholder-count="3">
-                              <div class="ez-dx-r" role="listitem">
-                                <span class="ez-code" data-tip="Код МКБ-10">{{ d.code }}</span>
-                                <span style="min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="ez-dx-n">{{ d.name }}</span><span class="ez-dx-d">{{ d.dateText }}</span></span>
-                                <span class="{{ d.stCls }}">{{ d.status }}</span>
-                              </div>
-                            </sc-for>
-                          </div>
-                        </sc-if>
-                        <sc-if value="{{ disp.noDx }}" hint-placeholder-val="{{ false }}">
-                          <div class="ez-dx" style="min-height:66px;align-items:center;justify-content:center;flex-direction:row;gap:8px;color:var(--n500);font-size:14px;font-weight:500;"><i class="ri-inbox-line" style="font-size:18px;color:var(--n400);" aria-hidden="true"></i>Диагнозы: сведения отсутствуют</div>
-                        </sc-if>
-                      </div>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-
-              <!-- История обращений и приёмов -->
-              <sc-if value="{{ B.visits.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.visits.cls }}" aria-labelledby="ez-h-visits">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true" style="background:var(--yellow-l);color:var(--orange-dk);"><i class="ri-calendar-check-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-visits">История обращений и приёмов</h2>
-                    <div class="ez-bm"><sc-if value="{{ B.visits.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if></div>
-                  </header>
-                  <sc-if value="{{ B.visits.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><sc-for list="{{ sk4 }}" as="z" hint-placeholder-count="4"><span class="ez-sk" style="height:18px;"></span></sc-for></div></sc-if>
-                  <sc-if value="{{ B.visits.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.visits.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.visits.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.visits.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-tw">
-                      <table class="ez-tbl" style="min-width:820px;">
-                        <thead><tr><th style="width:112px;">Дата</th><th style="width:20%;">Медорганизация</th><th style="width:20%;">Специалист</th><th style="width:24%;">Причина обращения</th><th>Результат приёма</th></tr></thead>
-                        <tbody>
-                          <sc-for list="{{ visits }}" as="v" hint-placeholder-count="4">
-                            <tr>
-                              <td class="nw num strong">{{ v.date }}</td>
-                              <td>{{ v.mo }}</td>
-                              <td><span class="strong">{{ v.spec }}</span><span class="sub">{{ v.doctor }}</span></td>
-                              <td>{{ v.reason }}</td>
-                              <td><sc-if value="{{ v.hasRes }}" hint-placeholder-val="{{ true }}">{{ v.result }}</sc-if><sc-if value="{{ v.noRes }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" data-tip="{{ missTip }}">—</span></sc-if></td>
-                            </tr>
-                          </sc-for>
-                        </tbody>
-                      </table>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-
-              <!-- Лабораторная диагностика -->
-              <sc-if value="{{ B.lab.show }}" hint-placeholder-val="{{ true }}">
-                <section class="{{ B.lab.cls }}" aria-labelledby="ez-h-lab">
-                  <header class="ez-bh">
-                    <span class="ez-bic" aria-hidden="true" style="background:#EEEBFF;color:#6E3FF3;"><i class="ri-test-tube-line"></i></span>
-                    <h2 class="ez-bt" id="ez-h-lab">Лабораторная диагностика</h2>
-                    <div class="ez-bm"><sc-if value="{{ B.lab.partial }}" hint-placeholder-val="{{ false }}"><span class="ez-chip t-yellow ez-part" tabIndex="0" data-tip="{{ partTip }}"><i class="ri-error-warning-line" aria-hidden="true"></i>Частично</span></sc-if></div>
-                  </header>
-                  <sc-if value="{{ B.lab.loading }}" hint-placeholder-val="{{ false }}"><div class="ez-skel" aria-busy="true" aria-label="Загрузка"><sc-for list="{{ sk5 }}" as="z" hint-placeholder-count="5"><span class="ez-sk" style="height:18px;"></span></sc-for></div></sc-if>
-                  <sc-if value="{{ B.lab.error }}" hint-placeholder-val="{{ false }}"><div class="ez-st err" role="alert"><span class="ez-st-ic t-red" aria-hidden="true"><i class="ri-error-warning-line"></i></span><div class="ez-st-t">Не удалось получить сведения</div><button type="button" class="ez-btn sec sm" onClick="{{ B.lab.retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div></sc-if>
-                  <sc-if value="{{ B.lab.empty }}" hint-placeholder-val="{{ false }}"><div class="ez-st"><span class="ez-st-ic t-gray" aria-hidden="true"><i class="ri-inbox-line"></i></span><div class="ez-st-t">Сведения отсутствуют</div></div></sc-if>
-                  <sc-if value="{{ B.lab.ok }}" hint-placeholder-val="{{ true }}">
-                    <div class="ez-tw">
-                      <table class="ez-tbl" style="min-width:860px;">
-                        <thead><tr><th style="width:112px;">Дата</th><th style="width:20%;">Анализ</th><th>Показатель</th><th class="r">Результат</th><th>Ед. изм.</th><th>Референсные значения</th><th class="r">Статус</th></tr></thead>
-                        <sc-for list="{{ labs }}" as="g" hint-placeholder-count="2">
-                          <tbody class="lab">
-                            <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
-                              <tr>
-                                <sc-if value="{{ r.first }}" hint-placeholder-val="{{ true }}">
-                                  <td class="nw num strong grp" rowSpan="{{ g.span }}" style="border-bottom:1px solid var(--stroke);">{{ g.date }}</td>
-                                  <td class="strong grp" rowSpan="{{ g.span }}" style="border-bottom:1px solid var(--stroke);">{{ g.name }}</td>
-                                </sc-if>
-                                <td class="ind" style="{{ r.tdStyle }}">{{ r.ind }}</td>
-                                <td class="r num nw" style="{{ r.tdStyle }}"><span class="{{ r.valCls }}">{{ r.value }}</span></td>
-                                <td class="nw" style="{{ r.tdStyle }}">{{ r.unit }}</td>
-                                <td class="num nw" style="{{ r.tdStyle }}"><sc-if value="{{ r.hasRef }}" hint-placeholder-val="{{ true }}">{{ r.ref }}</sc-if><sc-if value="{{ r.noRef }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" data-tip="{{ missTip }}">—</span></sc-if></td>
-                                <td class="r" style="{{ r.tdStyle }}"><span class="{{ r.stCls }}">{{ r.status }}</span></td>
-                              </tr>
-                            </sc-for>
-                          </tbody>
-                        </sc-for>
-                      </table>
-                    </div>
-                  </sc-if>
-                </section>
-              </sc-if>
-            </div>
-          </div>
+          </sc-if>
         </sc-if>
       </main>
     </div>
@@ -567,20 +661,86 @@
 
   <dc-import name="Assistant" hint-size="1px,1px"></dc-import>
 
+  <!-- ===== Окно записи ЭПЗ ===== -->
+  <sc-if value="{{ dlgOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="ez-ov" onMouseDown="{{ closeDlg }}">
+      <div class="ez-dlg" ref="{{ dlgRef }}" role="dialog" aria-modal="true" aria-labelledby="ez-dlg-t" tabIndex="-1" style="--dw:{{ dlgW }};" onMouseDown="{{ stop }}" onKeyDown="{{ onDlgKey }}">
+        <div class="ez-dlg-head">
+          <span class="ez-dlg-ico" style="{{ dlgIcoStyle }}" aria-hidden="true"><i class="{{ dlgIcon }}"></i></span>
+          <div style="min-width:0;"><h2 id="ez-dlg-t" class="ez-dlg-t">{{ dlgTitle }}</h2><p class="ez-dlg-s">{{ dlgSub }}</p></div>
+          <button type="button" class="ez-close" onClick="{{ closeDlg }}" aria-label="Закрыть"><i class="ri-close-line" aria-hidden="true"></i></button>
+        </div>
+        <div class="ez-dlg-body">
+          <sc-if value="{{ dlgHasStatus }}" hint-placeholder-val="{{ true }}">
+            <div class="{{ dlgStCls }}"><i class="{{ dlgStIcon }}" aria-hidden="true"></i><div style="min-width:0;"><div class="ez-status-t">{{ dlgStText }}</div><sc-if value="{{ dlgHasStSub }}" hint-placeholder-val="{{ true }}"><div class="ez-status-s">{{ dlgStSub }}</div></sc-if></div></div>
+          </sc-if>
+          <div class="ez-box ez-box-p"><div class="ez-kv" style="--kv:{{ dlgKvN }};">
+            <sc-for list="{{ dlgKv }}" as="m" hint-placeholder-count="6"><div class="{{ m.cls }}"><div class="ez-k">{{ m.k }}</div><div class="ez-v"><sc-if value="{{ m.isPill }}" hint-placeholder-val="{{ false }}"><span class="{{ m.pillCls }}">{{ m.v }}</span></sc-if><sc-if value="{{ m.isTxt }}" hint-placeholder-val="{{ true }}">{{ m.v }}</sc-if><sc-if value="{{ m.isMiss }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" tabIndex="0" data-tip="{{ missTip }}">—</span></sc-if></div></div></sc-for>
+          </div></div>
+          <sc-if value="{{ dlgHasSteps }}" hint-placeholder-val="{{ false }}">
+            <div class="ez-box ez-box-p">
+              <div class="ez-cap" style="margin-bottom:12px;"><i class="ri-time-line" aria-hidden="true"></i>Хронология вызова</div>
+              <ol class="ez-steps"><sc-for list="{{ dlgSteps }}" as="t"><li><span class="ez-step-dot" aria-hidden="true"><i class="{{ t.icon }}"></i></span><span class="ez-step-t">{{ t.time }}</span><span class="ez-sub">{{ t.label }}</span></li></sc-for></ol>
+            </div>
+          </sc-if>
+          <sc-for list="{{ dlgSecs }}" as="sec" hint-placeholder-count="3">
+            <div class="ez-box">
+              <button type="button" class="ez-sec-h" aria-expanded="{{ sec.open }}" onClick="{{ sec.onToggle }}">
+                <span class="ez-sec-ico" style="{{ sec.icoStyle }}" aria-hidden="true"><i class="{{ sec.icon }}"></i></span>
+                <span class="ez-sec-t">{{ sec.heading }}</span>
+                <sc-if value="{{ sec.hasN }}" hint-placeholder-val="{{ false }}"><span class="ez-badge">{{ sec.n }}</span></sc-if>
+                <i class="ri-arrow-down-s-line ez-sec-chev" aria-hidden="true"></i>
+              </button>
+              <sc-if value="{{ sec.isOpen }}" hint-placeholder-val="{{ true }}">
+                <div class="ez-sec-b">
+                  <sc-if value="{{ sec.hasVit }}" hint-placeholder-val="{{ false }}">
+                    <div class="ez-vg"><sc-for list="{{ sec.vit }}" as="v"><div class="ez-vt"><span class="ov-tl">{{ v.l }}</span><span class="ov-tv">{{ v.v }}<small>{{ v.u }}</small></span></div></sc-for></div>
+                  </sc-if>
+                  <sc-if value="{{ sec.hasKv }}" hint-placeholder-val="{{ false }}">
+                    <div class="ez-kv" style="--kv:2;"><sc-for list="{{ sec.kv }}" as="m"><div><div class="ez-k">{{ m.k }}</div><div class="ez-v">{{ m.v }}</div></div></sc-for></div>
+                  </sc-if>
+                  <sc-if value="{{ sec.hasText }}" hint-placeholder-val="{{ true }}"><p class="ez-p">{{ sec.text }}</p></sc-if>
+                  <sc-if value="{{ sec.hasItems }}" hint-placeholder-val="{{ false }}">
+                    <div><sc-for list="{{ sec.items }}" as="it"><div class="ez-li"><i class="{{ it.icon }}" style="{{ it.icStyle }}" aria-hidden="true"></i><span style="flex:1;min-width:0;"><sc-if value="{{ it.hasCode }}" hint-placeholder-val="{{ false }}"><span class="ez-code">{{ it.code }}</span></sc-if>{{ it.text }}</span><sc-if value="{{ it.hasTag }}" hint-placeholder-val="{{ false }}"><span class="{{ it.tagCls }}">{{ it.tag }}</span></sc-if></div></sc-for></div>
+                  </sc-if>
+                  <sc-if value="{{ sec.hasTbl }}" hint-placeholder-val="{{ false }}">
+                    <div class="ez-mt-w ez-scroll"><table class="ez-mt">
+                      <thead><tr><th>Показатель</th><th class="r">Результат</th><th>Ед. изм.</th><th>Референсные значения</th><th>Статус</th></tr></thead>
+                      <tbody><sc-for list="{{ sec.tbl }}" as="t"><tr><td style="color:var(--n900);font-weight:500;">{{ t.i }}</td><td class="{{ t.vCls }}">{{ t.v }}</td><td class="num">{{ t.u }}</td><td class="num"><sc-if value="{{ t.hasR }}" hint-placeholder-val="{{ true }}">{{ t.r }}</sc-if><sc-if value="{{ t.noR }}" hint-placeholder-val="{{ false }}"><span class="ez-miss" tabIndex="0" data-tip="{{ missTip }}">—</span></sc-if></td><td><span class="{{ t.sCls }}">{{ t.s }}</span></td></tr></sc-for></tbody>
+                    </table></div>
+                  </sc-if>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <div class="ez-dlg-foot">
+          <sc-if value="{{ dlgHasSign }}" hint-placeholder-val="{{ true }}"><span class="ez-sign"><i class="ri-shield-check-fill" aria-hidden="true"></i>{{ dlgSign }}</span></sc-if>
+          <sc-if value="{{ dlgNoSign }}" hint-placeholder-val="{{ false }}"><span class="ez-sign"></span></sc-if>
+          <sc-if value="{{ dlgDoc }}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="ez-btn" onClick="{{ doPrint }}"><i class="ri-printer-line" aria-hidden="true"></i>Распечатать</button>
+            <button type="button" class="ez-btn soft" onClick="{{ doPdf }}"><i class="ri-download-2-line" aria-hidden="true"></i>Скачать PDF</button>
+          </sc-if>
+          <button type="button" class="ez-btn" onClick="{{ closeDlg }}">Закрыть</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
   <!-- Поделиться с врачом (QR) -->
   <sc-if value="{{ qr }}" hint-placeholder-val="{{ false }}">
     <div class="ez-ov" onMouseDown="{{ closeQr }}">
-      <div class="ez-dlg" ref="{{ qrRef }}" role="dialog" aria-modal="true" aria-labelledby="ez-qr-t" tabIndex="-1" onMouseDown="{{ stop }}" onKeyDown="{{ onQrKey }}">
-        <div class="ez-dlg-h">
+      <div class="qr-dlg" ref="{{ qrRef }}" role="dialog" aria-modal="true" aria-labelledby="ez-qr-t" tabIndex="-1" onMouseDown="{{ stop }}" onKeyDown="{{ onQrKey }}">
+        <div class="qr-h">
           <h2 id="ez-qr-t">Поделиться с врачом<button type="button" class="ez-info" aria-label="{{ qrTip }}" data-tip="{{ qrTip }}"><i class="ri-information-line" aria-hidden="true"></i></button></h2>
-          <button type="button" class="ez-x" onClick="{{ closeQr }}" aria-label="Закрыть"><i class="ri-close-line" aria-hidden="true"></i></button>
+          <button type="button" class="ez-close" onClick="{{ closeQr }}" aria-label="Закрыть"><i class="ri-close-line" aria-hidden="true"></i></button>
         </div>
         <div class="ez-qr" role="img" aria-label="QR-код доступа к ЭПЗ ребёнка">
           <canvas ref="{{ qrCanvas }}" width="400" height="400" style="display:block;width:100%;height:100%;" aria-hidden="true"></canvas>
         </div>
         <div class="ez-qr-n">{{ fio }}</div>
         <div class="ez-qr-i">ИИН {{ iin }}</div>
-        <div class="ez-dlg-f"><button type="button" class="ez-btn sec" onClick="{{ closeQr }}">Закрыть</button></div>
+        <div class="qr-f"><button type="button" class="ez-btn" onClick="{{ closeQr }}">Закрыть</button></div>
       </div>
     </div>
   </sc-if>
@@ -589,16 +749,16 @@
     <div class="ez-toast" role="status" aria-live="polite"><i class="{{ toastIcon }}" style="{{ toastIconStyle }}" aria-hidden="true"></i>{{ toastText }}</div>
   </sc-if>
 
-  <!-- Панель прототипа: сведения ЭПЗ -->
+  <!-- Панель прототипа: ответ сервиса ЭПЗ -->
   <div class="pp" style="{{ ppW }}">
     <button type="button" class="pp-h" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}">
       <i class="ri-flask-line" style="font-size:16px;color:var(--n400);" aria-hidden="true"></i>
-      <span class="pp-cap" style="flex:1;">Прототип · ЭПЗ</span>
+      <span class="pp-cap" style="flex:1;">Прототип · ЭПЗ ребёнка</span>
       <i class="{{ ppChev }}" style="font-size:18px;color:var(--n400);" aria-hidden="true"></i>
     </button>
     <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ false }}">
-      <div class="pp-b" role="radiogroup" aria-label="Состояние сведений ЭПЗ">
-        <sc-for list="{{ scns }}" as="x" hint-placeholder-count="5">
+      <div class="pp-b" role="radiogroup" aria-label="Ответ сервиса ЭПЗ">
+        <sc-for list="{{ scns }}" as="x" hint-placeholder-count="6">
           <button type="button" class="pp-btn" role="radio" aria-checked="{{ x.on }}" onClick="{{ x.onClick }}"><i class="{{ x.icon }}" style="font-size:15px;" aria-hidden="true"></i>{{ x.label }}</button>
         </sc-for>
       </div>
@@ -606,7 +766,7 @@
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1400}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1200}}">
 // Подсказки data-tip (как в HomeData)
 const installTips = () => {
   if(window.__hmTips) return; window.__hmTips = true;
@@ -623,174 +783,151 @@ const installTips = () => {
   };
   const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
   document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 380); } });
-  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
   document.addEventListener('focusout', hide);
   document.addEventListener('mousedown', hide);
   document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
   window.addEventListener('scroll', hide, { passive:true, capture:true });
 };
 
-// ---------- Вкладки (6.2) и блоки (6.3) ----------
-const TABS = [
-  { id:'all', label:'Все разделы ЭПЗ', icon:'ri-apps-2-line', blocks:['anthro', 'allergy', 'vacc', 'disp', 'visits', 'lab'] },
-  { id:'vaccination', label:'Вакцинация (Прививочный паспорт)', icon:'ri-syringe-line', blocks:['vacc'] },
-  { id:'allergy', label:'Аллергологический анамнез', icon:'ri-alert-line', blocks:['allergy'] },
-  { id:'dispensary', label:'Диагнозы и диспансеризация', icon:'ri-stethoscope-line', blocks:['disp'] },
-  { id:'visits', label:'История приёмов', icon:'ri-calendar-check-line', blocks:['visits'] },
+// ---------- Подразделы (состав и порядок — макет Stitch) ----------
+const SECS = [
+  { id:'overview', label:'Обзор' },
+  { id:'visits', label:'Приёмы', title:'Приёмы', icon:'ri-stethoscope-line' },
+  { id:'hosp', label:'Выписки', title:'Выписки', icon:'ri-hotel-bed-line' },
+  { id:'diag', label:'Исследования', title:'Диагностические исследования', icon:'ri-microscope-line' },
+  { id:'disp', label:'Динамическое наблюдение', title:'Динамическое наблюдение', icon:'ri-pulse-line' },
+  { id:'calls', label:'Скорая помощь', title:'Вызовы скорой помощи', icon:'ri-first-aid-kit-line' },
+  { id:'vacc', label:'Вакцинация', title:'Вакцинация', icon:'ri-syringe-line' },
+  { id:'screen', label:'Скрининги', title:'Скрининги', icon:'ri-shield-check-line' },
+  { id:'allergy', label:'Аллергоанамнез', title:'Аллергологический анамнез', icon:'ri-alert-line' },
 ];
-const BLOCKS = ['anthro', 'allergy', 'vacc', 'disp', 'visits', 'lab'];
+const SEC_IDS = SECS.map(s => s.id);
 const SCNS = [
   { id:'data', label:'Сведения имеются', icon:'ri-file-list-3-line' },
   { id:'partial', label:'Частично заполнены', icon:'ri-error-warning-line' },
-  { id:'empty', label:'Сведения отсутствуют', icon:'ri-inbox-line' },
-  { id:'slow', label:'Данные загружаются', icon:'ri-loader-4-line' },
-  { id:'error', label:'Ошибка получения', icon:'ri-close-circle-line' },
+  { id:'empty', label:'Нет записей', icon:'ri-inbox-line' },
+  { id:'slow', label:'Долгая загрузка', icon:'ri-loader-4-line' },
+  { id:'error', label:'Ошибка загрузки', icon:'ri-close-circle-line' },
+  { id:'denied', label:'Нет доступа к ЭПЗ', icon:'ri-lock-2-line' },
 ];
-const SCN_KEY = 'mp-epz-child-scn';
-
-// ---------- Национальный календарь прививок РК (возраст в месяцах) ----------
-const BIRTH_MO = 'Городской перинатальный центр №1 г. Астаны';
-const CAL = [
-  { id:'bcg',   m:0,   stage:'1–4 дня',           name:'БЦЖ',                    inf:'Туберкулёз',                                    drug:'Вакцина БЦЖ',   ser:'серия 0418', birth:true, d:2 },
-  { id:'hb1',   m:0,   stage:'1–4 дня · V1',      name:'ВГВ',                    inf:'Вирусный гепатит B',                            drug:'Энджерикс B',   ser:'серия AHBVC812', birth:true, d:1 },
-  { id:'hex1',  m:2,   stage:'2 мес · V1',        name:'АбКДС-ИПВ-Хиб-ВГВ',      inf:'Дифтерия, столбняк, коклюш, полиомиелит, Хиб-инфекция, гепатит B', drug:'Гексаксим', ser:'серия U2K461', d:3 },
-  { id:'pcv1',  m:2,   stage:'2 мес · V1',        name:'ПКВ',                    inf:'Пневмококковая инфекция',                        drug:'Превенар 13',   ser:'серия FL5517', d:3 },
-  { id:'pent2', m:3,   stage:'3 мес · V2',        name:'АбКДС-ИПВ-Хиб',          inf:'Дифтерия, столбняк, коклюш, полиомиелит, Хиб-инфекция', drug:'Пентаксим', ser:'серия T3A12', d:5 },
-  { id:'hex3',  m:4,   stage:'4 мес · V3',        name:'АбКДС-ИПВ-Хиб-ВГВ',      inf:'Дифтерия, столбняк, коклюш, полиомиелит, Хиб-инфекция, гепатит B', drug:'Гексаксим', ser:'серия U2K488', d:4 },
-  { id:'pcv2',  m:4,   stage:'4 мес · V2',        name:'ПКВ',                    inf:'Пневмококковая инфекция',                        drug:'Превенар 13',   ser:'серия FL5603', d:4 },
-  { id:'mmr1',  m:12,  stage:'12 мес · V1',       name:'ККП',                    inf:'Корь, краснуха, эпидемический паротит',          drug:'Приорикс',      ser:'серия A69CF', d:6 },
-  { id:'pcv3',  m:12,  stage:'12 мес · RV',       name:'ПКВ',                    inf:'Пневмококковая инфекция',                        drug:'Превенар 13',   ser:'серия FL6022', d:6 },
-  { id:'pent4', m:18,  stage:'18 мес · RV1',      name:'АбКДС-ИПВ-Хиб',          inf:'Дифтерия, столбняк, коклюш, полиомиелит, Хиб-инфекция', drug:'Пентаксим', ser:'серия T3B07', d:8 },
-  { id:'tet',   m:72,  stage:'6 лет · RV2',       name:'АбКДС-ИПВ',              inf:'Дифтерия, столбняк, коклюш, полиомиелит',        drug:'Тетраксим',     ser:'серия R1C44', d:10 },
-  { id:'mmr2',  m:72,  stage:'6 лет · RV',        name:'ККП',                    inf:'Корь, краснуха, эпидемический паротит',          drug:'Приорикс',      ser:'серия A71BD', d:10 },
-  { id:'hpv',   m:132, stage:'11 лет · V1',       name:'ВПЧ',                    inf:'Папилломавирусная инфекция',                     drug:'Гардасил',      ser:'серия W0234', d:7, girls:true },
-  { id:'adsm',  m:144, stage:'12 лет · RV',       name:'АДС-М',                  inf:'Дифтерия, столбняк',                             drug:'АДС-М',         ser:'серия 1122', d:9 },
-  { id:'adsm2', m:192, stage:'16 лет · RV',       name:'АДС-М',                  inf:'Дифтерия, столбняк',                             drug:'АДС-М',         ser:'серия 1185', d:9 },
-];
-const ST = {
-  done:    { label:'Выполнено',     cls:'t-green',  icon:'ri-check-line' },
-  plan:    { label:'Запланировано', cls:'t-blue',   icon:'ri-calendar-line' },
-  overdue: { label:'Просрочено',    cls:'t-red',    icon:'ri-time-line' },
-  exempt:  { label:'Медотвод',      cls:'t-yellow', icon:'ri-forbid-line' },
-};
-
-// ---------- Медицинские сведения детей (в прототипе вместо сервисов ЭПЗ) ----------
-const D = (iso) => iso;
-const MED = {
-  '180512501208': {
-    anthro:{ date:'2026-10-15', h:128, w:25.4, bmi:15.5, bp:'100/64', flags:{ h:'n', w:'n', bmi:'n', bp:'n' } },
-    allergy:[
-      { name:'Пенициллины (амоксициллин)', type:'Лекарственная', risk:'hi', desc:'Крапивница, отёк Квинке (2021). Применение противопоказано.' },
-      { name:'Цитрусовые', type:'Пищевая', risk:'mid', desc:'Обострение атопического дерматита: высыпания на щеках и руках.' },
-      { name:'Пыльца полыни', type:'Пыльцевая', risk:'lo', desc:'Ринит и чихание в августе — сентябре.' },
-    ],
-    vacc:{},
-    disp:{ group:'II', dx:[
-      { code:'L20.8', name:'Атопический дерматит', date:'2020-06-18', st:'on' },
-      { code:'H52.1', name:'Миопия слабой степени', date:'2025-09-11', st:'on' },
-      { code:'J06.9', name:'Острая инфекция верхних дыхательных путей', date:'2026-02-05', st:'off' },
-    ] },
-    visits:[
-      { date:'2026-10-22', mo:'Городская поликлиника №4 г. Астаны', spec:'Аллерголог-иммунолог', doctor:'Сарсенова Д. Е.', reason:'Обострение атопического дерматита', result:'Назначена местная терапия, контрольный приём через месяц' },
-      { date:'2026-10-15', mo:'Городская поликлиника №4 г. Астаны', spec:'Педиатр', doctor:'Ахметова Г. К.', reason:'Профилактический осмотр', result:'Физическое развитие соответствует возрасту, направлен на анализы' },
-      { date:'2026-02-05', mo:'Городская поликлиника №4 г. Астаны', spec:'Педиатр', doctor:'Ахметова Г. К.', reason:'Кашель, температура 38,2 °C', result:'ОРВИ, симптоматическое лечение, выздоровление' },
-      { date:'2025-09-11', mo:'Городская поликлиника №4 г. Астаны', spec:'Офтальмолог', doctor:'Ким В. А.', reason:'Снижение остроты зрения', result:'Миопия слабой степени, назначена очковая коррекция' },
-    ],
-    lab:[
-      { date:'2026-10-15', name:'Общий анализ крови', rows:[
-        { ind:'Гемоглобин', v:'128', u:'г/л', ref:'115–135', st:'n' },
-        { ind:'Эритроциты', v:'4,5', u:'×10¹²/л', ref:'3,9–5,3', st:'n' },
-        { ind:'Лейкоциты', v:'6,8', u:'×10⁹/л', ref:'4,5–13,5', st:'n' },
-        { ind:'Эозинофилы', v:'7', u:'%', ref:'1–5', st:'hi' },
-        { ind:'СОЭ', v:'6', u:'мм/ч', ref:'2–10', st:'n' },
-      ] },
-      { date:'2026-10-15', name:'Общий анализ мочи', rows:[
-        { ind:'Удельный вес', v:'1018', u:'г/л', ref:'1010–1025', st:'n' },
-        { ind:'Белок', v:'Не обнаружен', u:'—', ref:'Не обнаружен', st:'n' },
-        { ind:'Лейкоциты', v:'1–2', u:'в п/зр', ref:'0–5', st:'n' },
-      ] },
-      { date:'2026-03-12', name:'Иммуноглобулин E общий', rows:[
-        { ind:'IgE общий', v:'186', u:'МЕ/мл', ref:'0–90', st:'hi' },
-      ] },
-    ],
-  },
-  '210904602300': {
-    anthro:{ date:'2026-08-12', h:110, w:18.2, bmi:15.0, bp:null, flags:{ h:'n', w:'n', bmi:'n' } },
-    allergy:[],
-    vacc:{},
-    disp:{ group:'I', dx:[] },
-    visits:[
-      { date:'2026-08-12', mo:'Городская поликлиника №4 г. Астаны', spec:'Педиатр', doctor:'Ахметова Г. К.', reason:'Профилактический осмотр', result:'Здорова, группа здоровья I' },
-      { date:'2026-03-03', mo:'Городская поликлиника №4 г. Астаны', spec:'Оториноларинголог', doctor:'Омаров Б. С.', reason:'Боль в ухе', result:null },
-    ],
-    lab:[],
-  },
-  '190715504109': {
-    anthro:{ date:'2026-09-20', h:119, w:24.6, bmi:17.4, bp:'98/62', flags:{ h:'n', w:'hi', bmi:'hi', bp:'n' } },
-    allergy:[ { name:'Пыльца берёзы', type:'Пыльцевая', risk:'mid', desc:'Сезонный аллергический ринит, конъюнктивит в апреле — мае.' } ],
-    vacc:{ tet:'overdue' },
-    disp:{ group:'II', dx:[ { code:'J35.0', name:'Хронический тонзиллит', date:'2024-04-03', st:'on' } ] },
-    visits:[
-      { date:'2026-09-20', mo:'Городская поликлиника №7 г. Астаны', spec:'Педиатр', doctor:'Жумабаева А. М.', reason:'Профилактический осмотр перед школой', result:'Избыточная масса тела, рекомендованы питание и режим' },
-      { date:'2026-04-14', mo:'Городская поликлиника №7 г. Астаны', spec:'Оториноларинголог', doctor:'Исаев Т. Н.', reason:'Боль в горле, затруднённое глотание', result:'Обострение тонзиллита, назначено лечение' },
-    ],
-    lab:[ { date:'2026-09-20', name:'Общий анализ крови', rows:[
-      { ind:'Гемоглобин', v:'121', u:'г/л', ref:'115–135', st:'n' },
-      { ind:'Лейкоциты', v:'7,2', u:'×10⁹/л', ref:'4,5–13,5', st:'n' },
-      { ind:'Тромбоциты', v:'265', u:'×10⁹/л', ref:'150–400', st:'n' },
-    ] } ],
-  },
-  '211028601402': {
-    anthro:{ date:'2026-06-10', h:106, w:17.1, bmi:null, bp:null, flags:{ h:'n', w:'n' } },
-    allergy:[],
-    vacc:{ mmr1:'exempt' },
-    disp:{ group:'I', dx:[] },
-    visits:[ { date:'2026-06-10', mo:'Городская поликлиника №7 г. Астаны', spec:'Педиатр', doctor:'Жумабаева А. М.', reason:'Профилактический осмотр', result:'Здорова' } ],
-    lab:[],
-  },
-  '110622503100': {
-    anthro:{ date:'2026-05-18', h:171, w:58.0, bmi:19.8, bp:'115/72', flags:{ h:'n', w:'n', bmi:'n', bp:'n' } },
-    allergy:[],
-    vacc:{},
-    disp:{ group:'I', dx:[] },
-    visits:[ { date:'2026-05-18', mo:'Городская поликлиника №2 г. Астаны', spec:'Педиатр', doctor:'Нуржанов Е. Б.', reason:'Профилактический осмотр', result:'Здоров, допущен к занятиям физкультурой' } ],
-    lab:[ { date:'2026-05-18', name:'Общий анализ крови', rows:[
-      { ind:'Гемоглобин', v:'142', u:'г/л', ref:'130–160', st:'n' },
-      { ind:'Лейкоциты', v:'5,9', u:'×10⁹/л', ref:'4,5–11,0', st:'n' },
-    ] } ],
-  },
-};
+const SCN_KEY = 'mp-epz-child-scn', FLT_KEY = 'mp-epz-child-flt';
+const PAGE = 10;
+const MISS = 'Сведения не переданы медицинской организацией';
 
 const pad = n => String(n).padStart(2, '0');
 const fd = iso => { if(!iso) return ''; const [y, m, d] = iso.split('-'); return d + '.' + m + '.' + y; };
-const addMonths = (iso, m, d) => { const [y, mo, dd] = iso.split('-').map(Number); const t = new Date(y, mo - 1 + m, dd + (d || 0)); return t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()); };
+const yr = iso => (iso || '').slice(0, 4);
 const todayIso = () => { const t = new Date(); return t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()); };
 const MONTHS = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const monthYear = iso => { const [y, m] = iso.split('-'); return MONTHS[+m - 1] + ' ' + y; };
 const num = v => String(v).replace('.', ',');
+const plural = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; return f[a > 10 && a < 20 ? 2 : b === 1 ? 0 : b >= 2 && b <= 4 ? 1 : 2]; };
+const nRec = n => n + ' ' + plural(n, ['запись', 'записи', 'записей']);
+const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+// «Ахметова Гульнара Кайратовна» → «Ахметова Г. К.» (в таблице; полностью — в окне записи)
+const short = f => { const p = String(f || '').split(' ').filter(Boolean); return p.length < 2 ? f : p[0] + ' ' + p.slice(1).map(x => x[0] + '.').join(' '); };
+const low = s =>String(s == null ? '' : s).toLowerCase();
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const TONE = { blue:['var(--primary-lighter)','var(--primary)'], green:['var(--green-l)','var(--green)'], red:['var(--red-l)','var(--red)'], orange:['var(--orange-l)','var(--orange)'],
+  teal:['var(--teal-l)','var(--teal)'], purple:['var(--purple-l)','var(--purple)'], gray:['var(--n100)','var(--n500)'], yellow:['var(--yellow-l)','var(--yellow)'] };
+const icoStyle = t => 'background:' + TONE[t][0] + ';color:' + TONE[t][1] + ';';
 
-// Прививки ребёнка по календарю: введённые — по дате рождения, будущие — «Запланировано»
-const vaccinesFor = (kid, over) => {
-  const now = todayIso();
-  return CAL.filter(c => !c.girls || kid.sex === 'f').map(c => {
-    const due = addMonths(kid.dob, c.m, c.d);
-    let st = due <= now ? 'done' : 'plan';
-    if(over[c.id]) st = over[c.id];
-    const given = st === 'done';
-    return { ...c, st, date: given ? due : null, plan: due,
-      mo: given ? (c.birth ? BIRTH_MO : kid.mo) : null, drug: given ? c.drug : null, ser: given ? c.ser : null };
-  });
+// Ячейка таблицы: a — основной текст, b — вторая строка, code — код МКБ, pill — [текст, класс], miss — «—» (не передано)
+const cell = (o) => {
+  const miss = !!o.miss;
+  return { tdCls:'ez-td' + (o.nw ? ' nw' : ''), isCode:!!o.code && !miss, code:o.code || '',
+    isTxt:o.a != null && o.a !== '' && !miss, a:o.a || '', aCls:(o.strong ? 'ez-strong' : '') + (o.clamp ? ' ez-clamp' : ''), tip:o.clamp ? o.a : '',
+    isPill:!!o.pill && !miss, pill:o.pill ? o.pill[0] : '', pillCls:'ez-pill ' + (o.pill ? o.pill[1] : ''),
+    isMiss:miss, missTip:o.missTip || MISS, hasB:!!o.b && !miss, b:o.b || '' };
 };
+const RISK = { hi:['Тяжёлая', 't-red'], mid:['Средняя', 't-orange'], lo:['Лёгкая', 't-gray'] };
+const VST = { done:['Выполнено', 't-green'], plan:['Запланировано', 't-blue'], overdue:['Просрочено', 't-red'], exempt:['Медотвод', 't-yellow'] };
+const GRP = g => [g + ' группа здоровья', g === 'I' ? 't-green' : g === 'II' ? 't-yellow' : 't-orange'];
+const labDev = r => r.kind === 'lab' ? (r.rows || []).filter(x => x.s !== 'n').length : (r.dev || 0);
 
-// «Частично заполнены»: часть полей не передана МО
-const partialize = (m) => ({
-  anthro: m.anthro && { ...m.anthro, bmi:null, bp:null },
-  allergy: (m.allergy || []).map((a, i) => i === 0 ? a : { ...a, desc:null }),
-  vaccOver: m.vacc,
-  vaccPartial: true,
-  disp: m.disp && { ...m.disp, group:null },
-  visits: (m.visits || []).map((v, i) => i === 1 ? { ...v, result:null } : v),
-  lab: (m.lab || []).map(g => ({ ...g, rows:g.rows.map((r, i) => i % 2 ? { ...r, ref:null } : r) })),
-});
+// ---------- Конфигурация реестров ----------
+// cols — сетка столбцов (последний — «Действие»), head — заголовки, ph — подсказка поиска, text — по чему ищем,
+// dds — фильтры { key, label, icon, all, val(rec) }, row(rec, i, miss) — ячейки, sort — порядок записей
+const yearDd = (f) => ({ key:'year', label:'Год', icon:'ri-calendar-line', all:'Все годы', val:r => yr(f(r)), desc:true });
+const REG = {
+  visits:{ cols:'minmax(96px,.75fr) minmax(170px,1.25fr) minmax(190px,1.5fr) minmax(170px,1.3fr) minmax(200px,1.6fr) 80px',
+    head:['Дата','Специалист','Медорганизация','Причина обращения','Результат приёма'], ph:'Поиск по специалисту, врачу, причине или диагнозу',
+    text:r => [r.spec, r.doctor, r.reason, r.result, r.dx.code, r.dx.name, r.mo].join(' '),
+    dds:[ { key:'spec', label:'Специалист', icon:'ri-user-heart-line', all:'Все специалисты', val:r => r.spec }, yearDd(r => r.date) ],
+    sort:(a, b) => (b.date + b.time).localeCompare(a.date + a.time), empty:'Приёмов нет',
+    row:(r, miss) => [ cell({ a:fd(r.date), b:r.time, strong:true, nw:true }), cell({ a:r.spec, b:short(r.doctor) }), cell({ a:r.mo, clamp:true }),
+      cell({ a:r.reason }), cell({ code:r.dx.code, a:r.result, miss }) ],
+    aria:r => 'Приём ' + fd(r.date) + ', ' + r.spec },
+  hosp:{ cols:'minmax(150px,1fr) minmax(220px,1.8fr) 112px minmax(220px,1.8fr) minmax(150px,1fr) 80px',
+    head:['Период','Медорганизация','Тип','Основной диагноз','Исход'], ph:'Поиск по организации, отделению или диагнозу',
+    text:r => [r.mo, r.dept, r.dx.code, r.dx.name, r.no].join(' '),
+    dds:[ { key:'type', label:'Тип госпитализации', icon:'ri-hotel-bed-line', all:'Любой тип', val:r => r.type }, yearDd(r => r.from) ],
+    sort:(a, b) => b.from.localeCompare(a.from), empty:'Госпитализаций нет',
+    row:(r, miss) => { const n = days(r.from, r.to); return [ cell({ a:fd(r.from) + ' — ' + fd(r.to), b:n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней']) + ' · № ' + r.no, strong:true }),
+      cell({ a:r.mo, b:r.dept, clamp:true }), cell({ pill:[r.type, r.type === 'Экстренная' ? 't-red' : 't-blue'] }), cell({ code:r.dx.code, a:r.dx.name }),
+      cell({ pill:[r.outcome, 't-green'], miss }) ]; },
+    aria:r => 'Выписка ' + fd(r.from) + ' — ' + fd(r.to) },
+  diag:{ cols:'minmax(96px,.75fr) minmax(240px,2fr) 156px minmax(200px,1.5fr) minmax(150px,1fr) 80px',
+    head:['Дата','Исследование','Вид','Медорганизация','Результат'], ph:'Поиск по названию исследования',
+    text:r => [r.name, r.bio, r.mo, r.concl].join(' '),
+    dds:[ { key:'kind', label:'Вид исследования', icon:'ri-microscope-line', all:'Все виды', val:r => r.kind === 'lab' ? 'Лабораторное' : 'Инструментальное' },
+          { key:'res', label:'Результат', icon:'ri-checkbox-circle-line', all:'Любой результат', val:r => labDev(r) ? 'Есть отклонения' : 'В норме' }, yearDd(r => r.date) ],
+    sort:(a, b) => (b.date + b.time).localeCompare(a.date + a.time), empty:'Исследований нет',
+    row:(r, miss) => { const d = labDev(r); return [ cell({ a:fd(r.date), b:r.time, strong:true, nw:true }), cell({ a:r.name, b:r.bio }),
+      cell({ pill:r.kind === 'lab' ? ['Лабораторное', 't-purple'] : ['Инструментальное', 't-teal'] }), cell({ a:r.mo, clamp:true, miss }),
+      cell({ pill:d ? ['Отклонения: ' + d, 't-orange'] : ['В норме', 't-green'] }) ]; },
+    aria:r => r.name + ', ' + fd(r.date) },
+  disp:{ cols:'minmax(230px,2fr) minmax(108px,.8fr) minmax(180px,1.3fr) 82px minmax(118px,.8fr) 128px 80px',
+    head:['Диагноз','На учёте с','Врач','Группа','Следующая явка','Статус'], ph:'Поиск по диагнозу или врачу',
+    text:r => [r.dx.code, r.dx.name, r.spec, r.doctor].join(' '),
+    dds:[ { key:'st', label:'Статус', icon:'ri-checkbox-circle-line', all:'Все статусы', val:r => r.status === 'on' ? 'На учёте' : 'Снят с учёта' } ],
+    sort:(a, b) => (a.status === b.status ? b.from.localeCompare(a.from) : a.status === 'on' ? -1 : 1), empty:'На диспансерном учёте не состоит',
+    row:(r, miss) => [ cell({ code:r.dx.code, a:r.dx.name, strong:true }), cell({ a:fd(r.from), b:r.to ? 'снят ' + fd(r.to) : '', nw:true }),
+      cell({ a:r.spec, b:short(r.doctor) }), cell({ a:r.group, nw:true }), cell(r.next ? { a:fd(r.next), nw:true, miss } : { a:'—' }),
+      cell({ pill:r.status === 'on' ? ['На учёте', 't-blue'] : ['Снят с учёта', 't-gray'] }) ],
+    aria:r => 'Наблюдение: ' + r.dx.name },
+  calls:{ cols:'minmax(130px,.85fr) minmax(200px,1.5fr) minmax(190px,1.3fr) minmax(160px,1fr) minmax(200px,1.5fr) 80px',
+    head:['Дата и время','Повод к вызову','Бригада','Результат вызова','Диагноз'], ph:'Поиск по поводу вызова или диагнозу',
+    text:r => [r.reason, r.no, r.brigade, r.sub, r.dx.code, r.dx.name, r.resultText].join(' '),
+    dds:[ { key:'res', label:'Результат вызова', icon:'ri-checkbox-circle-line', all:'Любой результат', val:r => r.result === 'hosp' ? 'Госпитализирован' : 'Помощь на месте' }, yearDd(r => r.date) ],
+    sort:(a, b) => (b.date + b.time).localeCompare(a.date + a.time), empty:'Вызовов скорой помощи нет',
+    row:(r, miss) => [ cell({ a:fd(r.date) + ', ' + r.time, b:'Карта № ' + r.no, strong:true }), cell({ a:r.reason, b:'Категория срочности ' + r.cat }),
+      cell({ a:r.brigade, b:r.sub }), cell({ pill:r.result === 'hosp' ? ['Госпитализирован', 't-orange'] : ['Помощь на месте', 't-green'] }),
+      cell({ code:r.dx.code, a:r.dx.name, miss }) ],
+    aria:r => 'Вызов ' + fd(r.date) + ', карта № ' + r.no },
+  vacc:{ cols:'minmax(200px,1.6fr) minmax(108px,.8fr) minmax(112px,.8fr) minmax(130px,1fr) minmax(180px,1.4fr) 132px 80px',
+    head:['Прививка','Возраст / этап','Дата введения','Препарат','Медорганизация','Статус'], ph:'Поиск по прививке или инфекции',
+    text:r => [r.name, r.inf, r.drug, r.stage].join(' '),
+    dds:[ { key:'st', label:'Статус', icon:'ri-checkbox-circle-line', all:'Все статусы', val:r => VST[r.st][0], fixed:['Выполнено','Запланировано','Просрочено','Медотвод'] } ],
+    sort:null, empty:'Сведений о прививках нет',
+    row:(r, miss) => { const done = r.st === 'done', S = VST[r.st];
+      return [ cell({ a:r.name, b:r.inf, strong:true }), cell({ a:r.stage }),
+        done ? cell({ a:fd(r.date), nw:true }) : cell({ a:monthYear(r.plan), b:r.st === 'exempt' ? 'медотвод' : 'плановый срок', nw:true }),
+        done ? cell({ a:r.drug, b:'серия ' + r.ser, miss }) : cell({ miss:true, missTip:S[0] }),
+        done ? cell({ a:r.mo, clamp:true, miss }) : cell({ miss:true, missTip:S[0] }),
+        cell({ pill:S }) ]; },
+    aria:r => 'Прививка ' + r.name + ', ' + r.stage },
+  screen:{ cols:'minmax(100px,.75fr) minmax(170px,1.2fr) minmax(220px,1.7fr) minmax(170px,1.2fr) 168px 80px',
+    head:['Дата','Возрастной этап','Медорганизация','Осмотры специалистов','Группа здоровья'], ph:'Поиск по этапу или специалисту',
+    text:r => [r.stageName, r.stage, r.mo, r.specs.map(s => s[0]).join(' ')].join(' '),
+    dds:[ { key:'grp', label:'Группа здоровья', icon:'ri-heart-pulse-line', all:'Все группы', val:r => r.group + ' группа' } ],
+    sort:(a, b) => b.date.localeCompare(a.date), empty:'Скринингов нет',
+    row:(r, miss) => { const dev = r.specs.filter(s => !s[2]).length;
+      return [ cell({ a:fd(r.date), b:r.time, strong:true, nw:true }), cell({ a:r.stageName, b:r.stage }), cell({ a:r.mo, clamp:true }),
+        cell({ a:r.specs.length + ' ' + plural(r.specs.length, ['специалист','специалиста','специалистов']), b:dev ? 'отклонения: ' + dev : 'без отклонений' }),
+        cell({ pill:GRP(r.group), miss }) ]; },
+    aria:r => r.stageName + ', ' + fd(r.date) },
+  allergy:{ cols:'minmax(200px,1.5fr) 128px 120px minmax(220px,1.8fr) 96px 80px',
+    head:['Аллерген','Тип','Тяжесть','Клинические проявления','Выявлено'], ph:'Поиск по аллергену или реакции',
+    text:r => [r.name, r.type, r.reaction].join(' '),
+    dds:[ { key:'type', label:'Тип аллергии', icon:'ri-capsule-line', all:'Все типы', val:r => r.type },
+          { key:'risk', label:'Тяжесть', icon:'ri-alarm-warning-line', all:'Любая тяжесть', val:r => RISK[r.risk][0], fixed:['Тяжёлая','Средняя','Лёгкая'] } ],
+    sort:(a, b) => ({ hi:0, mid:1, lo:2 }[a.risk] - { hi:0, mid:1, lo:2 }[b.risk]), empty:'Аллергические реакции не зарегистрированы',
+    row:(r, miss) => [ cell({ a:r.name, strong:true }), cell({ pill:[r.type, 't-gray'] }), cell({ pill:RISK[r.risk] }), cell({ a:r.reaction, miss }), cell({ a:r.year + ' г.', nw:true }) ],
+    aria:r => 'Аллергия: ' + r.name },
+};
+const minW = cols => cols.split(' ').reduce((s, c) => { const m = c.match(/minmax\((\d+)px/) || c.match(/^(\d+)px$/); return s + (m ? +m[1] : 0); }, 0) + 'px';
 
 // Псевдо-QR (в прототипе): поисковые узоры по углам + модули из ИИН
 const qrPath = (seed) => {
@@ -807,99 +944,243 @@ const qrPath = (seed) => {
   return { n:N, cells };
 };
 
-const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
-
 class Component extends DCLogic {
-  state = { ready:false, kid:null, tab:'all', scn:'data', blk:{}, qr:false, pdfBusy:false, toast:null, ppOpen:false, stuck:false };
-  tabsRef = React.createRef(); qrRef = React.createRef(); qrCanvas = React.createRef();
+  state = { ready:false, kid:null, sec:'overview', scn:'data', ld:{}, flt:{}, dd:null, dlg:null, dlgClosed:{}, sw:false,
+    qr:false, pdfBusy:false, toast:null, ppOpen:false, stuck:false, ico:false };
+  cpRef = React.createRef(); qrRef = React.createRef(); qrCanvas = React.createRef(); dlgRef = React.createRef();
 
   componentDidMount(){
     try { installTips(); } catch(e){}
     let scn = 'data'; try { scn = sessionStorage.getItem(SCN_KEY) || 'data'; } catch(e){}
     if(!SCNS.some(x => x.id === scn)) scn = 'data';
-    this.setState({ scn, tab:this.hashTab() });
+    let flt = {}; try { flt = JSON.parse(sessionStorage.getItem(FLT_KEY) || '{}') || {}; } catch(e){}
+    this.setState({ scn, flt, sec:this.hashSec() });
     this._onReady = () => this.init();
     window.addEventListener('mp-family-ready', this._onReady);
-    if(window.mpFamily) this.init();
-    this._onHash = () => this.setState({ tab:this.hashTab() });
+    window.addEventListener('mp-child-epz-ready', this._onReady);
+    this.init();
+    this._onHash = () => { this.setState({ sec:this.hashSec(), dlg:null, dd:null, sw:false }); this.ensureLoad(); this.revealTab(); };
     window.addEventListener('hashchange', this._onHash);
-    // высота шапки → отступ прилипающих вкладок; тень-подложка — когда вкладки прилипли
+    // Высота шапки → отступ липкой плашки паспорта; тень — когда плашка прилипла
     this._onScroll = () => {
       const h = document.querySelector('.ez-hdr'); const hh = h ? h.offsetHeight : 72;
       document.documentElement.style.setProperty('--hdr', hh + 'px');
-      const t = this.tabsRef.current; if(!t) return;
-      const stuck = t.getBoundingClientRect().top <= hh + 1;
+      const t = this.cpRef.current; if(!t) return;
+      const stuck = getComputedStyle(t).position === 'sticky' && t.getBoundingClientRect().top <= hh + 1;
       if(stuck !== this.state.stuck) this.setState({ stuck });
+      const ico = t.getBoundingClientRect().width < 1200;
+      if(ico !== this.state.ico) this.setState({ ico });
     };
     window.addEventListener('scroll', this._onScroll, { passive:true });
     window.addEventListener('resize', this._onScroll);
     setTimeout(this._onScroll, 300);
+    // Клик мимо списков закрывает их; Esc — список, затем окно
+    this._onDown = (e) => {
+      const t = e.target;
+      if(this.state.dd && !(t.closest && t.closest('.ez-dd'))) this.setState({ dd:null });
+      if(this.state.sw && !(t.closest && t.closest('.cp-sw'))) this.setState({ sw:false });
+    };
+    document.addEventListener('mousedown', this._onDown);
+    this._onKey = (e) => {
+      if(e.key !== 'Escape') return;
+      if(this.state.dd) this.setState({ dd:null });
+      else if(this.state.sw) this.setState({ sw:false });
+    };
+    document.addEventListener('keydown', this._onKey);
   }
   componentWillUnmount(){
-    window.removeEventListener('mp-family-ready', this._onReady);
+    ['mp-family-ready', 'mp-child-epz-ready'].forEach(n => window.removeEventListener(n, this._onReady));
     window.removeEventListener('hashchange', this._onHash);
     window.removeEventListener('scroll', this._onScroll);
     window.removeEventListener('resize', this._onScroll);
+    document.removeEventListener('mousedown', this._onDown);
+    document.removeEventListener('keydown', this._onKey);
     (this._timers || []).forEach(clearTimeout); clearTimeout(this._tt);
     document.body.style.overflow = '';
   }
-  hashTab(){ const h = (location.hash || '').slice(1); return TABS.some(t => t.id === h) ? h : 'all'; }
+  hashSec(){ const h = (location.hash || '').slice(1); return SEC_IDS.includes(h) ? h : 'overview'; }
 
   init(){
     if(this.state.ready) return;
-    const F = window.mpFamily; if(!F) return;
+    const F = window.mpFamily, E = window.mpChildEpz; if(!F || !E) return;
     let iin = ''; try { iin = new URLSearchParams(location.search).get('iin') || ''; } catch(e){}
     const kid = F.has(iin) ? F.person(iin) : null;
     this.setState({ ready:true, kid });
     try { document.title = kid ? 'ЭПЗ ребёнка — ' + F.fio(kid) : 'ЭПЗ ребёнка'; } catch(e){}
-    if(kid) BLOCKS.forEach((b, i) => this.loadBlock(b, 450 + i * 160));
+    setTimeout(() => { this.ensureLoad(); this.revealTab(); }, 0);
   }
-  // Загрузка блока: сценарий error — ошибка, повтор по «Повторить» отдаёт сведения
-  loadBlock(b, ms, retry){
+  key(sec){ const k = this.state.kid; return (k ? k.iin : '') + ':' + (sec || this.state.sec); }
+  // Загрузка подраздела при первом открытии: «Долгая загрузка» — 6 с, «Ошибка» — ошибка до «Повторить»
+  ensureLoad(retry){
+    const s = this.state; if(!s.kid || s.scn === 'denied') return;
+    const k = this.key();
+    if(!retry && s.ld[k]) return;
     this._timers = this._timers || [];
-    this.setState({ blk:{ ...this.state.blk, [b]:'loading' } });
-    const scn = this.state.scn;
-    const wait = scn === 'slow' && !retry ? 6000 + ms : ms;
+    this.setState({ ld:{ ...this.state.ld, [k]:'loading' } });
+    const wait = s.scn === 'slow' && !retry ? 6000 : 650;
     this._timers.push(setTimeout(() => {
-      const st = scn === 'error' && !retry ? 'error' : 'ready';
-      this.setState({ blk:{ ...this.state.blk, [b]:st } });
+      const st = s.scn === 'error' && !retry ? 'error' : 'ready';
+      this.setState({ ld:{ ...this.state.ld, [k]:st } });
     }, wait));
   }
   setScn(id){
     try { sessionStorage.setItem(SCN_KEY, id); } catch(e){}
     (this._timers || []).forEach(clearTimeout); this._timers = [];
-    this.setState({ scn:id });
-    if(this.state.kid) BLOCKS.forEach((b, i) => this.loadBlock(b, 350 + i * 140));
+    this.setState({ scn:id, ld:{}, dlg:null });
+    setTimeout(() => this.ensureLoad(), 0);
   }
-  setTab(id, focus){
-    this.setState({ tab:id });
-    try { history.replaceState(null, '', location.pathname + location.search + (id === 'all' ? '' : '#' + id)); } catch(e){}
-    const t = this.tabsRef.current;
-    if(t && this.state.stuck){ const y = t.getBoundingClientRect().top + scrollY - (parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) || 72) - 8; window.scrollTo({ top:y }); }
-    if(focus) setTimeout(() => { const b = document.getElementById('ez-tab-' + id); if(b) b.focus(); }, 0);
-    // активная вкладка — в видимой части ленты
-    setTimeout(() => { const b = document.getElementById('ez-tab-' + id); if(b && b.scrollIntoView) b.scrollIntoView({ block:'nearest', inline:'nearest' }); }, 0);
+  go(sec, focus){
+    if(sec === this.state.sec) return;
+    this.setState({ sec, dlg:null, dd:null, sw:false });
+    try { history.pushState(null, '', location.pathname + location.search + (sec === 'overview' ? '' : '#' + sec)); } catch(e){}
+    const t = this.cpRef.current;
+    if(t && this.state.stuck){ const hh = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) || 72; window.scrollTo({ top:t.getBoundingClientRect().top + scrollY - hh - 16 }); }
+    else window.scrollTo({ top:0 });
+    setTimeout(() => { this.ensureLoad(); this.revealTab(focus); }, 0);
+  }
+  revealTab(focus){
+    setTimeout(() => {
+      const b = document.getElementById('cp-tab-' + this.state.sec); if(!b) return;
+      if(focus) b.focus();
+      const row = b.parentElement; if(row && row.scrollWidth > row.clientWidth){ const a = row.getBoundingClientRect(), r = b.getBoundingClientRect(); if(r.left < a.left || r.right > a.right) row.scrollLeft += r.left - a.left - (a.width - r.width) / 2; }
+    }, 0);
+  }
+  switchKid(iin){
+    const F = window.mpFamily; if(!F || !F.has(iin)) return;
+    const kid = F.person(iin);
+    try { history.replaceState(null, '', location.pathname + '?iin=' + iin + location.hash); } catch(e){}
+    try { document.title = 'ЭПЗ ребёнка — ' + F.fio(kid); } catch(e){}
+    this.setState({ kid, sw:false, dlg:null, dd:null });
+    setTimeout(() => this.ensureLoad(), 0);
+    this.toast('Открыт ЭПЗ: ' + F.fio(kid));
   }
   toast(text, kind){
     clearTimeout(this._tt);
     this.setState({ toast:{ text, kind } });
     this._tt = setTimeout(() => this.setState({ toast:null }), 3200);
   }
-
-  // Модель сведений по сценарию
-  med(){
-    const kid = this.state.kid; if(!kid) return null;
-    const m = MED[kid.iin] || { anthro:null, allergy:[], vacc:{}, disp:null, visits:[], lab:[] };
-    if(this.state.scn === 'empty') return { anthro:null, allergy:[], vaccines:[], disp:null, visits:[], lab:[] };
-    if(this.state.scn === 'partial'){
-      const p = partialize(m);
-      const vaccines = vaccinesFor(kid, m.vacc || {}).map((v, i, a) => (v.st === 'done' && i >= a.filter(x => x.st === 'done').length - 3) ? { ...v, drug:null, ser:null, mo:null } : v);
-      return { anthro:p.anthro, allergy:p.allergy, vaccines, disp:p.disp, visits:p.visits, lab:p.lab };
-    }
-    return { anthro:m.anthro, allergy:m.allergy || [], vaccines:vaccinesFor(kid, m.vacc || {}), disp:m.disp, visits:m.visits || [], lab:m.lab || [] };
+  // Фильтры и страница подраздела — по ребёнку (хранятся в sessionStorage)
+  f(sec){ return this.state.flt[this.key(sec)] || { q:'', dd:{}, page:1 }; }
+  setF(patch, sec){
+    const k = this.key(sec), cur = this.f(sec);
+    const flt = { ...this.state.flt, [k]:{ ...cur, ...patch } };
+    this.setState({ flt });
+    try { sessionStorage.setItem(FLT_KEY, JSON.stringify(flt)); } catch(e){}
   }
 
-  // Выписка: печатная форма (в браузере — «Сохранить как PDF»)
+  // Сведения ребёнка по сценарию
+  data(){
+    const s = this.state, E = window.mpChildEpz; if(!s.kid || !E) return null;
+    const d = E.get(s.kid);
+    if(s.scn === 'empty') return { anthro:null, visits:[], hosp:[], diag:[], disp:[], calls:[], vacc:[], screen:[], allergy:[] };
+    return d;
+  }
+  recs(sec){
+    const d = this.data(); if(!d) return [];
+    const list = (d[sec] || []).map((r, i) => ({ ...r, _i:i }));
+    const R = REG[sec];
+    return R.sort ? list.slice().sort(R.sort) : list;
+  }
+
+  // ---------- Окно записи ----------
+  open(sec, rec){
+    this._ret = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    this._retRid = sec + ':' + rec._i;
+    this.setState({ dlg:{ sec, i:rec._i }, dlgClosed:{} });
+    this._ovf = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    setTimeout(() => { const d = this.dlgRef.current; if(d) d.focus(); }, 0);
+  }
+  closeDlg(){
+    this.setState({ dlg:null });
+    document.body.style.overflow = this._ovf || '';
+    const r = this._ret, rid = this._retRid;
+    setTimeout(() => {
+      const el = (r && document.contains(r)) ? r : document.querySelector('.ez-eye[data-rid="' + rid + '"]');
+      try { el && el.focus({ preventScroll:true }); } catch(e){}
+    }, 0);
+  }
+  model(sec, r, miss){
+    const kid = this.state.kid;
+    const kv = (k, v, o) => ({ k, v, ...(o || {}) });
+    const L = (text, o) => ({ text, ...(o || {}) });
+    const sign = 'Подписано ЭЦП';
+    if(sec === 'visits') return { w:'720px', icon:'ri-stethoscope-line', tone:'blue', title:'Приём · ' + r.spec, sub:fd(r.date) + ', ' + r.time + ' · ' + r.kind,
+      kv:[ kv('Медорганизация', r.mo, { span:true }), kv('Цель посещения', r.goal), kv('Врач', r.doctor), kv('Квалификация', r.cat), kv('Способ записи', r.src), kv('Отделение', r.dept, { span:true }) ],
+      secs:[ { id:'dx', heading:'Диагноз', icon:'ri-file-list-3-line', tone:'blue', items:[ L(r.dx.name, { code:r.dx.code, tag:['Основной', 't-blue'] }) ] },
+        { id:'cmp', heading:'Жалобы и анамнез', icon:'ri-chat-1-line', tone:'teal', text:r.complaints + (r.anamnesis && r.anamnesis !== '—' ? ' ' + r.anamnesis : '') },
+        { id:'obj', heading:'Объективный осмотр', icon:'ri-heart-pulse-line', tone:'red', vit:r.vit ? [ ['Температура', r.vit.t, '°C'], ['Пульс', r.vit.hr, 'уд/мин'], ['ЧДД', r.vit.rr, 'в мин'], ['SpO₂', r.vit.spo2, '%'] ] : null, text:r.objective },
+        { id:'plan', heading:'Назначения и рекомендации', icon:'ri-capsule-line', tone:'green', items:r.plan.map(x => L(x)), n:true, miss } ],
+      sign:sign + ' врача' };
+    if(sec === 'hosp'){ const n = days(r.from, r.to);
+      return { w:'720px', icon:'ri-hotel-bed-line', tone:'blue', title:'Выписной эпикриз', sub:'Форма 027/у · № ' + r.no,
+        status: miss ? null : { tone:'green', icon:'ri-checkbox-circle-fill', text:r.outcome },
+        kv:[ kv('Период госпитализации', fd(r.from) + ' — ' + fd(r.to)), kv('Длительность', n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней'])), kv('Тип госпитализации', r.type, { pill:r.type === 'Экстренная' ? 't-red' : 't-blue' }),
+             kv('Медорганизация', r.mo, { span:true }), kv('Отделение', r.dept), kv('Лечащий врач', r.doctor), kv('Квалификация', r.docCat) ],
+        secs:[ { id:'dx', heading:'Диагнозы', icon:'ri-file-list-3-line', tone:'blue', n:true, items:[ L(r.dx.name, { code:r.dx.code, tag:['Основной', 't-blue'] }) ].concat(r.dx2.map(x => L(x.name, { code:x.code, tag:['Сопутствующий', 't-gray'] }))) },
+          { id:'sum', heading:'Течение заболевания', icon:'ri-file-text-line', tone:'teal', text:r.summary },
+          { id:'tr', heading:'Проведённое лечение', icon:'ri-capsule-line', tone:'purple', n:true, items:r.treat.map(x => L(x)) },
+          { id:'rec', heading:'Рекомендации при выписке', icon:'ri-lightbulb-line', tone:'green', n:true, items:r.recs.map(x => L(x)) } ],
+        sign:sign + ' заведующего отделением' }; }
+    if(sec === 'diag'){ const d = labDev(r), lab = r.kind === 'lab';
+      return { w:lab ? '880px' : '720px', icon:lab ? 'ri-test-tube-line' : 'ri-scan-2-line', tone:lab ? 'purple' : 'teal', title:r.name, sub:(lab ? 'Лабораторное исследование' : 'Инструментальное исследование') + ' · ' + fd(r.date) + ', ' + r.time,
+        status: d ? { tone:'orange', icon:'ri-error-warning-fill', text:lab ? 'Отклонения: ' + d + ' ' + plural(d, ['показатель','показателя','показателей']) : 'Требует контроля', sub:lab ? r.rows.filter(x => x.s !== 'n').map(x => x.i).join(', ') : '' }
+                  : null,
+        kv:[ kv('Дата и время', fd(r.date) + ', ' + r.time), kv(lab ? 'Биоматериал' : 'Метод', r.bio), kv('Основание', r.reason), kv('Медорганизация', miss ? null : r.mo, { span:true }), kv(lab ? 'Врач КДЛ' : 'Врач', r.doctor) ],
+        secs: lab ? [ { id:'res', heading:'Результаты', icon:'ri-list-check-2', tone:'purple', n:r.rows.length, tbl:r.rows }, { id:'cn', heading:'Заключение', icon:'ri-file-text-line', tone:'teal', text:r.concl } ]
+                  : [ { id:'cn', heading:'Заключение', icon:'ri-file-text-line', tone:'teal', text:r.concl }, { id:'fd', heading:'Описание исследования', icon:'ri-file-list-3-line', tone:'blue', text:r.findings } ],
+        sign:sign + (lab ? ' врача КДЛ' : ' врача') }; }
+    if(sec === 'disp'){ const on = r.status === 'on';
+      return { w:'720px', icon:'ri-pulse-line', tone:'blue', title:'Динамическое наблюдение', sub:'Контрольная карта № ' + r.card + ' · форма 030/у',
+        status: on ? { tone:'blue', icon:'ri-calendar-check-fill', text:'Состоит на диспансерном учёте' }
+                   : { tone:'gray', icon:'ri-checkbox-circle-fill', text:'Снят с учёта', sub:r.offReason },
+        kv:[ kv('Дата постановки', fd(r.from)), kv('Группа наблюдения', r.group), kv('Периодичность явок', r.freq), kv('Медорганизация', r.mo, { span:true }),
+             kv(on ? 'Следующая явка' : 'Дата снятия', on ? (miss ? null : fd(r.next)) : fd(r.to)), kv('Врач', r.doctor), kv('Специальность', r.spec), kv('Отделение', r.dept) ],
+        secs:[ { id:'dx', heading:'Диагноз', icon:'ri-file-list-3-line', tone:'blue', items:[ L(r.dx.name, { code:r.dx.code }) ], text:r.dx.desc },
+          { id:'plan', heading:'План наблюдения', icon:'ri-list-check-2', tone:'green', n:true, items:r.plan.map(x => L(x, { icon:'ri-checkbox-circle-line', ic:'var(--green)' })) },
+          { id:'hist', heading:'История явок', icon:'ri-history-line', tone:'teal', n:true, items:r.hist.map(x => L(x.text, { code:fd(x.date) })) } ],
+        sign:sign + ' врача' }; }
+    if(sec === 'calls'){ const h = r.result === 'hosp';
+      return { w:'720px', icon:'ri-first-aid-kit-line', tone:'red', title:'Карта вызова скорой помощи', sub:'Форма 110/у · № ' + r.no + ' · ' + fd(r.date) + ', ' + r.time,
+        status:{ tone:h ? 'orange' : 'green', icon:h ? 'ri-hospital-fill' : 'ri-checkbox-circle-fill', text:h ? 'Госпитализирован' : 'Помощь оказана на месте', sub:r.resultText },
+        kv:[ kv('Дата и время вызова', fd(r.date) + ', ' + r.time), kv('Категория срочности', r.cat + ' категория', { pill:r.cat <= 2 ? 't-red' : r.cat === 3 ? 't-orange' : 't-gray' }), kv('Время доезда', r.arrive + ' мин'),
+             kv('Станция', 'Станция скорой медицинской помощи г. Астаны', { span:true }), kv('Подстанция', r.sub), kv('Бригада', r.brigade), kv('Состав бригады', r.staff, { span:true }) ],
+        steps:r.steps.map((x, i) => ({ time:x[0], label:x[1], icon:['ri-phone-line','ri-send-plane-line','ri-map-pin-line', h ? 'ri-hospital-line' : 'ri-checkbox-circle-line'][i] })),
+        secs:[ { id:'obj', heading:'Повод к вызову и осмотр', icon:'ri-heart-pulse-line', tone:'red', vit:[ ['Температура', r.vit.t, '°C'], ['SpO₂', r.vit.spo2, '%'], ['Пульс', r.vit.hr, 'уд/мин'], ['ЧДД', r.vit.rr, 'в мин'] ], text:r.reason + '. ' + r.objective },
+          { id:'dx', heading:'Диагноз', icon:'ri-file-list-3-line', tone:'blue', items:[ L(r.dx.name, { code:r.dx.code }) ], miss } ],
+        sign:sign + ' врача смены' }; }
+    if(sec === 'vacc'){ const S = VST[r.st], done = r.st === 'done';
+      const st = { done:{ tone:'green', icon:'ri-checkbox-circle-fill', text:'Прививка выполнена' },
+        plan:{ tone:'blue', icon:'ri-calendar-event-fill', text:'Прививка запланирована' },
+        overdue:{ tone:'red', icon:'ri-time-fill', text:'Прививка просрочена', sub:'Срок введения истёк ' + fd(r.plan) + '. Обратитесь к участковому врачу' },
+        exempt:{ tone:'yellow', icon:'ri-forbid-fill', text:'Медицинский отвод', sub:'Прививка не проводится по медицинским показаниям' } }[r.st];
+      return { w:'720px', icon:'ri-syringe-line', tone:'green', title:r.name, sub:r.inf, status:st, doc:done,
+        kv: done ? [ kv('Этап календаря', r.stage), kv('Дата введения', fd(r.date)), kv('Медорганизация', miss ? null : r.mo, { span:true }),
+                     kv('Кабинет', r.birth ? 'Родильное отделение' : 'Прививочный кабинет'), kv('Врач (допуск к прививке)', r.vaccDoctor || '—'), kv('Медсестра', r.nurse || '—') ]
+                 : [ kv('Этап календаря', r.stage), kv('Плановый срок', monthYear(r.plan)) ],
+        secs: done ? [ { id:'drug', heading:'Препарат', icon:'ri-capsule-line', tone:'purple', kv: miss ? [ kv('Торговое наименование', '—') ] : [ kv('Торговое наименование', r.drug), kv('Производитель', r.maker), kv('Серия', r.ser), kv('Доза', r.dose), kv('Способ введения', r.route) ] },
+                       { id:'react', heading:'Реакция на прививку', icon:'ri-heart-pulse-line', tone:'teal', text:r.react || 'Реакция отсутствует' } ] : [],
+        sign: done ? sign + ' медсестры прививочного кабинета' : '' }; }
+    if(sec === 'screen'){ const g = GRP(r.group), dev = r.specs.filter(s => !s[2]).length;
+      return { w:'720px', icon:'ri-shield-check-line', tone:'green', title:'Скрининговый осмотр · ' + r.stage, sub:'Форма 052-2/у · ' + r.stageName,
+        status:{ tone:r.group === 'I' ? 'green' : 'yellow', icon:'ri-heart-pulse-fill', text:miss ? 'Скрининг завершён' : g[0], sub:miss ? '' : 'Скрининг завершён' },
+        kv:[ kv('Дата проведения', fd(r.date) + ', ' + r.time), kv('Возрастной этап', r.stage + ', ' + r.stageName.toLowerCase()), kv('Медорганизация', r.mo, { span:true }), kv('Ответственный врач', r.doctor) ],
+        secs:[ { id:'cn', heading:'Заключение', icon:'ri-file-text-line', tone:'teal', text:r.concl },
+          { id:'sp', heading:'Осмотры специалистов', icon:'ri-user-heart-line', tone:'blue', n:true, items:r.specs.map(x => L(x[0], { tag:[x[1], x[2] ? 't-green' : 't-orange'], icon:x[2] ? 'ri-checkbox-circle-line' : 'ri-error-warning-line', ic:x[2] ? 'var(--green)' : 'var(--orange)' })) },
+          { id:'ts', heading:'Лабораторно-диагностический скрининг', icon:'ri-test-tube-line', tone:'purple', n:true, items:r.tests.map(x => L(x)) },
+          { id:'rec', heading:'Рекомендации', icon:'ri-lightbulb-line', tone:'green', n:true, items:r.recs.map(x => L(x)) } ],
+        sign:sign + ' ответственного врача' }; }
+    if(sec === 'allergy'){ const R = RISK[r.risk];
+      return { w:'720px', icon:'ri-alert-line', tone:r.risk === 'hi' ? 'red' : 'orange', title:r.name, sub:r.type + ' аллергия · выявлена в ' + r.year + ' г.',
+        status: r.risk === 'hi' ? { tone:'red', icon:'ri-alarm-warning-fill', text:'Тяжёлая реакция', sub:'Применение противопоказано' }
+              : { tone:r.risk === 'mid' ? 'orange' : 'gray', icon:'ri-error-warning-fill', text:r.risk === 'mid' ? 'Реакция средней тяжести' : 'Лёгкая реакция' },
+        kv:[ kv('Тип аллергии', r.type), kv('Год выявления', r.year), kv('Механизм реакции', r.mech), kv('Путь поступления', r.route), kv('Врач', r.doctor + ', ' + low(r.docSpec)), kv('Медорганизация', r.mo, { span:true }) ],
+        secs:[ { id:'sy', heading:'Клинические проявления', icon:'ri-heart-pulse-line', tone:'orange', text:miss ? null : r.symptoms },
+          { id:'rec', heading:r.risk === 'hi' ? 'Противопоказания и рекомендации' : 'Рекомендации', icon:'ri-shield-cross-line', tone:r.risk === 'hi' ? 'red' : 'green', n:true, items:r.recs.map(x => L(x)) } ],
+        sign:sign + ' врача' }; }
+    return null;
+  }
+
+  // ---------- Выписка (PDF): печатная форма ----------
   pdf(){
     const F = window.mpFamily, kid = this.state.kid; if(!F || !kid || this.state.pdfBusy) return;
     const w = window.open('', '_blank');
@@ -907,10 +1188,10 @@ class Component extends DCLogic {
     setTimeout(() => {
       this.setState({ pdfBusy:false });
       if(!w){ this.toast('Разрешите всплывающие окна, чтобы сохранить выписку', 'err'); return; }
-      const m = this.med(), today = fd(todayIso());
+      const d = this.data(), today = fd(todayIso());
       const row = (cells, th) => '<tr>' + cells.map(c => `<${th ? 'th' : 'td'}>${esc(c == null || c === '' ? '—' : c)}</${th ? 'th' : 'td'}>`).join('') + '</tr>';
       const tbl = (head, rows) => rows.length ? `<table>${row(head, true)}${rows.map(r => row(r)).join('')}</table>` : '<p class="e">Сведения отсутствуют</p>';
-      const a = m.anthro;
+      const a = d.anthro;
       const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Выписка из ЭПЗ — ${esc(F.fio(kid))}</title>
 <style>body{font:13px/1.45 Inter,Arial,sans-serif;color:#0A0D14;margin:32px;}h1{font-size:20px;margin:0 0 4px;}h2{font-size:15px;margin:22px 0 8px;}
 .m{color:#525866;margin:0 0 16px;}dl{display:grid;grid-template-columns:200px 1fr;gap:4px 12px;margin:0;}dt{color:#525866;}dd{margin:0;}
@@ -920,18 +1201,19 @@ table{width:100%;border-collapse:collapse;}th,td{border:1px solid #E2E4E9;paddin
 <dl><dt>ФИО</dt><dd>${esc(F.fio(kid))}</dd><dt>ИИН</dt><dd>${kid.iin}</dd><dt>Дата рождения</dt><dd>${F.date(kid.dob)} (${F.age(kid.dob)})</dd><dt>Пол</dt><dd>${F.sexLabel(kid)}</dd>
 ${kid.blood ? `<dt>Группа крови</dt><dd>${esc(kid.blood)}</dd>` : ''}<dt>Медицинская организация</dt><dd>${esc(kid.mo)}, участок ${esc(kid.area)}</dd><dt>Участковый врач</dt><dd>${esc(kid.doctor)}</dd></dl>
 <h2>Антропометрия и развитие</h2>${a ? tbl(['Дата измерения', 'Рост, см', 'Вес, кг', 'ИМТ', 'АД, мм рт. ст.'], [[fd(a.date), a.h && num(a.h), a.w && num(a.w), a.bmi && num(a.bmi), a.bp]]) : '<p class="e">Сведения отсутствуют</p>'}
-<h2>Аллергологический статус</h2>${tbl(['Аллерген', 'Тип', 'Степень риска', 'Реакция'], m.allergy.map(x => [x.name, x.type, { hi:'Высокий', mid:'Умеренный', lo:'Низкий' }[x.risk], x.desc]))}
-<h2>Национальный календарь прививок</h2>${tbl(['Наименование', 'Возраст / этап', 'Дата введения', 'Препарат', 'Медорганизация', 'Статус'], m.vaccines.map(v => [v.name + ' (' + v.inf + ')', v.stage, fd(v.date), v.drug ? v.drug + ', ' + v.ser : '', v.mo, ST[v.st].label]))}
-<h2>Диспансерный учёт и текущие диагнозы</h2>${m.disp ? `<p>Группа здоровья: ${esc(m.disp.group || '—')}</p>` + tbl(['Код МКБ', 'Диагноз', 'Дата постановки на учёт', 'Статус наблюдения'], (m.disp.dx || []).map(d => [d.code, d.name, fd(d.date), d.st === 'on' ? 'Наблюдается' : 'Снят с наблюдения'])) : '<p class="e">Сведения отсутствуют</p>'}
-<h2>История обращений и приёмов</h2>${tbl(['Дата', 'Медорганизация', 'Специалист', 'Причина обращения', 'Результат'], m.visits.map(v => [fd(v.date), v.mo, v.spec + ', ' + v.doctor, v.reason, v.result]))}
-<h2>Лабораторная диагностика</h2>${tbl(['Дата', 'Анализ', 'Показатель', 'Результат', 'Ед. изм.', 'Референсные значения', 'Статус'], [].concat(...m.lab.map(g => g.rows.map(r => [fd(g.date), g.name, r.ind, r.v, r.u, r.ref, { n:'Норма', hi:'Выше нормы', lo:'Ниже нормы' }[r.st]]))))}
+<h2>Аллергологический анамнез</h2>${tbl(['Аллерген', 'Тип', 'Тяжесть', 'Клинические проявления', 'Выявлено'], d.allergy.map(x => [x.name, x.type, RISK[x.risk][0], x.reaction, x.year]))}
+<h2>Вакцинация</h2>${tbl(['Прививка', 'Этап', 'Дата введения', 'Препарат', 'Статус'], d.vacc.map(v => [v.name + ' (' + v.inf + ')', v.stage, v.date ? fd(v.date) : '', v.st === 'done' ? v.drug + ', серия ' + v.ser : '', VST[v.st][0]]))}
+<h2>Динамическое наблюдение</h2>${tbl(['Код МКБ', 'Диагноз', 'На учёте с', 'Группа', 'Статус'], d.disp.map(x => [x.dx.code, x.dx.name, fd(x.from), x.group, x.status === 'on' ? 'На учёте' : 'Снят с учёта']))}
+<h2>Приёмы</h2>${tbl(['Дата', 'Специалист', 'Медорганизация', 'Причина обращения', 'Результат приёма'], d.visits.map(v => [fd(v.date), v.spec + ', ' + v.doctor, v.mo, v.reason, v.result]))}
+<h2>Выписки</h2>${tbl(['Период', 'Медорганизация', 'Основной диагноз', 'Исход'], d.hosp.map(v => [fd(v.from) + ' — ' + fd(v.to), v.mo, v.dx.code + ' ' + v.dx.name, v.outcome]))}
+<h2>Диагностические исследования</h2>${tbl(['Дата', 'Исследование', 'Заключение'], d.diag.map(v => [fd(v.date), v.name, v.concl]))}
 <script>setTimeout(function(){window.print();},300);<\/script></body></html>`;
       try { w.document.open(); w.document.write(html); w.document.close(); } catch(e){}
-      this.toast('Выписка сформирована', 'ok');
+      this.toast('Выписка сформирована');
     }, 900);
   }
   openQr(){
-    this._ret = document.activeElement;
+    this._qret = document.activeElement;
     this.setState({ qr:true }); document.body.style.overflow = 'hidden';
     setTimeout(() => { this.qrRef.current && this.qrRef.current.focus(); this.drawQr(); }, 30);
   }
@@ -943,147 +1225,181 @@ ${kid.blood ? `<dt>Группа крови</dt><dd>${esc(kid.blood)}</dd>` : ''}
   }
   closeQr(){
     this.setState({ qr:false }); document.body.style.overflow = '';
-    const r = this._ret; setTimeout(() => { try { r && r.focus(); } catch(e){} }, 0);
+    const r = this._qret; setTimeout(() => { try { r && r.focus(); } catch(e){} }, 0);
+  }
+  trapTab(e, ref){
+    if(e.key !== 'Tab' || !ref.current) return;
+    const f = [...ref.current.querySelectorAll('button:not([disabled]),[tabindex="0"]')].filter(x => x.offsetParent !== null);
+    if(!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if(e.shiftKey && (i <= 0)){ e.preventDefault(); f[f.length - 1].focus(); }
+    else if(!e.shiftKey && i === f.length - 1){ e.preventDefault(); f[0].focus(); }
   }
 
   renderVals(){
     const s = this.state, F = window.mpFamily, kid = s.kid;
-    const tab = TABS.find(t => t.id === s.tab) || TABS[0];
-    const missTip = 'Сведения не переданы медицинской организацией';
+    const cur = SECS.find(x => x.id === s.sec) || SECS[0];
     const base = {
-      hasKid: s.ready && !!kid, noKid: s.ready && !kid,
-      missTip, partTip: 'Часть сведений не передана медицинской организацией',
-      sk4: [1, 2, 3, 4], sk5: [1, 2, 3, 4, 5],
-      ppOpen: s.ppOpen, ppW: 'width:' + (s.ppOpen ? 264 : 236) + 'px;',
+      hasKid: s.ready && !!kid, noKid: s.ready && !kid, missTip: MISS,
+      inSec: !!kid && s.sec !== 'overview' && s.scn !== 'denied', onOverview: !kid || s.sec === 'overview' || s.scn === 'denied',
+      secLabel: cur.title || cur.label, ovHref: location.pathname.split('/').pop() + location.search,
+      goOverview: (e) => { e.preventDefault(); this.go('overview'); },
+      ppOpen: s.ppOpen, ppW: 'width:' + (s.ppOpen ? 252 : 232) + 'px;',
       ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
       ppToggle: () => this.setState({ ppOpen:!s.ppOpen }),
       scns: SCNS.map(x => ({ ...x, on:String(s.scn === x.id), onClick:() => this.setScn(x.id) })),
       hasToast: !!s.toast, toastText: s.toast ? s.toast.text : '',
       toastIcon: s.toast && s.toast.kind === 'err' ? 'ri-error-warning-fill' : 'ri-checkbox-circle-fill',
-      toastIconStyle: 'font-size:22px;flex:0 0 auto;color:' + (s.toast && s.toast.kind === 'err' ? 'var(--red)' : 'var(--green)') + ';',
-      qr: false, B: {}, facts: [], tabs: [],
+      toastIconStyle: 'color:' + (s.toast && s.toast.kind === 'err' ? 'var(--red)' : 'var(--green)') + ';',
+      stop: (e) => e.stopPropagation(), qr:false, dlgOpen:false, tabs:[], kids:[], facts:[], quick:[], rows:[],
     };
-    if(!kid || !F) return base;
+    if(!kid || !F || !window.mpChildEpz) return base;
 
-    const m = this.med();
-    const blocks = tab.blocks;
-    const single = blocks.length === 1;
-    const has = {
-      anthro: !!m.anthro, allergy: m.allergy.length > 0, vacc: m.vaccines.length > 0,
-      disp: !!m.disp, visits: m.visits.length > 0, lab: m.lab.length > 0,
-    };
-    const part = {
-      anthro: !!m.anthro && (m.anthro.h == null || m.anthro.w == null || m.anthro.bmi == null || m.anthro.bp == null),
-      allergy: m.allergy.some(a => !a.desc),
-      vacc: m.vaccines.some(v => v.st === 'done' && (!v.drug || !v.mo)),
-      disp: !!m.disp && (!m.disp.group || !(m.disp.dx || []).length),
-      visits: m.visits.some(v => !v.result),
-      lab: m.lab.some(g => g.rows.some(r => !r.ref)),
-    };
-    const wideMap = { anthro:false, allergy:false, vacc:true, disp:true, visits:true, lab:true };
-    const order = { anthro:'o-anthro', allergy:'o-allergy', vacc:'o-vacc', disp:'o-disp', visits:'o-visits', lab:'o-lab' };
-    const B = {};
-    BLOCKS.forEach(b => {
-      const st = s.blk[b] || 'loading';
-      const ready = st === 'ready';
-      B[b] = {
-        show: blocks.includes(b),
-        cls: 'ez-card ez-blk ' + order[b] + (single || wideMap[b] ? ' wide' : ' half'),
-        loading: st === 'loading', error: st === 'error',
-        empty: ready && !has[b], ok: ready && has[b], partial: ready && has[b] && part[b],
-        retry: () => this.loadBlock(b, 700, true),
-      };
-    });
-
-    // Антропометрия
-    const a = m.anthro;
-    const flag = f => f === 'hi' ? ['Выше нормы', 't-orange'] : f === 'lo' ? ['Ниже нормы', 't-orange'] : ['Норма', 't-green'];
-    const tile = (label, v, unit, f) => { const [t, c] = flag(f); return { label, has: v != null, miss: v == null, value: v != null ? num(v) : '', unit, flag: t, chipCls: 'ez-chip ' + c }; };
-    const anthro = a ? { date: fd(a.date), tiles: [
-      tile('Рост', a.h, 'см', a.flags.h), tile('Вес', a.w, 'кг', a.flags.w),
-      tile('Индекс массы тела', a.bmi, 'кг/м²', a.flags.bmi), tile('Артериальное давление', a.bp, 'мм рт. ст.', a.flags.bp),
-    ] } : { date:'', tiles:[] };
-
-    // Аллергии
-    const RISK = { hi:['Высокий риск', 'ez-chip t-red'], mid:['Умеренный риск', 'ez-chip t-orange'], lo:['Низкий риск', 'ez-chip t-gray'] };
-    const allergies = m.allergy.map(x => ({ name:x.name, type:x.type, risk:RISK[x.risk][0], riskCls:RISK[x.risk][1],
-      desc:x.desc || '', hasDesc:!!x.desc, noDesc:!x.desc,
-      cls: 'ez-al' + (x.risk === 'hi' ? ' hi' : ''), icon: x.risk === 'hi' ? 'ri-alarm-warning-fill' : x.type === 'Лекарственная' ? 'ri-capsule-line' : x.type === 'Пищевая' ? 'ri-restaurant-line' : 'ri-plant-line' }));
-    const allergyHi = B.allergy.ok && m.allergy.some(x => x.risk === 'hi');
-
-    // Прививки
-    const vaccines = m.vaccines.map(v => {
-      const S = ST[v.st];
-      const plan = new Date(v.plan);
-      const dateTip = v.st === 'plan' ? 'Плановый срок: ' + MONTHS[plan.getMonth()] + ' ' + plan.getFullYear() : v.st === 'overdue' ? 'Срок введения истёк: ' + fd(v.plan) : v.st === 'exempt' ? 'Медицинский отвод от прививки' : missTip;
-      const given = v.st === 'done';
-      return { name:v.name, inf:v.inf, stage:v.stage, date:fd(v.date), hasDate:!!v.date, noDate:!v.date, dateTip,
-        drug:v.drug || '', series:v.ser || '', hasDrug:!!v.drug, noDrug:!v.drug, mo:v.mo || '', hasMo:!!v.mo, noMo:!v.mo,
-        missTip: given ? missTip : S.label,
-        status:S.label, stCls:'ez-chip ' + S.cls, stIcon:S.icon };
-    });
-    const done = m.vaccines.filter(v => v.st === 'done').length;
-
-    // Диспансерный учёт
-    const dx = (m.disp && m.disp.dx) || [];
-    const disp = { group: m.disp && m.disp.group ? m.disp.group + ' группа' : '', hasGroup: !!(m.disp && m.disp.group), noGroup: !(m.disp && m.disp.group),
-      hasDx: dx.length > 0, noDx: dx.length === 0,
-      dx: dx.map(d => ({ code:d.code, name:d.name, dateText:(d.st === 'on' ? 'На учёте с ' : 'Дата постановки на учёт: ') + fd(d.date),
-        status: d.st === 'on' ? 'Наблюдается' : 'Снят с наблюдения', stCls: 'ez-chip ' + (d.st === 'on' ? 't-blue' : 't-gray') })) };
-
-    // Приёмы
-    const visits = m.visits.map(v => ({ date:fd(v.date), mo:v.mo, spec:v.spec, doctor:v.doctor, reason:v.reason, result:v.result || '', hasRes:!!v.result, noRes:!v.result }));
-
-    // Лаборатория
-    const LST = { n:['Норма', 'ez-chip t-green'], hi:['Выше нормы', 'ez-chip t-orange'], lo:['Ниже нормы', 'ez-chip t-orange'] };
-    const labs = m.lab.map((g, gi) => ({ date:fd(g.date), name:g.name, span:g.rows.length,
-      rows: g.rows.map((r, i) => ({ first:i === 0, ind:r.ind, value:r.v, unit:r.u, ref:r.ref || '', hasRef:!!r.ref, noRef:!r.ref,
-        valCls: r.st === 'n' ? '' : 'ez-val-hi', status:LST[r.st][0], stCls:LST[r.st][1],
-        tdStyle: i === g.rows.length - 1 && gi < m.lab.length - 1 ? 'border-bottom:1px solid var(--stroke);' : i === g.rows.length - 1 ? 'border-bottom:none;' : '' })) }));
-
-    // Карточка ребёнка: сведения 6.1
-    const facts = [
-      { label:'ИИН', value:kid.iin },
-      { label:'Дата рождения', value:F.date(kid.dob), sub:F.age(kid.dob) },
-      { label:'Пол', value:F.sexLabel(kid) },
-    ];
-    if(kid.blood) facts.push({ label:'Группа крови', value:kid.blood });
-    facts.push({ label:'Медорганизация прикрепления', value:kid.mo, wide:true });
-    facts.push({ label:'Участок', value:kid.area });
-    facts.push({ label:'Участковый врач', value:kid.doctor, wide:!kid.blood });
-    // разметка сетки (4 колонки, 8 на широком): границы у последней колонки и строки
-    let col = 0; const rows4 = [];
-    facts.forEach(f => { const span = f.wide ? 2 : 1; if(col + span > 4){ col = 0; } f._c = col; f._row = rows4.length && col ? rows4.length - 1 : rows4.push(1) - 1; col += span; f._end = col === 4; if(col === 4) col = 0; });
-    const lastRow = facts[facts.length - 1]._row;
-    const factsV = facts.map((f, i) => ({ label:f.label, value:f.value, sub:f.sub || '', hasSub:!!f.sub,
-      cls: 'ez-f' + (f.wide ? ' wide' : '') + (f._end ? ' r-end' : '') + (f._row === lastRow ? ' b-end' : '') + (i === facts.length - 1 ? ' last' : '') }));
-
-        return {
+    const denied = s.scn === 'denied';
+    const d = this.data();
+    const family = F.children();
+    const vals = {
       ...base,
-      fio: F.fio(kid), ini: F.initials(kid), iin: kid.iin, avaCls: 'ez-ava',
-      accessTip: 'Вы можете просматривать ЭПЗ ребёнка',
-      facts: factsV,
-      pdf: () => this.pdf(), pdfBusy: s.pdfBusy, pdfIdle: !s.pdfBusy,
-      openQr: () => this.openQr(),
-      qr: s.qr, qrRef: this.qrRef, closeQr: () => this.closeQr(), stop: (e) => e.stopPropagation(),
-      onQrKey: (e) => { if(e.key === 'Escape'){ e.preventDefault(); this.closeQr(); } if(e.key === 'Tab'){ e.preventDefault(); const b = this.qrRef.current && [...this.qrRef.current.querySelectorAll('button')]; if(b && b.length){ const i = b.indexOf(document.activeElement); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); } } },
+      fio: F.fio(kid), ini: F.initials(kid), iin: kid.iin, dob: F.date(kid.dob), age: F.age(kid.dob),
+      access: !denied, denied,
+      cpRef: this.cpRef, cpWrapCls: 'cp-w' + (s.stuck ? ' stuck' : ''),
+      oneKid: family.length < 2, manyKids: family.length >= 2,
+      swOpen: s.sw, swTip: s.sw ? '' : 'Другой ребёнок', swToggle: () => this.setState({ sw:!s.sw, dd:null }),
+      kids: family.map(k => ({ fio:F.fio(k), ini:F.initials(k), sub:F.date(k.dob) + ' · ' + F.age(k.dob), cur:String(k.iin === kid.iin), isCur:k.iin === kid.iin,
+        onClick: () => k.iin === kid.iin ? this.setState({ sw:false }) : this.switchKid(k.iin) })),
+      pdf: () => this.pdf(), pdfBusy: s.pdfBusy, pdfIdle: !s.pdfBusy, openQr: () => this.openQr(),
+      actsCls: 'cp-acts' + (s.ico ? ' ico' : ''), pdfTip: s.ico ? 'Скачать выписку (PDF)' : '', qrBtnTip: s.ico ? 'Поделиться с врачом (QR)' : '',
+      qr: s.qr, qrRef: this.qrRef, qrCanvas: this.qrCanvas, closeQr: () => this.closeQr(),
+      onQrKey: (e) => { if(e.key === 'Escape'){ e.preventDefault(); this.closeQr(); } this.trapTab(e, this.qrRef); },
       qrTip: 'Покажите QR-код врачу: по нему откроется электронный паспорт здоровья ребёнка',
-      qrCanvas: this.qrCanvas,
-
-      tabsRef: this.tabsRef, tabsWrapCls: 'ez-tabs-w' + (s.stuck ? ' stuck' : ''),
-      tabs: TABS.map((t, i) => ({ ...t, domId:'ez-tab-' + t.id, sel:String(s.tab === t.id), tabIndex: s.tab === t.id ? 0 : -1,
-        onClick: () => this.setTab(t.id),
+      tabs: SECS.map((t, i) => ({ label:t.label, domId:'cp-tab-' + t.id, href:'#' + (t.id === 'overview' ? '' : t.id), sel:String(s.sec === t.id), tabIndex:s.sec === t.id ? 0 : -1,
+        onClick: (e) => { e.preventDefault(); this.go(t.id); },
         onKey: (e) => {
           const k = e.key; if(k !== 'ArrowRight' && k !== 'ArrowLeft' && k !== 'Home' && k !== 'End') return;
           e.preventDefault();
-          const j = k === 'Home' ? 0 : k === 'End' ? TABS.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
-          this.setTab(TABS[j].id, true);
+          const j = k === 'Home' ? 0 : k === 'End' ? SECS.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + SECS.length) % SECS.length;
+          this.go(SECS[j].id, true);
         } })),
-      panelBy: 'ez-tab-' + s.tab,
-      gridCls: 'ez-grid' + (single ? ' one' : ' all'),
+      panelBy: 'cp-tab-' + s.sec,
+      ovShow: !denied && s.sec === 'overview', secShow: !denied && s.sec !== 'overview',
+    };
+    if(denied) return vals;
 
-      B, anthro, allergies, allergyHi, vaccines, vaccDone: done + ' из ' + m.vaccines.length, disp, visits, labs,
-      allergyIcStyle: allergyHi ? 'background:var(--red-l);color:var(--red);' : 'background:var(--orange-l);color:var(--orange);',
+    const ld = s.ld[this.key()] || 'loading';
+    const partial = s.scn === 'partial';
+
+    // ---------- Обзор ----------
+    if(s.sec === 'overview'){
+      const a = d.anthro;
+      const flag = f => f === 'hi' ? ['Выше нормы', 'ez-pill t-orange'] : f === 'lo' ? ['Ниже нормы', 'ez-pill t-orange'] : ['Норма', 'ez-pill t-green'];
+      const tile = (l, v, u, f) => { const [t, c] = flag(f); const missV = v == null || (partial && (l === 'Индекс массы тела' || l === 'Артериальное давление'));
+        return { l, has:!missV, miss:missV, v:missV ? '' : num(v), u, flag:t, flagCls:c }; };
+      const al = d.allergy.slice().sort(REG.allergy.sort);
+      const cnt = { visits:d.visits.length, hosp:d.hosp.length, diag:d.diag.length, disp:d.disp.filter(x => x.status === 'on').length, calls:d.calls.length,
+        vacc:d.vacc.filter(v => v.st === 'done').length, screen:d.screen.length, allergy:d.allergy.length };
+      const sub = (id) => {
+        if(id === 'vacc') return d.vacc.length ? 'Выполнено ' + cnt.vacc + ' из ' + d.vacc.length : 'Нет записей';
+        if(id === 'disp') return d.disp.length ? (cnt.disp ? cnt.disp + ' ' + plural(cnt.disp, ['диагноз','диагноза','диагнозов']) + ' на учёте' : 'Не состоит на учёте') : 'Нет записей';
+        return cnt[id] ? nRec(cnt[id]) : 'Нет записей';
+      };
+      const facts = [ { k:'ИИН', v:kid.iin }, { k:'Пол', v:F.sexLabel(kid) }, { k:'Группа крови', v:kid.blood || '—' }, { k:'Участок', v:kid.area },
+        { k:'Медорганизация прикрепления', v:kid.mo, cls:'span2' }, { k:'Участковый врач', v:kid.doctor, cls:'span2' } ];
+      return { ...vals,
+        ovLoading: ld === 'loading', ovError: ld === 'error', ovOk: ld === 'ready', ovRetry: () => this.ensureLoad(true),
+        facts: facts.map(f => ({ ...f, cls:f.cls || '' })),
+        anHas: !!a, anNone: !a, anDate: a ? fd(a.date) : '',
+        anTiles: a ? [ tile('Рост', a.h, 'см', a.flags.h), tile('Вес', a.w, 'кг', a.flags.w), tile('Индекс массы тела', a.bmi, 'кг/м²', a.flags.bmi), tile('Артериальное давление', a.bp, 'мм рт. ст.', a.flags.bp) ] : [],
+        alHas: al.length > 0, alNone: !al.length,
+        alCapIc: al.some(x => x.risk === 'hi') ? 'color:var(--red);' : '',
+        alTop: al.slice(0, 3).map(x => ({ name:x.name, reaction:x.reaction, risk:RISK[x.risk][0] + ' реакция', riskCls:'ez-pill ' + RISK[x.risk][1], cls:'ov-ali' + (x.risk === 'hi' ? ' hi' : ''),
+          icon: x.risk === 'hi' ? 'ri-alarm-warning-fill' : x.type === 'Лекарственная' ? 'ri-capsule-line' : x.type === 'Пищевая' ? 'ri-restaurant-line' : 'ri-plant-line' })),
+        goAllergy: () => this.go('allergy'),
+        quick: SECS.slice(1).map(t => ({ label:t.title, icon:t.icon, sub:sub(t.id), onClick:() => this.go(t.id) })),
+      };
+    }
+
+    // ---------- Подраздел ----------
+    const sec = s.sec, R = REG[sec], fl = this.f();
+    const all = this.recs(sec);
+    const missAt = (i) => partial && i % 3 === 1;
+    const dds = R.dds.map(dd => {
+      const vals0 = dd.fixed ? dd.fixed.filter(v => all.some(r => dd.val(r) === v)) : [...new Set(all.map(dd.val))];
+      const opts = dd.desc ? vals0.sort().reverse() : dd.fixed ? vals0 : vals0.sort((a, b) => a.localeCompare(b, 'ru'));
+      return { ...dd, opts };
+    });
+    const q = low(fl.q).trim();
+    const fdd = fl.dd || {};
+    const match = all.filter(r => (!q || low(R.text(r)).includes(q)) && R.dds.every(dd => !fdd[dd.key] || dd.val(r) === fdd[dd.key]));
+    const pages = Math.max(1, Math.ceil(match.length / PAGE));
+    const page = Math.min(Math.max(1, fl.page || 1), pages);
+    const slice = match.slice((page - 1) * PAGE, page * PAGE);
+    const hasFilter = !!q || Object.keys(fdd).some(k => fdd[k]);
+    const ready = ld === 'ready';
+    const vacc = sec === 'vacc', vDone = all.filter(v => v.st === 'done').length;
+    const anyMiss = partial && all.some((r, i) => missAt(i));
+    const skW = ['width:72%;height:14px;', 'width:84%;height:14px;', 'width:64%;height:14px;', 'width:78%;height:14px;', 'width:56%;height:14px;', 'width:70%;height:14px;'];
+
+    // Окно открытой записи
+    let dlg = {};
+    if(s.dlg && s.dlg.sec === sec){
+      const rec = all.find(r => r._i === s.dlg.i);
+      const ri = rec ? all.indexOf(rec) : -1;
+      const m = rec && this.model(sec, rec, missAt(ri));
+      if(m){
+        const closed = s.dlgClosed;
+        dlg = { dlgOpen:true, dlgRef:this.dlgRef, dlgW:m.w, dlgIcon:m.icon, dlgIcoStyle:icoStyle(m.tone), dlgTitle:m.title, dlgSub:F.fio(kid) + ' · ' + m.sub,
+          dlgHasStatus:!!m.status, dlgStCls:'ez-status st-' + (m.status ? m.status.tone : 'gray'), dlgStIcon:m.status ? m.status.icon : '', dlgStText:m.status ? m.status.text : '',
+          dlgHasStSub:!!(m.status && m.status.sub), dlgStSub:m.status ? m.status.sub || '' : '',
+          dlgKvN: 3, dlgKv: m.kv.map(x => ({ k:x.k, v:x.v || '', cls:x.span ? 'span2' : '', isPill:!!x.pill && x.v != null, pillCls:'ez-pill ' + (x.pill || ''), isTxt:!x.pill && x.v != null, isMiss:x.v == null })),
+          dlgHasSteps:!!m.steps, dlgSteps:m.steps || [],
+          dlgSecs: m.secs.map(x => {
+            const items = (x.miss ? null : x.items) || null;
+            const empty = !x.text && !(items && items.length) && !x.tbl && !x.vit && !x.kv;
+            const open = !closed[x.id];
+            return { heading:x.heading, icon:x.icon, icoStyle:icoStyle(x.tone), open:String(open), isOpen:open,
+              hasN:!!x.n && !!(items || x.tbl), n:typeof x.n === 'number' ? x.n : items ? items.length : 0,
+              onToggle:() => this.setState({ dlgClosed:{ ...this.state.dlgClosed, [x.id]:open } }),
+              hasVit:!!x.vit, vit:(x.vit || []).map(v => ({ l:v[0], v:v[1], u:v[2] })),
+              hasKv:!!x.kv, kv:(x.kv || []).map(v => ({ k:v.k, v:v.v })),
+              hasText:!!x.text || empty, text:x.text || 'Нет данных',
+              hasItems:!!(items && items.length), items:(items || []).map(it => ({ text:it.text, hasCode:!!it.code, code:it.code || '', hasTag:!!it.tag, tag:it.tag ? it.tag[0] : '', tagCls:'ez-pill ' + (it.tag ? it.tag[1] : ''),
+                icon:it.icon || 'ri-checkbox-blank-circle-fill', icStyle:it.icon ? 'color:' + (it.ic || 'var(--n400)') + ';' : 'font-size:7px;color:var(--n300);line-height:20px;' })),
+              hasTbl:!!x.tbl, tbl:(x.tbl || []).map((t, ti) => { const noR = partial && ti % 2 === 1; return { i:t.i, v:t.v, u:t.u, r:t.r, hasR:!noR, noR,
+                vCls:'r' + (t.s !== 'n' ? ' hi' : ''), s:t.s === 'hi' ? 'Выше нормы' : t.s === 'lo' ? 'Ниже нормы' : 'В норме', sCls:'ez-pill ' + (t.s === 'n' ? 't-green' : 't-orange') }; }) };
+          }),
+          dlgHasSign:!!m.sign, dlgNoSign:!m.sign, dlgSign:m.sign, dlgDoc:m.doc !== false,
+          closeDlg:() => this.closeDlg(),
+          onDlgKey:(e) => { if(e.key === 'Escape' && !this.state.dd){ e.preventDefault(); e.stopPropagation(); this.closeDlg(); } this.trapTab(e, this.dlgRef); },
+          doPrint:() => this.toast('Документ отправлен на печать'),
+          doPdf:() => this.toast('Сохранено: ' + m.title.replace(/[«»"·,]/g, '').replace(/\s+/g, '_').slice(0, 48) + '.pdf') };
+      }
+    }
+
+    return { ...vals, ...dlg,
+      secIcon: cur.icon, secTitle: cur.title,
+      secReady: ready && all.length > 0, secCount: nRec(all.length), secPartial: ready && anyMiss,
+      secHasX: vacc && ready && all.length > 0, secX: vDone + ' из ' + all.length, secXBar: 'width:' + (all.length ? Math.round(vDone / all.length * 100) : 0) + '%;',
+      secToolsOn: !(ready && !all.length) && ld !== 'error',
+      secLoading: ld === 'loading', secError: ld === 'error', secRetry: () => this.ensureLoad(true),
+      secEmpty: ready && !all.length, emptyT: R.empty,
+      secNoMatch: ready && all.length > 0 && !match.length,
+      secRows: ready && match.length > 0,
+      tVars: '--cols:' + R.cols + ';--minw:' + minW(R.cols) + ';', tHead: R.head,
+      sk: [1, 2, 3, 4, 5].map(i => ({ cells:R.head.map((h, j) => skW[(i + j) % skW.length]).concat(['width:34px;height:34px;border-radius:9px;margin-left:auto;']) })),
+      ph: R.ph, fq: fl.q || '', hasQ: !!fl.q,
+      onQ: (e) => this.setF({ q:e.target.value, page:1 }), clearQ: () => this.setF({ q:'', page:1 }),
+      dds: dds.map(dd => { const v = fdd[dd.key] || '', open = s.dd === dd.key;
+        return { label:dd.label, icon:dd.icon, open, exp:String(open), text:v || dd.all, cls:'ez-dd-btn' + (v ? ' is-set' : ''), menuCls:'ez-menu' + (dd.key === R.dds[R.dds.length - 1].key && R.dds.length > 1 ? ' r' : ''),
+          onToggle:() => this.setState({ dd:open ? null : dd.key, sw:false }),
+          opts:[{ label:dd.all, val:'' }].concat(dd.opts.map(o => ({ label:o, val:o }))).map(o => ({ label:o.label, sel:String(o.val === v), isSel:o.val === v,
+            onClick:() => { this.setState({ dd:null }); this.setF({ dd:{ ...fdd, [dd.key]:o.val }, page:1 }); } })) }; }),
+      hasFilter, resetF: () => this.setF({ q:'', dd:{}, page:1 }),
+      rows: slice.map(r => { const i = all.indexOf(r); return { cells:R.row(r, missAt(i)), rid:sec + ':' + r._i, aria:'Открыть: ' + R.aria(r),
+        onOpen:(e) => { if(e) e.stopPropagation(); this.open(sec, r); } }; }),
+      shown: match.length ? ((page - 1) * PAGE + 1) + '–' + ((page - 1) * PAGE + slice.length) : '0', total: match.length,
+      hasPages: true, prevOff: page <= 1, nextOff: page >= pages,
+      prevPg: () => this.setF({ page:page - 1 }), nextPg: () => this.setF({ page:page + 1 }),
+      pages: Array.from({ length:pages }, (_, i) => ({ n:i + 1, cur:i + 1 === page ? 'page' : 'false', aria:'Страница ' + (i + 1), onClick:() => this.setF({ page:i + 1 }) })),
     };
   }
 }
