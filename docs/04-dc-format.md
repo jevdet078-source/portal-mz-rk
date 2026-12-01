@@ -133,7 +133,8 @@ const tabs = data.map(t => ({
 | `mp-org-head` | `{ iin, fio, post, bin, org }` — вошёл первый руководитель медорганизации (профиль с `firstHead`) | `Вход` → `PortalHeader`, `OrgRepData`, страницы отчётности руководителя |
 | `mp-orgrep-db` | `{ v:2, forms:[id], assigns:[{ id, emp, role, forms, at }] }` — формы организации и назначения | `OrgRepData` (window.mpOrgRep) ↔ `Администрирование отчётности`, `OrgReportsNav` (событие `mp-orgrep-change`) |
 | `mp-orgrep-scn` (sessionStorage) | состояние для показа: `ok` / `loading` / `error` / `noEmp` / `saveErr` / `empty` | «Показ прототипа» на страницах отчётности руководителя |
-| `mp-epz-child-scn` (sessionStorage) | сведения ЭПЗ ребёнка в прототипе: `data` / `partial` / `empty` / `slow` / `error` | `ЭПЗ ребёнка` (панель «Прототип») |
+| `mp-epz-child-scn` (sessionStorage) | ответ сервиса ЭПЗ ребёнка в прототипе: `data` / `partial` / `empty` / `slow` / `error` / `denied` | `ЭПЗ ребёнка` (панель «Прототип») |
+| `mp-epz-child-flt` (sessionStorage) | `{ "<ИИН>:<подраздел>": { q, dd, page } }` — поиск, фильтры и страница реестров ЭПЗ ребёнка | `ЭПЗ ребёнка` |
 | `mp-help-g` (sessionStorage) | `{ role, g }` — раздел, выбранный в панели «Инструкции»; при смене роли панель открывается на первом разделе роли | `HelpCenter` (mode="panel") |
 
 Синхронно смена роли рассылается событием:
