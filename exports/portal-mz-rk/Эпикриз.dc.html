@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  Личный кабинет гражданина → ЭПЗ → Госпитализация → Эпикриз (доработки по итогам демо министру, 03.12.2026, п. 6;
+  журнал — docs/tz/2026-12-03-demo-grazhdanin.md). Отдельная страница предварительного просмотра документа вместо окна
+  с блоками-аккордеонами. Сам документ — общий компонент EpicrisisView (у врача он открывается в рабочей области ЭПЗ).
+
+  Адреса:
+    • свой ЭПЗ:     «Эпикриз.dc.html?h=h4#hospital» — h: госпитализация (h0…h4, раздел «Госпитализация» EpzView);
+                    #hospital выделяет «Госпитализацию» в меню кабинета. Возврат — «Просмотр ЭПЗ.dc.html#hospital».
+    • ЭПЗ ребёнка:  «Эпикриз.dc.html?iin=<ИИН>&h=<№ выписки>» — возврат во вкладку «Выписки» паспорта ребёнка.
+    • &d=<документ> — выбранный эпикриз (сохраняется при обновлении страницы).
+  Демо: h4 — переводной, два этапных и выписной; h2 — предоперационный и выписной; h1, h3 — только выписной;
+  h0 — идёт лечение, эпикриза ещё нет. Ребёнок 4591-И — переводной и выписной.
+-->
+<x-dc>
+<helmet>
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
+    --stroke:#E2E4E9;--bg:#F6F8FA;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--bg);-webkit-font-smoothing:antialiased;}
+  @keyframes mp-fade{from{opacity:0}to{opacity:1}}
+  image-slot{display:block!important;width:100%!important;height:100%!important;}
+
+  /* Раскладка кабинета гражданина — как у «Просмотра ЭПЗ» */
+  .ep-wrap{padding:28px 32px 80px;}
+  @media (max-width:1536px){ .ep-wrap{padding:24px 24px 80px;} }
+  .ep-crumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--n500);margin-bottom:24px;}
+  .ep-crumbs a{color:var(--n500);text-decoration:none;border-radius:4px;}
+  .ep-crumbs a:hover{color:var(--primary);}
+  .ep-crumbs a:focus-visible{outline:none;box-shadow:0 0 0 2px var(--primary-light);}
+  .lk-grid{display:grid;grid-template-columns:clamp(272px,18vw,300px) minmax(0,1fr);gap:24px;align-items:start;}
+  @media (max-width:1536px){ .lk-grid{gap:20px;} }
+  .cn-host{position:sticky;top:90px;}
+  @media (max-width:1024px){
+    .ep-wrap{padding:20px 24px 80px;}
+    .lk-grid{grid-template-columns:minmax(0,1fr);gap:20px;}
+    .cn-host{position:static;}
+  }
+  @media (max-width:640px){
+    .ep-wrap{padding:16px 16px 80px;}
+    .ep-crumbs{margin-bottom:16px;}
+  }
+</style>
+</helmet>
+
+<div style="min-height:100vh;">
+  <div style="position:sticky;top:0;z-index:40;"><dc-import name="Header" variant="account" layout="wide" hint-size="100%,70px"></dc-import></div>
+  <sc-if value="{{ isChild }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="FamilyData" hint-size="0px,0px"></dc-import>
+    <dc-import name="ChildEpzData" hint-size="0px,0px"></dc-import>
+  </sc-if>
+
+  <div class="ep-wrap">
+    <nav class="ep-crumbs" aria-label="Навигационная цепочка">
+      <a href="Портал Минздрава - Главная.dc.html">Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <a href="Личный кабинет.dc.html">Личный кабинет</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <sc-if value="{{ isChild }}" hint-placeholder-val="{{ false }}">
+        <a href="Моя семья.dc.html">Моя семья</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+        <a href="{{ kidHref }}">ЭПЗ ребёнка</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+        <a href="{{ backHref }}">Выписки</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      </sc-if>
+      <sc-if value="{{ isOwn }}" hint-placeholder-val="{{ true }}">
+        <a href="Просмотр ЭПЗ.dc.html#ambulatory">Электронный паспорт здоровья</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+        <a href="{{ backHref }}">Госпитализация</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      </sc-if>
+      <span aria-current="page" style="color:var(--n700);font-weight:500;">Эпикриз</span>
+    </nav>
+
+    <div class="lk-grid">
+      <aside class="cn-host">
+        <sc-if value="{{ isOwn }}" hint-placeholder-val="{{ true }}"><dc-import name="CitizenNav" active="epz-view" hint-size="300px,560px"></dc-import></sc-if>
+        <sc-if value="{{ isChild }}" hint-placeholder-val="{{ false }}"><dc-import name="CitizenNav" active="family" epz="0" hint-size="300px,560px"></dc-import></sc-if>
+      </aside>
+      <main style="min-width:0;animation:mp-fade .2s ease;">
+        <dc-import name="EpicrisisView" src="{{ src }}" hosp="{{ hosp }}" iin="{{ iin }}" who="{{ who }}" back="{{ backHref }}" backlabel="{{ backLabel }}" url="1" hint-size="100%,1200px"></dc-import>
+      </main>
+    </div>
+  </div>
+
+  <dc-import name="Assistant" hint-size="1px,1px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1400}}">
+const qs = () => { try { return new URLSearchParams(location.search); } catch(e){ return new Map(); } };
+class Component extends DCLogic {
+  componentDidMount(){ try { document.title = 'Эпикриз — Личный кабинет'; } catch(e){} }
+  renderVals(){
+    const q = qs(), iin = q.get('iin') || '', hosp = q.get('h') || (iin ? '' : 'h4');
+    const child = !!iin;
+    const kidHref = 'ЭПЗ ребёнка.dc.html?iin=' + encodeURIComponent(iin);
+    return {
+      isChild: child, isOwn: !child, src: child ? 'child' : 'adult', who: child ? 'child' : 'citizen', hosp, iin,
+      kidHref, backHref: child ? kidHref + '#hosp' : 'Просмотр ЭПЗ.dc.html#hospital',
+      backLabel: child ? 'К выпискам' : 'К госпитализациям',
+    };
+  }
+}
+</script>
+</body>
+</html>

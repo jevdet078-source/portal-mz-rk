@@ -635,7 +635,7 @@
                               <sc-if value="{{ c.hasB }}" hint-placeholder-val="{{ false }}"><span class="ez-sub">{{ c.b }}</span></sc-if>
                             </div>
                           </sc-for>
-                          <div class="ez-td ez-act"><button type="button" class="ez-eye" data-rid="{{ r.rid }}" aria-label="{{ r.aria }}" data-tip="Просмотр" onClick="{{ r.onOpen }}"><i class="ri-eye-line" aria-hidden="true"></i></button></div>
+                          <div class="ez-td ez-act"><button type="button" class="ez-eye" data-rid="{{ r.rid }}" aria-label="{{ r.aria }}" data-tip="{{ r.tip }}" onClick="{{ r.onOpen }}"><i class="ri-eye-line" aria-hidden="true"></i></button></div>
                         </div>
                       </sc-for>
                     </div>
@@ -864,7 +864,7 @@ const REG = {
     text:r => [r.mo, r.dept, r.dx.code, r.dx.name, r.no].join(' '),
     dds:[ { key:'type', label:'Тип госпитализации', icon:'ri-hotel-bed-line', all:'Любой тип', val:r => r.type }, yearDd(r => r.from) ],
     sort:(a, b) => b.from.localeCompare(a.from), empty:'Госпитализаций нет',
-    row:(r, miss) => { const n = days(r.from, r.to); return [ cell({ a:fd(r.from) + ' — ' + fd(r.to), b:n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней']) + ' · № ' + r.no, strong:true }),
+    row:(r, miss) => { const n = days(r.from, r.to); return [ cell({ a:fd(r.from) + ' — ' + fd(r.to), b:n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней']) + ' · № ' + r.no, strong:true }),
       cell({ a:r.mo, b:r.dept, clamp:true }), cell({ pill:[r.type, r.type === 'Экстренная' ? 't-red' : 't-blue'] }), cell({ code:r.dx.code, a:r.dx.name }),
       cell({ pill:[r.outcome, 't-green'], miss }) ]; },
     aria:r => 'Выписка ' + fd(r.from) + ' — ' + fd(r.to) },
@@ -1084,6 +1084,8 @@ class Component extends DCLogic {
 
   // ---------- Окно записи ----------
   open(sec, rec){
+    // Выписка → эпикриз — отдельная страница документа (доработки по итогам демо министру, 03.12.2026, п. 6), как у взрослого ЭПЗ
+    if(sec === 'hosp' && this.state.kid){ location.href = 'Эпикриз.dc.html?iin=' + encodeURIComponent(this.state.kid.iin) + '&h=' + encodeURIComponent(rec.no); return; }
     this._ret = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     this._retRid = sec + ':' + rec._i;
     this.setState({ dlg:{ sec, i:rec._i }, dlgClosed:{} });
@@ -1111,16 +1113,6 @@ class Component extends DCLogic {
         { id:'obj', heading:'Объективный осмотр', icon:'ri-heart-pulse-line', tone:'red', vit:r.vit ? [ ['Температура', r.vit.t, '°C'], ['Пульс', r.vit.hr, 'уд/мин'], ['ЧДД', r.vit.rr, 'в мин'], ['SpO₂', r.vit.spo2, '%'] ] : null, text:r.objective },
         { id:'plan', heading:'Назначения и рекомендации', icon:'ri-capsule-line', tone:'green', items:r.plan.map(x => L(x)), n:true, miss } ],
       sign:sign + ' врача' };
-    if(sec === 'hosp'){ const n = days(r.from, r.to);
-      return { w:'720px', icon:'ri-hotel-bed-line', tone:'blue', title:'Выписной эпикриз', sub:'Форма 027/у · № ' + r.no,
-        status: miss ? null : { tone:'green', icon:'ri-checkbox-circle-fill', text:r.outcome },
-        kv:[ kv('Период госпитализации', fd(r.from) + ' — ' + fd(r.to)), kv('Длительность', n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней'])), kv('Тип госпитализации', r.type, { pill:r.type === 'Экстренная' ? 't-red' : 't-blue' }),
-             kv('Медорганизация', r.mo, { span:true }), kv('Отделение', r.dept), kv('Лечащий врач', r.doctor), kv('Квалификация', r.docCat) ],
-        secs:[ { id:'dx', heading:'Диагнозы', icon:'ri-file-list-3-line', tone:'blue', n:true, items:[ L(r.dx.name, { code:r.dx.code, tag:['Основной', 't-blue'] }) ].concat(r.dx2.map(x => L(x.name, { code:x.code, tag:['Сопутствующий', 't-gray'] }))) },
-          { id:'sum', heading:'Течение заболевания', icon:'ri-file-text-line', tone:'teal', text:r.summary },
-          { id:'tr', heading:'Проведённое лечение', icon:'ri-capsule-line', tone:'purple', n:true, items:r.treat.map(x => L(x)) },
-          { id:'rec', heading:'Рекомендации при выписке', icon:'ri-lightbulb-line', tone:'green', n:true, items:r.recs.map(x => L(x)) } ],
-        sign:sign + ' заведующего отделением' }; }
     if(sec === 'diag'){ const d = labDev(r), lab = r.kind === 'lab';
       return { w:lab ? '880px' : '720px', icon:lab ? 'ri-test-tube-line' : 'ri-scan-2-line', tone:lab ? 'purple' : 'teal', title:r.name, sub:(lab ? 'Лабораторное исследование' : 'Инструментальное исследование') + ' · ' + fd(r.date) + ', ' + r.time,
         status: d ? { tone:'orange', icon:'ri-error-warning-fill', text:lab ? 'Отклонения: ' + d + ' ' + plural(d, ['показатель','показателя','показателей']) : 'Требует контроля', sub:lab ? r.rows.filter(x => x.s !== 'n').map(x => x.i).join(', ') : '' }
@@ -1394,7 +1386,7 @@ ${kid.blood ? `<dt>Группа крови</dt><dd>${esc(kid.blood)}</dd>` : ''}
           opts:[{ label:dd.all, val:'' }].concat(dd.opts.map(o => ({ label:o, val:o }))).map(o => ({ label:o.label, sel:String(o.val === v), isSel:o.val === v,
             onClick:() => { this.setState({ dd:null }); this.setF({ dd:{ ...fdd, [dd.key]:o.val }, page:1 }); } })) }; }),
       hasFilter, resetF: () => this.setF({ q:'', dd:{}, page:1 }),
-      rows: slice.map(r => { const i = all.indexOf(r); return { cells:R.row(r, missAt(i)), rid:sec + ':' + r._i, aria:'Открыть: ' + R.aria(r),
+      rows: slice.map(r => { const i = all.indexOf(r); return { cells:R.row(r, missAt(i)), rid:sec + ':' + r._i, aria:(sec === 'hosp' ? 'Открыть эпикриз: ' : 'Открыть: ') + R.aria(r), tip:sec === 'hosp' ? 'Открыть эпикриз' : 'Просмотр',
         onOpen:(e) => { if(e) e.stopPropagation(); this.open(sec, r); } }; }),
       shown: match.length ? ((page - 1) * PAGE + 1) + '–' + ((page - 1) * PAGE + slice.length) : '0', total: match.length,
       hasPages: true, prevOff: page <= 1, nextOff: page >= pages,

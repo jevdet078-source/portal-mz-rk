@@ -115,6 +115,53 @@ await scenario('ЭПЗ гражданина → Диспансерный учё�
   return `карточек ${cards}, линий АД ${lines}, давление ↔ I10, I50.0 → ХСН, записей было ${before}, новая — в истории`;
 });
 
+// доработки после демо министру (03.12.2026)
+const bodyText = (page) => page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+const need = (text, words, where) => { const miss = words.filter((w) => !text.includes(w)); if (miss.length) throw new Error(where + ': нет «' + miss.join('», «') + '»'); };
+
+await scenario('Кабинет бизнеса: главная → «Мои заявки» → карточка → «Процесс»; «Мои процессы» ведут в «Мои заявки»', async () => {
+  const errs = [];
+  let { page, errors } = await open('Кабинет бизнеса.dc.html'); await wait(3000);
+  need(await bodyText(page), ['Требуют вашего действия', 'Услуги'], 'главная'); errs.push(...errors); await page.close();
+  ({ page, errors } = await open('Мои заявки.dc.html')); await wait(3000);
+  const list = await bodyText(page);
+  need(list, ['Требуют действия', 'Черновики', 'Завершённые', 'Текущий этап', 'Требуемое действие'], 'Мои заявки');
+  if (/Мои процессы/.test(list)) throw new Error('в «Моих заявках» осталось «Мои процессы»');
+  errs.push(...errors); await page.close();
+  ({ page, errors } = await open('Карточка заявки ЕД.dc.html?n=0000129')); await wait(3000);
+  need(await bodyText(page), ['Обзор', 'Данные заявки', 'Документы', 'История', 'Нулевая экспертиза'], 'карточка 0000129'); errs.push(...errors); await page.close();
+  ({ page, errors } = await open('Процесс.dc.html', { hash: '#ls' })); await wait(3000);
+  need(await bodyText(page), ['Обзор', 'Документы', 'История', '7040547'], 'Процесс'); errs.push(...errors); await page.close();
+  ({ page, errors } = await open('Мои процессы.dc.html')); await wait(3000);
+  const to = decodeURIComponent(page.url()); errs.push(...errors); await page.close();
+  if (!/Мои заявки\.dc\.html/.test(to)) throw new Error('«Мои процессы» не перенаправили: ' + to);
+  if (errs.length) throw new Error(errs[0]);
+  return 'главная, реестр с вкладками, карточка с вкладками, «Процесс», перенаправление';
+});
+
+await scenario('ЭПЗ гражданина: «Последние измерения» и «История измерений»; госпитализация → страница эпикриза', async () => {
+  let { page, errors } = await open('Просмотр ЭПЗ.dc.html', { hash: '#vitals' }); await wait(3500);
+  need(await bodyText(page), ['Последние измерения', 'История измерений'], 'Измерения');
+  const errs = [...errors]; await page.close();
+  ({ page, errors } = await open('Эпикриз.dc.html?h=h4', { hash: '#hospital' })); await wait(3500);
+  need(await bodyText(page), ['Выписной', 'Этапный', 'Переводной', 'Сформировать PDF', 'Скачать PDF', 'К госпитализациям'], 'Эпикриз');
+  errs.push(...errors); await page.close();
+  if (errs.length) throw new Error(errs[0]);
+  return 'измерения, эпикриз с видами и кнопками PDF';
+});
+
+await scenario('Путеводитель «Доработки после демо министру»: все кнопки ведут на существующие страницы', async () => {
+  const guide = readdirSync(dir).find((f) => /^01 — Доработки после демо/.test(f));
+  if (!guide) throw new Error('нет файла путеводителя');
+  const page = await browser.newPage();
+  await page.goto(url(guide), { waitUntil: 'load' });
+  const hrefs = await page.$$eval('a.btn', (l) => l.map((a) => decodeURIComponent(a.getAttribute('href'))));
+  await page.close();
+  const bad = hrefs.map((h) => h.split(/[?#]/)[0]).filter((f) => !existsSync(join(dir, f)));
+  if (bad.length) throw new Error('нет страниц: ' + [...new Set(bad)].join(', '));
+  return `ссылок ${hrefs.length}`;
+});
+
 await scenario('Главная J на телефоне 375 px — без горизонтальной прокрутки', async () => {
   const { page } = await open('Главная J - Итоговый.dc.html', { w: 375, h: 812 });
   await page.waitForSelector('.hr-opt', { timeout: 30000 }); await wait(1000);

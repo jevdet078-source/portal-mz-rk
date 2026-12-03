@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  Эпикриз госпитализации — предварительный просмотр документа (доработки по итогам демо министру, 03.12.2026, п. 6;
+  журнал — docs/tz/2026-12-03-demo-grazhdanin.md). Вместо окна с блоками-аккордеонами — документ на «листе»:
+    • сверху — «← К госпитализациям», H1 «Эпикриз»;
+    • выбор типа: «Выписной», «Этапный», «Переводной», «Предоперационный» — только те, что есть у госпитализации
+      (один тип — выбора нет, тип назван в заголовке документа);
+    • несколько документов одного типа — выбор конкретного по дате и номеру (по умолчанию — последний);
+    • документ целиком и последовательно: шапка (медорганизация, вид, номер, дата), сведения о пациенте
+      и госпитализации, разделы по виду эпикриза, подпись ЭЦП. Ширина строки и интерлиньяж — для чтения длинного текста;
+    • внизу (липкая плашка) — «Сформировать PDF» → «Формируется…» → «PDF готов» и «Скачать PDF»;
+    • госпитализация без эпикриза (идёт лечение) — понятное пустое состояние с возвратом к списку.
+
+    <dc-import name="EpicrisisView" src="adult" hosp="h4" who="citizen" back="Просмотр ЭПЗ.dc.html#hospital"></dc-import>
+
+  Пропсы:
+    src       — adult (госпитализации взрослого, данные ниже, синхронно с разделом «Госпитализация» EpzView)
+                | child (ЭПЗ ребёнка: ChildEpzData + FamilyData, госпитализация по номеру, ребёнок по ИИН)
+    hosp      — id госпитализации (adult: h0…h4) или номер выписки ребёнка (child: «1084-А»)
+    iin       — ИИН ребёнка (src="child")
+    who       — citizen | doctor | child: кто смотрит (тексты пустого состояния, ФИО пациента в документе)
+    pname     — ФИО пациента (who="doctor": из EpzView)
+    back      — адрес списка госпитализаций; "event" — кабинет врача: возврат событием window `mp-epi-back`
+    backlabel — подпись возврата («К госпитализациям» по умолчанию, у ребёнка — «К выпискам»)
+    url       — "1": выбранный документ хранится в адресе (&d=…), обновление страницы его сохраняет
+-->
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet">
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
+    --green:#38C793;--green-l:#EFFAF6;--green-d:#176448;--teal:#35B9E9;--teal-l:#EBFAFF;
+    --orange:#F17B2C;--orange-l:#FEF3EB;--red:#DF1C41;--red-l:#FDEDF0;--purple:#6E3FF3;--purple-l:#EEEBFF;
+    --stroke:#E2E4E9;--bg:#F6F8FA;
+    --sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-sm:0 2px 4px rgba(10,13,20,.06);--sh-lg:0 16px 32px -12px rgba(10,13,20,.14);
+  }
+  @keyframes ep-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes ep-spin{to{transform:rotate(360deg)}}
+  @keyframes ep-sh{0%{background-position:-320px 0}100%{background-position:320px 0}}
+  .ep{display:flex;flex-direction:column;gap:16px;width:100%;max-width:880px;margin:0 auto;animation:ep-in .2s ease;font-family:'Inter',sans-serif;color:var(--n900);}
+  @media (min-width:1800px){ .ep{max-width:940px;} }
+  .ep button{font-family:inherit;}
+  /* Возврат и заголовок */
+  .ep-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 8px;margin-left:-8px;border-radius:9px;color:var(--n600);font-size:14px;font-weight:500;text-decoration:none;cursor:pointer;border:none;background:none;transition:background .12s,color .12s;}
+  .ep-back i{font-size:18px;color:var(--n500);}
+  .ep-back:hover{background:var(--n0);color:var(--primary);}
+  .ep-back:hover i{color:var(--primary);}
+  .ep-head{display:flex;align-items:center;gap:12px;min-width:0;margin-top:-4px;}
+  .ep-ico{width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:21px;}
+  .ep-h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;color:var(--n900);}
+  /* Выбор типа и документа */
+  .ep-pick{display:flex;flex-direction:column;gap:12px;padding:12px;background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);}
+  .ep-seg{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:var(--n100);border-radius:12px;}
+  .ep-seg-b{flex:1 1 0;min-width:max-content;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:none;border-radius:9px;background:none;color:var(--n500);font-size:14px;line-height:20px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,box-shadow .12s;}
+  .ep-seg-b:hover{color:var(--n900);background:rgba(255,255,255,.6);}
+  .ep-seg-b[aria-checked="true"]{background:var(--n0);color:var(--n900);font-weight:600;box-shadow:0 1px 3px rgba(10,13,20,.1),0 0 0 1px var(--stroke);}
+  .ep-seg-n{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--n200);color:var(--n600);font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;}
+  .ep-seg-b[aria-checked="true"] .ep-seg-n{background:var(--primary-lighter);color:var(--primary);}
+  .ep-docs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 4px 4px;}
+  .ep-docs-l{font-size:13px;line-height:18px;color:var(--n500);margin-right:4px;}
+  .ep-chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px 6px 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n700);font-size:14px;line-height:20px;cursor:pointer;text-align:left;transition:border-color .12s,background .12s;}
+  .ep-chip i{font-size:18px;color:var(--n300);}
+  .ep-chip:hover{border-color:var(--primary-light);}
+  .ep-chip[aria-checked="true"]{border-color:var(--primary);background:var(--primary-lighter);color:var(--primary-darker);box-shadow:inset 0 0 0 1px var(--primary);}
+  .ep-chip[aria-checked="true"] i{color:var(--primary);}
+  .ep-chip b{font-weight:600;font-variant-numeric:tabular-nums;}
+  .ep-chip span{color:var(--n500);}
+  .ep-chip[aria-checked="true"] span{color:var(--primary-darker);}
+  /* Лист документа */
+  .ep-sheet{background:var(--n0);border:1px solid var(--stroke);border-radius:12px;box-shadow:0 1px 2px rgba(10,13,20,.04),0 8px 24px -16px rgba(10,13,20,.12);padding:40px 56px 36px;}
+  .ep-dh{display:flex;flex-direction:column;gap:6px;padding-bottom:20px;border-bottom:1px solid var(--stroke);}
+  .ep-org{font-size:13px;line-height:18px;color:var(--n500);}
+  .ep-dt{margin:6px 0 0;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:var(--n900);}
+  .ep-dn{font-size:14px;line-height:20px;color:var(--n600);font-variant-numeric:tabular-nums;}
+  .ep-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;margin:20px 0 0;padding:0 0 24px;border-bottom:1px solid var(--stroke);}
+  .ep-meta div{min-width:0;}
+  .ep-meta dt{font-size:13px;line-height:18px;color:var(--n500);}
+  .ep-meta dd{margin:2px 0 0;font-size:15px;line-height:22px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
+  .ep-meta .w{grid-column:1/-1;}
+  .ep-sec{padding-top:24px;}
+  .ep-sec h3{margin:0 0 8px;font-size:16px;line-height:24px;font-weight:600;color:var(--n900);}
+  .ep-p{margin:0;font-size:16px;line-height:26px;color:var(--n700);}
+  .ep-p + .ep-list,.ep-p + .ep-kv,.ep-list + .ep-p{margin-top:10px;}
+  .ep-list{margin:0;padding:0 0 0 22px;font-size:16px;line-height:26px;color:var(--n700);}
+  .ep-list li{padding-left:4px;}
+  .ep-list li + li{margin-top:4px;}
+  .ep-list li::marker{color:var(--n400);font-variant-numeric:tabular-nums;}
+  .ep-dx{list-style:none;margin:0;padding:0;}
+  .ep-dx li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--n100);}
+  .ep-dx li:first-child{border-top:none;padding-top:2px;}
+  .ep-code{justify-self:start;padding:0 6px;border-radius:6px;background:var(--primary-lighter);color:var(--primary-darker);font-size:13px;font-weight:600;line-height:22px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .ep-dx-n{font-size:16px;line-height:24px;color:var(--n900);}
+  .ep-dx-r{display:block;font-size:13px;line-height:18px;color:var(--n500);margin-top:1px;}
+  .ep-kv{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:8px 16px;margin:0;font-size:15px;line-height:22px;}
+  .ep-kv dt{color:var(--n500);}
+  .ep-kv dd{margin:0;color:var(--n900);font-weight:500;}
+  .ep-sign{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));align-items:start;gap:12px 24px;margin-top:28px;padding-top:18px;border-top:1px solid var(--stroke);font-size:13.5px;line-height:20px;color:var(--n500);}
+  .ep-sign-ok{grid-column:1/-1;display:inline-flex;align-items:center;gap:6px;color:var(--green-d);font-weight:500;}
+  .ep-sign-ok i{font-size:18px;color:var(--green);}
+  .ep-sign b{display:block;font-size:14.5px;line-height:22px;font-weight:500;color:var(--n700);}
+  /* Действия с документом — липкая плашка внизу */
+  .ep-bar{position:sticky;bottom:16px;z-index:5;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 12px 12px 18px;background:var(--n0);border:1px solid var(--stroke);border-radius:14px;box-shadow:var(--sh-lg);}
+  .ep-st{display:inline-flex;align-items:center;gap:8px;margin-right:auto;min-width:0;font-size:14px;line-height:20px;color:var(--n500);}
+  .ep-st i{font-size:18px;flex:0 0 auto;}
+  .ep-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n700);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;flex:0 0 auto;transition:background .12s,border-color .12s,color .12s,opacity .12s;box-shadow:var(--sh-xs);text-decoration:none;}
+  .ep-btn i{font-size:18px;color:var(--n500);}
+  .ep-btn:hover{background:var(--n100);}
+  .ep-btn.pri{border-color:var(--primary);background:var(--primary);color:#fff;font-weight:600;}
+  .ep-btn.pri i{color:#fff;}
+  .ep-btn.pri:hover{background:var(--primary-dark);border-color:var(--primary-dark);}
+  .ep-btn[aria-disabled="true"]{cursor:not-allowed;opacity:.5;box-shadow:none;}
+  .ep-btn[aria-disabled="true"]:hover{background:var(--n0);}
+  .ep-btn.pri[aria-disabled="true"]:hover{background:var(--primary);border-color:var(--primary);}
+  .ep-btn.busy{cursor:progress;}
+  .ep-btn.done[aria-disabled="true"]{opacity:1;cursor:default;border-color:transparent;background:var(--green-l);color:var(--green-d);}
+  .ep-btn.done i{color:var(--green);}
+  .ep-btn.done:hover{background:var(--green-l);}
+  .ep-spin{display:inline-block;animation:ep-spin .9s linear infinite;}
+  .ep-back:focus-visible,.ep-seg-b:focus-visible,.ep-chip:focus-visible,.ep-btn:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  /* Пустое состояние, загрузка */
+  .ep-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 24px;background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);}
+  .ep-empty-ico{width:52px;height:52px;border-radius:14px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:14px;}
+  .ep-empty-ico.gray{background:var(--n100);color:var(--n400);}
+  .ep-empty-t{font-size:17px;line-height:24px;font-weight:600;color:var(--n900);}
+  .ep-empty-s{margin-top:6px;font-size:14.5px;line-height:22px;color:var(--n500);max-width:480px;}
+  .ep-empty .ep-btn{margin-top:20px;}
+  .ep-sk{display:block;border-radius:6px;background:linear-gradient(90deg,var(--n100) 0,#EDEFF3 40px,var(--n100) 80px) var(--n100);background-size:640px 100%;animation:ep-sh 1.2s linear infinite;}
+  .ep-toast{position:fixed;left:50%;bottom:var(--mp-fab-bottom,28px);transform:translateX(-50%);z-index:130;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);padding:12px 16px 12px 14px;background:var(--n900);color:#fff;border-radius:12px;box-shadow:var(--sh-lg);font-size:14px;line-height:20px;font-weight:500;animation:ep-in .2s ease;}
+  .ep-toast i{font-size:20px;color:var(--green);flex:0 0 auto;}
+  .ep-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+  .hm-tip{position:fixed;z-index:300;max-width:320px;padding:8px 11px;border-radius:10px;background:var(--n900);color:#fff;font:500 13px/1.45 'Inter',system-ui,sans-serif;letter-spacing:-.003em;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease;}
+  .hm-tip.on{opacity:1;transform:none;}
+  @media (max-width:900px){
+    .ep-sheet{padding:28px 28px 24px;}
+  }
+  @media (max-width:640px){
+    .ep{gap:12px;}
+    .ep-h1{font-size:20px;line-height:26px;}
+    .ep-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));}
+    .ep-seg-b{min-width:0;padding:0 10px;}
+    .ep-sheet{padding:20px 16px;border-radius:12px;}
+    .ep-dt{font-size:20px;line-height:28px;}
+    .ep-meta{grid-template-columns:minmax(0,1fr);gap:12px;}
+    .ep-p,.ep-list,.ep-dx-n{font-size:15px;line-height:24px;}
+    .ep-dx li{grid-template-columns:minmax(0,1fr);}
+    .ep-kv{grid-template-columns:minmax(0,1fr);gap:2px;}
+    .ep-kv dd{margin-bottom:8px;}
+    .ep-bar{bottom:8px;padding:8px;flex-wrap:nowrap;}
+    .ep-st{display:none;}
+    .ep-btn{flex:1 1 0;min-width:0;padding:0 8px;gap:6px;}
+    .ep-bar .ep-btn i:not(.ep-spin){display:none;}
+  }
+</style>
+</helmet>
+
+<div class="ep" data-epi-root="1">
+  <sc-if value="{{ hasBackTop }}" hint-placeholder-val="{{ true }}">
+    <a class="ep-back" href="{{ backHref }}" onClick="{{ onBack }}"><i class="ri-arrow-left-line" aria-hidden="true"></i>{{ backLabel }}</a>
+  </sc-if>
+  <div class="ep-head">
+    <span class="ep-ico" aria-hidden="true"><i class="ri-file-text-line"></i></span>
+    <h1 class="ep-h1">Эпикриз</h1>
+  </div>
+
+  <!-- Загрузка (ЭПЗ ребёнка: данные приходят событием) -->
+  <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+    <div class="ep-sheet" aria-busy="true" aria-label="Загрузка">
+      <span class="ep-sk" style="height:14px;width:42%;"></span>
+      <span class="ep-sk" style="height:28px;width:56%;margin-top:14px;"></span>
+      <span class="ep-sk" style="height:14px;width:30%;margin-top:10px;"></span>
+      <span class="ep-sk" style="height:120px;margin-top:28px;"></span>
+    </div>
+  </sc-if>
+
+  <!-- Нет эпикриза: идёт лечение / госпитализация не найдена -->
+  <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+    <div class="ep-empty" role="status">
+      <span class="{{ emptyIcoCls }}" aria-hidden="true"><i class="{{ emptyIcon }}"></i></span>
+      <div class="ep-empty-t">{{ emptyTitle }}</div>
+      <div class="ep-empty-s">{{ emptyText }}</div>
+      <sc-if value="{{ hasBack }}" hint-placeholder-val="{{ true }}">
+        <a class="ep-btn" href="{{ backHref }}" onClick="{{ onBack }}"><i class="ri-arrow-left-line" aria-hidden="true"></i>{{ backLabel }}</a>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasDoc }}" hint-placeholder-val="{{ true }}">
+    <!-- Выбор типа (только доступные) и документа (если их несколько одного типа) -->
+    <sc-if value="{{ hasPick }}" hint-placeholder-val="{{ true }}">
+      <div class="ep-pick">
+        <sc-if value="{{ hasTypes }}" hint-placeholder-val="{{ true }}">
+          <div class="ep-seg" role="radiogroup" aria-label="Вид эпикриза">
+            <sc-for list="{{ types }}" as="t">
+              <button type="button" class="ep-seg-b" role="radio" aria-checked="{{ t.on }}" onClick="{{ t.onClick }}">{{ t.label }}<sc-if value="{{ t.many }}" hint-placeholder-val="{{ false }}"><span class="ep-seg-n" aria-label="{{ t.nAria }}">{{ t.n }}</span></sc-if></button>
+            </sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ hasDocs }}" hint-placeholder-val="{{ true }}">
+          <div class="ep-docs" role="radiogroup" aria-label="{{ docsAria }}">
+            <span class="ep-docs-l">Документ</span>
+            <sc-for list="{{ docs }}" as="d">
+              <button type="button" class="ep-chip" role="radio" aria-checked="{{ d.on }}" onClick="{{ d.onClick }}"><i class="{{ d.icon }}" aria-hidden="true"></i><b>{{ d.date }}</b><span>№ {{ d.no }}</span></button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <!-- Документ -->
+    <article class="ep-sheet" aria-labelledby="ep-dt">
+      <header class="ep-dh">
+        <div class="ep-org">{{ dOrg }}</div>
+        <h2 id="ep-dt" class="ep-dt">{{ dTitle }}</h2>
+        <div class="ep-dn">№ {{ dNo }} от {{ dWhen }}</div>
+      </header>
+      <dl class="ep-meta">
+        <sc-for list="{{ dMeta }}" as="m"><div class="{{ m.cls }}"><dt>{{ m.k }}</dt><dd>{{ m.v }}</dd></div></sc-for>
+      </dl>
+      <sc-for list="{{ dSecs }}" as="sec">
+        <section class="ep-sec">
+          <h3>{{ sec.h }}</h3>
+          <sc-if value="{{ sec.isDx }}" hint-placeholder-val="{{ false }}">
+            <ul class="ep-dx"><sc-for list="{{ sec.dx }}" as="x"><li><span class="ep-code">{{ x.code }}</span><span><span class="ep-dx-n">{{ x.name }}</span><span class="ep-dx-r">{{ x.role }}</span></span></li></sc-for></ul>
+          </sc-if>
+          <sc-if value="{{ sec.isP }}" hint-placeholder-val="{{ true }}"><p class="ep-p">{{ sec.p }}</p></sc-if>
+          <sc-if value="{{ sec.isUl }}" hint-placeholder-val="{{ false }}"><ul class="ep-list"><sc-for list="{{ sec.ul }}" as="li"><li>{{ li.t }}</li></sc-for></ul></sc-if>
+          <sc-if value="{{ sec.isOl }}" hint-placeholder-val="{{ false }}"><ol class="ep-list"><sc-for list="{{ sec.ol }}" as="li"><li>{{ li.t }}</li></sc-for></ol></sc-if>
+          <sc-if value="{{ sec.isKv }}" hint-placeholder-val="{{ false }}"><dl class="ep-kv"><sc-for list="{{ sec.kv }}" as="r"><dt>{{ r.k }}</dt><dd>{{ r.v }}</dd></sc-for></dl></sc-if>
+        </section>
+      </sc-for>
+      <footer class="ep-sign">
+        <span class="ep-sign-ok"><i class="ri-shield-check-fill" aria-hidden="true"></i>Подписано ЭЦП</span>
+        <sc-for list="{{ dSign }}" as="g"><span>{{ g.role }}<b>{{ g.name }}</b></span></sc-for>
+      </footer>
+    </article>
+
+    <!-- PDF: сформировать → готово → скачать -->
+    <div class="ep-bar">
+      <span class="ep-st"><i class="ri-file-text-line" aria-hidden="true"></i>{{ stText }}</span>
+      <span class="ep-sr" aria-live="polite">{{ stLive }}</span>
+      <button type="button" class="{{ mkCls }}" aria-disabled="{{ mkOff }}" onClick="{{ doMake }}"><i class="{{ mkIcon }}" aria-hidden="true"></i>{{ mkLabel }}</button>
+      <button type="button" class="{{ dlCls }}" aria-disabled="{{ dlOff }}" data-tip="{{ dlTip }}" onClick="{{ doDownload }}"><i class="ri-download-2-line" aria-hidden="true"></i>Скачать PDF</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div class="ep-toast" role="status"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i>{{ toast }}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:1400},&quot;src&quot;:&quot;adult&quot;,&quot;hosp&quot;:&quot;h4&quot;,&quot;who&quot;:&quot;citizen&quot;,&quot;back&quot;:&quot;Просмотр ЭПЗ.dc.html#hospital&quot;}">
+// Подсказки data-tip (как в HomeData / ЭПЗ ребёнка)
+const installTips = () => {
+  if(window.__hmTips) return; window.__hmTips = true;
+  let el = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); cur = null; if(el) el.classList.remove('on'); };
+  const show = (tg) => {
+    const txt = tg.getAttribute('data-tip'); if(!txt || cur !== tg || !document.body.contains(tg)) return;
+    if(!el){ el = document.createElement('div'); el.className = 'hm-tip'; el.setAttribute('role', 'tooltip'); document.body.appendChild(el); }
+    el.textContent = txt; el.classList.remove('on'); el.style.left = '0px'; el.style.top = '0px';
+    const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+    requestAnimationFrame(() => el && el.classList.add('on'));
+  };
+  const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
+  document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 380); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('mousedown', hide);
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, { passive:true, capture:true });
+};
+
+// Виды эпикриза — в порядке постановки
+const TYPES = [ ['discharge','Выписной'], ['stage','Этапный'], ['transfer','Переводной'], ['preop','Предоперационный'] ];
+const TNAME = { discharge:'Выписной эпикриз', stage:'Этапный эпикриз', transfer:'Переводной эпикриз', preop:'Предоперационный эпикриз' };
+const TGEN = { discharge:'выписных эпикризов', stage:'этапных эпикризов', transfer:'переводных эпикризов', preop:'предоперационных эпикризов' };
+
+// Гражданин, который вошёл (как в CitizenNav / Header)
+const ME_FIO = { base:'Сейтжанова Аружан Маратовна', long:'Нурмухамбетова-Сейтжанова Аружан-Айгерим Мухамедкаримовна' };
+const readMe = () => { try { if(sessionStorage.getItem('mp-citizen-fio') === 'long') return ME_FIO.long; } catch(e){} return ME_FIO.base; };
+
+const pad = n => String(n).padStart(2, '0');
+const fdIso = (s) => { if(!s) return ''; const [y, m, d] = s.split('-'); return d + '.' + m + '.' + y; };
+const plural = (n, f) => { const a = n % 10, b = n % 100; return f[(a === 1 && b !== 11) ? 0 : (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? 1 : 2]; };
+const dayN = (n) => n + ' ' + plural(n, ['койко-день','койко-дня','койко-дней']);
+// «дд.мм.гггг» → сравнимая строка
+const key = (d, t) => d.split('.').reverse().join('') + (t || '').replace(':', '');
+
+// ---------- Госпитализации взрослого (синхронно с разделом «Госпитализация» EpzView: id, даты, МО, отделение) ----------
+// Разделы документа: { h, p, ul, ol, dx:[[код, название, роль]], kv:[[поле, значение]] }
+const ADULT = {
+  h0: { from:'01.12.2026', fromT:'09:40', orgShort:'ГКБ №1', org:'Городская клиническая больница №1 г. Алматы', dept:'Неврологическое отделение', deptLow:'неврологическом отделении', card:'20871/26', docs:[] },
+  h1: { from:'15.05.2024', fromT:'10:30', to:'24.05.2024', toT:'14:00', days:9, org:'Городская клиническая больница №1 г. Алматы', dept:'Терапевтическое отделение', card:'12345/24', typ:'Плановая',
+    doctor:'Жумабаева Салтанат Ериковна', chief:'Оспанов Ерлан Маратович',
+    docs:[
+      { id:'v', type:'discharge', no:'12345/24-В', date:'24.05.2024', time:'14:00',
+        secs:[
+          { h:'Диагнозы', dx:[ ['J18.0','Бронхопневмония неуточнённая','Основной'], ['I10','Эссенциальная (первичная) гипертензия','Сопутствующий'] ] },
+          { h:'Операции и процедуры', kv:[ ['16.05.2024, 11:00','Бронхоскопия диагностическая, местная анестезия'] ] },
+          { h:'Течение заболевания', p:'Госпитализация в плановом порядке по направлению участкового терапевта. При поступлении — кашель с мокротой, температура до 38,5 °C, слабость в течение 5 дней. На рентгенограмме — инфильтрация в нижней доле правого лёгкого. На фоне антибактериальной терапии температура нормализовалась на 3-и сутки, кашель уменьшился. На контрольной рентгенограмме 23.05.2024 — частичное рассасывание инфильтрата.' },
+          { h:'Проведённое лечение', ul:[ 'Цефтриаксон 1 г внутривенно 2 раза в сутки, 7 дней', 'Азитромицин 500 мг 1 раз в сутки, 3 дня', 'Амброксол 30 мг 3 раза в сутки', 'Дыхательная гимнастика, УВЧ на грудную клетку — 5 процедур' ] },
+          { h:'Состояние при выписке', p:'Удовлетворительное. Температура 36,6 °C, дыхание везикулярное, хрипов нет, сатурация 98 %.', kv:[ ['Исход госпитализации','Выздоровление'] ] },
+          { h:'Рекомендации', ol:[ 'Продолжить приём амоксициллина с клавулановой кислотой 875 + 125 мг 2 раза в сутки, 5 дней', 'Дыхательная гимнастика ежедневно', 'Контроль терапевта по месту жительства через 7 дней', 'Контрольная рентгенография органов грудной клетки через 1 месяц' ] },
+        ] },
+    ] },
+  h2: { from:'12.02.2024', fromT:'22:15', to:'17.02.2024', toT:'12:00', days:5, org:'Медицинский центр «Здоровье» г. Алматы', dept:'Хирургическое отделение', card:'5567/24', typ:'Экстренная',
+    doctor:'Байжанов Руслан Серикович', chief:'Ким Андрей Викторович',
+    docs:[
+      { id:'p', type:'preop', no:'5567/24-П', date:'12.02.2024', time:'23:10',
+        secs:[
+          { h:'Диагноз', dx:[ ['K35.8','Острый аппендицит','Основной'] ] },
+          { h:'Обоснование операции', p:'Боль в правой подвздошной области в течение 10 часов, тошнота, однократная рвота. Симптомы Щёткина — Блюмберга, Ровзинга и Ситковского положительные. Лейкоциты 14,2 × 10⁹/л. По УЗИ — утолщённый червеобразный отросток до 9 мм, небольшое количество жидкости в правой подвздошной ямке. Показана экстренная операция.' },
+          { h:'Планируемая операция', kv:[ ['Операция','Аппендэктомия'], ['Срочность','Экстренная'], ['Анестезия','Общая, эндотрахеальный наркоз'], ['Операционный риск','Низкий (ASA I)'] ] },
+          { h:'Согласие пациента', p:'Информированное добровольное согласие на операцию и анестезию подписано 12.02.2024 в 23:05.' },
+        ], sign:[ ['Хирург','Байжанов Руслан Серикович'], ['Анестезиолог','Мусина Динара Аскаровна'] ] },
+      { id:'v', type:'discharge', no:'5567/24-В', date:'17.02.2024', time:'12:00',
+        secs:[
+          { h:'Диагнозы', dx:[ ['K35.8','Острый аппендицит','Основной'] ] },
+          { h:'Операции и процедуры', kv:[ ['12.02.2024, 23:40','Аппендэктомия, общая анестезия (эндотрахеальный наркоз)'] ] },
+          { h:'Течение заболевания', p:'Поступление в приёмное отделение с болью в животе, в тот же день выполнена экстренная аппендэктомия. Послеоперационный период без осложнений, температура в норме со 2-х суток. Швы состоятельны, заживление первичным натяжением.' },
+          { h:'Проведённое лечение', ul:[ 'Аппендэктомия 12.02.2024', 'Цефазолин 1 г внутривенно 3 раза в сутки, 3 дня', 'Кеторолак 30 мг внутримышечно при боли', 'Перевязки ежедневно' ] },
+          { h:'Состояние при выписке', p:'Удовлетворительное. Жалоб нет, рана без признаков воспаления.', kv:[ ['Исход госпитализации','Выздоровление'] ] },
+          { h:'Рекомендации', ol:[ 'Ограничение физических нагрузок 4 недели', 'Перевязки в поликлинике по месту жительства', 'Снятие швов на 7-е сутки после операции' ] },
+        ] },
+    ] },
+  h3: { from:'20.11.2023', fromT:'08:00', to:'30.11.2023', toT:'11:00', days:10, org:'Городская клиническая больница №1 г. Алматы', dept:'Кардиологическое отделение', card:'9912/23', typ:'Плановая',
+    doctor:'Ахметжанова Гульмира Нурлановна', chief:'Оспанов Ерлан Маратович',
+    docs:[
+      { id:'v', type:'discharge', no:'9912/23-В', date:'30.11.2023', time:'11:00',
+        secs:[
+          { h:'Диагнозы', dx:[ ['I20.0','Нестабильная стенокардия','Основной'], ['I10','Эссенциальная (первичная) гипертензия','Сопутствующий'] ] },
+          { h:'Операции и процедуры', kv:[ ['21.11.2023, 09:30','Коронароангиография, местная анестезия'] ] },
+          { h:'Течение заболевания', p:'Госпитализация в плановом порядке с жалобами на давящие боли за грудиной при ходьбе до 200 м. Проведена коронароангиография: стеноз передней межжелудочковой ветви 60 %, показаний к стентированию нет. Подобрана медикаментозная терапия, приступов стенокардии в отделении не было.' },
+          { h:'Проведённое лечение', ul:[ 'Ацетилсалициловая кислота 75 мг и клопидогрел 75 мг в сутки', 'Аторвастатин 40 мг вечером', 'Бисопролол 5 мг утром', 'Периндоприл 5 мг утром' ] },
+          { h:'Состояние при выписке', p:'Удовлетворительное. Давление 128/82 мм рт. ст., пульс 64 уд/мин. Ходит по коридору без боли.', kv:[ ['Исход госпитализации','Улучшение'] ] },
+          { h:'Рекомендации', ol:[ 'Двойная антиагрегантная терапия 12 месяцев', 'Контроль липидного профиля через 1 месяц', 'Наблюдение кардиолога по месту жительства' ] },
+        ] },
+    ] },
+  h4: { from:'05.08.2023', fromT:'14:45', to:'02.09.2023', toT:'10:00', days:28, org:'Красногорская центральная районная больница', dept:'Отделение интенсивной терапии → неврологическое отделение', card:'3341/23', typ:'Экстренная',
+    doctor:'Ибраев Нурлан Кайратович', chief:'Сергеева Ольга Петровна',
+    docs:[
+      { id:'t', type:'transfer', no:'3341/23-ПР', date:'08.08.2023', time:'10:30', dept:'Отделение интенсивной терапии',
+        secs:[
+          { h:'Диагнозы', dx:[ ['S06.2','Диффузная травма головного мозга','Основной'], ['G93.6','Отёк головного мозга','Осложнение'] ] },
+          { h:'Причина перевода', p:'Состояние стабилизировалось: сознание ясное, гемодинамика стабильна, дыхание самостоятельное. Для продолжения лечения и ранней реабилитации переводится в неврологическое отделение.' },
+          { h:'Проведённое лечение', ul:[ 'Противоотёчная терапия: маннитол 15 % по схеме, 3 дня', 'Цитиколин 1000 мг внутривенно 1 раз в сутки', 'Омепразол 40 мг внутривенно для защиты желудка', 'Контроль неврологического статуса, КТ головного мозга 07.08.2023' ] },
+          { h:'Состояние при переводе', p:'Средней тяжести. Сознание ясное, 15 баллов по шкале комы Глазго. Головная боль умеренная, очаговой неврологической симптоматики нет.' },
+          { h:'Перевод', kv:[ ['Переводится в','Неврологическое отделение'], ['Дата и время перевода','08.08.2023, 11:00'] ] },
+        ], sign:[ ['Врач-реаниматолог','Тулегенов Арман Болатович'], ['Заведующий отделением','Жумабеков Ерлан Маратович'] ] },
+      { id:'e1', type:'stage', no:'3341/23-Э1', date:'15.08.2023', time:'12:00', dept:'Неврологическое отделение',
+        secs:[
+          { h:'Диагнозы', dx:[ ['S06.2','Диффузная травма головного мозга','Основной'], ['G93.6','Отёк головного мозга, регрессирует','Осложнение'] ] },
+          { h:'Течение заболевания за период 08.08–15.08.2023', p:'Головная боль уменьшилась, сохраняется головокружение при смене положения тела. Объём движений нарастает, по палате ходит самостоятельно. Сон восстановился.' },
+          { h:'Проведённое лечение', ul:[ 'Цитиколин 1000 мг внутривенно 1 раз в сутки', 'Бетагистин 24 мг 2 раза в сутки', 'Лечебная физкультура, занятия с реабилитологом' ] },
+          { h:'Состояние на 15.08.2023', p:'Удовлетворительное. Давление 124/80 мм рт. ст., пульс 72 уд/мин. Очаговой симптоматики нет.' },
+          { h:'План лечения', ol:[ 'Продолжить нейропротекторную терапию', 'Расширить двигательный режим', 'Консультация офтальмолога — осмотр глазного дна' ] },
+        ] },
+      { id:'e2', type:'stage', no:'3341/23-Э2', date:'25.08.2023', time:'12:00', dept:'Неврологическое отделение',
+        secs:[
+          { h:'Диагнозы', dx:[ ['S06.2','Диффузная травма головного мозга','Основной'] ] },
+          { h:'Течение заболевания за период 16.08–25.08.2023', p:'Головокружение не беспокоит, головная боль эпизодическая и проходит без лекарств. На контрольной КТ головного мозга 24.08.2023 — очагов нет, отёк регрессировал. Глазное дно без патологии.' },
+          { h:'Проведённое лечение', ul:[ 'Цитиколин 500 мг внутрь 2 раза в сутки', 'Лечебная физкультура ежедневно' ] },
+          { h:'Состояние на 25.08.2023', p:'Удовлетворительное. Жалоб активно не предъявляет.' },
+          { h:'План лечения', ol:[ 'Подготовка к выписке', 'Оценка памяти и внимания перед выпиской', 'Продолжить лечебную физкультуру' ] },
+        ] },
+      { id:'v', type:'discharge', no:'3341/23-В', date:'02.09.2023', time:'10:00', dept:'Неврологическое отделение',
+        secs:[
+          { h:'Диагнозы', dx:[ ['S06.2','Диффузная травма головного мозга','Основной'], ['G93.6','Отёк головного мозга, регрессировал','Осложнение'] ] },
+          { h:'Операции и процедуры', p:'Не проводились.' },
+          { h:'Течение заболевания', p:'Доставка бригадой скорой помощи после падения, госпитализация в отделение интенсивной терапии. На 4-е сутки в стабильном состоянии — перевод в неврологическое отделение. На фоне консервативного лечения неврологическая симптоматика регрессировала, контрольная КТ без очаговых изменений.' },
+          { h:'Проведённое лечение', ul:[ 'Противоотёчная терапия в отделении интенсивной терапии', 'Нейропротекция: цитиколин', 'Бетагистин при головокружении', 'Лечебная физкультура и занятия с реабилитологом' ] },
+          { h:'Состояние при выписке', p:'Удовлетворительное. Сознание ясное, походка устойчивая, память и внимание в норме для возраста.', kv:[ ['Исход госпитализации','Улучшение'] ] },
+          { h:'Рекомендации', ol:[ 'Охранительный режим 3 недели: без нагрузок, длительной работы за экраном и вождения', 'Наблюдение невролога по месту жительства, первый приём — через 5 дней', 'Цитиколин 500 мг внутрь 2 раза в сутки, 1 месяц', 'При усилении головной боли, рвоте или нарушении речи — сразу вызвать скорую помощь (103)' ] },
+        ] },
+    ] },
+};
+
+// ---------- Ребёнок: выписной эпикриз — из записи выписки, остальные виды — из rec.epi (ChildEpzData) ----------
+const childHosp = (rec, kid, F) => {
+  const iso = (d) => fdIso(d);
+  const days = Math.max(1, Math.round((new Date(rec.to) - new Date(rec.from)) / 864e5));
+  const discharge = { id:'v', type:'discharge', no:rec.no, date:iso(rec.to), time:rec.toT || '',
+    secs:[
+      { h:'Диагнозы', dx:[ [rec.dx.code, rec.dx.name, 'Основной'] ].concat((rec.dx2 || []).map(x => [x.code, x.name, 'Сопутствующий'])) },
+      { h:'Операции и процедуры', ...(rec.ops && rec.ops.length ? { kv:rec.ops } : { p:'Не проводились.' }) },
+      { h:'Течение заболевания', p:rec.summary },
+      { h:'Проведённое лечение', ul:rec.treat },
+      { h:'Исход госпитализации', p:rec.outcome },
+      { h:'Рекомендации', ol:rec.recs },
+    ], sign:[ ['Лечащий врач', rec.doctor] ] };
+  const extra = (rec.epi || []).map(d => ({ ...d, date:iso(d.date) }));
+  return { from:iso(rec.from), to:iso(rec.to), days, org:rec.mo, dept:rec.dept, card:rec.no, typ:rec.type, doctor:rec.doctor,
+    docs: extra.concat([discharge]) };
+};
+
+class Component extends DCLogic {
+  state = { tick:0, type:null, doc:null, pdf:{}, toast:'' };
+  // Кнопка AI-помощника (Assistant) не закрывает панель PDF: если панель у нижнего края окна — поднимаем кнопку над ней
+  // (как «Управление доступами к ЭПЗ»)
+  liftFab(){
+    const bar = document.querySelector('.ep-bar'), r = bar && bar.getBoundingClientRect();
+    const hit = r && r.height && r.top < innerHeight && r.bottom > innerHeight - 92;
+    document.documentElement.style.setProperty('--mp-fab-bottom', (hit ? Math.round(innerHeight - r.top + 12) : 28) + 'px');
+  }
+  componentDidMount(){
+    installTips();
+    this._lift = () => this.liftFab();
+    window.addEventListener('scroll', this._lift, { passive:true });
+    window.addEventListener('resize', this._lift);
+    setTimeout(this._lift, 0); [400, 1200, 3000].forEach(t => setTimeout(this._lift, t));
+    this._ready = () => this.setState({ tick:this.state.tick + 1 });
+    window.addEventListener('mp-family-ready', this._ready);
+    window.addEventListener('mp-child-epz-ready', this._ready);
+    window.addEventListener('mp-citizen-change', this._ready);
+    // Документ из адреса (&d=…) — обновление страницы его сохраняет
+    if((this.props || {}).url === '1'){ try { const d = new URLSearchParams(location.search).get('d'); if(d) this.setState({ doc:d }); } catch(e){} }
+  }
+  componentWillUnmount(){
+    window.removeEventListener('mp-family-ready', this._ready);
+    window.removeEventListener('mp-child-epz-ready', this._ready);
+    window.removeEventListener('mp-citizen-change', this._ready);
+    clearTimeout(this._toastT); (this._pdfT || []).forEach(clearTimeout);
+    window.removeEventListener('scroll', this._lift); window.removeEventListener('resize', this._lift);
+    document.documentElement.style.setProperty('--mp-fab-bottom', '28px');
+  }
+  componentDidUpdate(prev){
+    // Другая госпитализация — выбор и PDF сначала
+    setTimeout(() => this.liftFab(), 0);
+    if(prev && (prev.hosp !== (this.props || {}).hosp || prev.iin !== (this.props || {}).iin)) this.setState({ type:null, doc:null, pdf:{} });
+  }
+  // Госпитализация: null — данные ещё грузятся, false — не найдена
+  hosp(){
+    const p = this.props || {};
+    if(p.src === 'child'){
+      const F = window.mpFamily, E = window.mpChildEpz; if(!F || !E) return null;
+      const kid = F.has(p.iin) ? F.person(p.iin) : null; if(!kid) return false;
+      const rec = (E.get(kid).hosp || []).find(r => r.no === p.hosp); if(!rec) return false;
+      return { ...childHosp(rec, kid, F), patient:F.fio(kid), dob:F.date(kid.dob) };
+    }
+    const h = ADULT[p.hosp]; if(!h) return false;
+    return { ...h, patient: p.who === 'doctor' ? (p.pname || '') : readMe() };
+  }
+  pickDoc(id){
+    this.setState({ doc:id });
+    if((this.props || {}).url === '1'){ try { const u = new URL(location.href); u.searchParams.set('d', id); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch(e){} }
+  }
+  renderVals(){
+    const p = this.props || {}, s = this.state;
+    const back = p.back || '', isEvt = back === 'event';
+    const base = {
+      hasBack: !!back, hasBackTop: !!back, backHref: isEvt ? '#' : back, backLabel: p.backlabel || 'К госпитализациям',
+      onBack: (e) => { if(!isEvt) return; if(e) e.preventDefault(); window.dispatchEvent(new CustomEvent('mp-epi-back')); },
+      loading:false, isEmpty:false, hasDoc:false, hasToast:!!s.toast, toast:s.toast,
+      emptyIcoCls:'ep-empty-ico', emptyIcon:'', emptyTitle:'', emptyText:'',
+      types:[], docs:[], dMeta:[], dSecs:[], dSign:[],
+    };
+    const h = this.hosp();
+    if(h === null) return { ...base, loading:true };
+    // Пустое состояние: возврат — одной кнопкой в карточке (без второй ссылки над заголовком)
+    if(h === false) return { ...base, isEmpty:true, hasBackTop:false, emptyIcoCls:'ep-empty-ico gray', emptyIcon:'ri-file-search-line',
+      emptyTitle:'Госпитализация не найдена', emptyText:'Вернитесь к списку и выберите госпитализацию ещё раз' };
+    if(!h.docs.length){
+      const doc = p.who === 'doctor';
+      return { ...base, isEmpty:true, hasBackTop:false, emptyIcon:'ri-hotel-bed-line', emptyTitle:'Эпикриз ещё не оформлен',
+        emptyText:(doc ? 'Пациент на лечении' : 'Вы на лечении') + ' с ' + h.from + ' · ' + h.dept + ', ' + (h.orgShort || h.org) + '. Эпикриз появится здесь, когда врач его оформит' };
+    }
+
+    // Доступные виды и документы
+    const avail = TYPES.filter(t => h.docs.some(d => d.type === t[0]));
+    const byType = (t) => h.docs.filter(d => d.type === t).sort((a, b) => key(b.date, b.time).localeCompare(key(a.date, a.time)));
+    let doc = s.doc && h.docs.find(d => d.id === s.doc);
+    const type = doc ? doc.type : (s.type && avail.some(t => t[0] === s.type) ? s.type : (avail.find(t => t[0] === 'discharge') || avail[0])[0]);
+    const list = byType(type);
+    if(!doc || doc.type !== type) doc = list[0];
+    const many = list.length > 1;
+
+    // Шапка документа: пациент и госпитализация (поля зависят от вида)
+    const meta = [ ['Пациент', h.patient + (h.dob ? ', ' + h.dob + ' г. р.' : ''), true], ['Отделение', doc.dept || h.dept] ];
+    meta.push(['Медицинская карта стационарного больного', '№ ' + h.card]);
+    meta.push(['Дата поступления', h.from + (h.fromT ? ', ' + h.fromT : '')]);
+    if(doc.type === 'discharge') meta.push(['Дата выписки', h.to + (h.toT ? ', ' + h.toT : '') + (h.days ? ' · ' + dayN(h.days) : '')]);
+    else meta.push(['Вид госпитализации', h.typ || '—']);
+    if(meta.filter(m => !m[2]).length % 2) meta[meta.length - 1][2] = true;
+
+    const sign = doc.sign || [ ['Лечащий врач', h.doctor] ].concat(h.chief ? [['Заведующий отделением', h.chief]] : []);
+    const st = s.pdf[doc.id] || '';
+    const fname = TNAME[doc.type] + ' № ' + String(doc.no).replace(/[\/\\]/g, '-') + '.pdf';
+    const toast = (t) => { clearTimeout(this._toastT); this.setState({ toast:t }); this._toastT = setTimeout(() => this.setState({ toast:'' }), 3200); };
+
+    return { ...base, hasDoc:true,
+      hasPick: avail.length > 1 || many, hasTypes: avail.length > 1, hasDocs: many,
+      types: avail.map(([id, label]) => { const n = byType(id).length; return { label, on:String(id === type), many:n > 1, n:String(n), nAria:n + ' ' + plural(n, ['документ','документа','документов']),
+        onClick:() => this.setState({ type:id }, () => this.pickDoc(byType(id)[0].id)) }; }),
+      docsAria: 'Документ: ' + TGEN[type],
+      docs: list.map(d => ({ date:d.date, no:d.no, on:String(d.id === doc.id), icon:d.id === doc.id ? 'ri-radio-button-fill' : 'ri-checkbox-blank-circle-line', onClick:() => this.pickDoc(d.id) })),
+      dOrg: h.org, dTitle: TNAME[doc.type], dNo: doc.no, dWhen: doc.date + (doc.time ? ', ' + doc.time : ''),
+      dMeta: meta.map(m => ({ k:m[0], v:m[1], cls:m[2] ? 'w' : '' })),
+      dSecs: doc.secs.map(x => ({ h:x.h,
+        isDx:!!x.dx, dx:(x.dx || []).map(d => ({ code:d[0], name:d[1], role:d[2] })),
+        isP:!!x.p, p:x.p || '',
+        isUl:!!(x.ul && x.ul.length), ul:(x.ul || []).map(t => ({ t })),
+        isOl:!!(x.ol && x.ol.length), ol:(x.ol || []).map(t => ({ t })),
+        isKv:!!(x.kv && x.kv.length), kv:(x.kv || []).map(r => ({ k:r[0], v:r[1] })) })),
+      dSign: sign.map(g => ({ role:g[0], name:g[1] })),
+      // PDF: «Сформировать» → «Формируется…» → «PDF готов», затем «Скачать PDF»
+      // Слева — какой документ (видно и при прокрутке), состояние PDF — на кнопках; для экранного диктора — объявление
+      stText: TNAME[doc.type] + ' · ' + doc.date, stLive: st === 'ready' ? 'PDF сформирован, можно скачать' : st === 'busy' ? 'Формируется PDF' : '',
+      mkCls: 'ep-btn' + (st ? '' : ' pri') + (st === 'busy' ? ' busy' : '') + (st === 'ready' ? ' done' : ''), mkOff: String(!!st),
+      mkIcon: st === 'busy' ? 'ri-loader-4-line ep-spin' : st === 'ready' ? 'ri-check-line' : 'ri-file-pdf-2-line',
+      mkLabel: st === 'busy' ? 'Формируется…' : st === 'ready' ? 'PDF сформирован' : 'Сформировать PDF',
+      doMake: () => { if(st) return; const id = doc.id;
+        this.setState({ pdf:{ ...this.state.pdf, [id]:'busy' } });
+        this._pdfT = (this._pdfT || []).concat(setTimeout(() => this.setState({ pdf:{ ...this.state.pdf, [id]:'ready' } }), 1400)); },
+      dlCls: 'ep-btn' + (st === 'ready' ? ' pri' : ''), dlOff: String(st !== 'ready'), dlTip: st === 'ready' ? '' : 'Сначала сформируйте PDF',
+      doDownload: () => { if(st !== 'ready') return; toast('Сохранено: ' + fname); },
+    };
+  }
+}
+</script>
+</body>
+</html>
