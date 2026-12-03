@@ -74,7 +74,7 @@
         <!-- Заголовок раздела -->
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
           <div style="display:flex;flex-direction:column;gap:4px;min-width:0;">
-            <div style="font-size:18px;line-height:24px;font-weight:500;letter-spacing:-.015em;">Центр уведомлений</div>
+            <h1 class="bz-h1">Центр уведомлений</h1>
           </div>
           <div class="nt-acts" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <!-- поиск по тексту уведомления и ID заявки: найти старое уведомление -->
@@ -122,9 +122,9 @@
                           <span style="{{ r.numTextStyle }}">{{ r.n }}</span>
                         </div>
                         <div class="tnum" style="width:110px;flex:0 0 auto;padding:0 10px;font-size:14px;line-height:20px;font-weight:500;"><span class="nt-id"><sc-for list="{{ r.idParts }}" as="p" hint-placeholder-count="1"><span style="{{ p.style }}">{{ p.t }}</span></sc-for></span></div>
-                        <div title="{{ r.name }}" style="{{ r.nameStyle }}">{{ r.name }}</div>
-                        <div class="tnum" style="width:232px;flex:0 0 auto;padding:0 10px;font-size:14px;line-height:20px;color:var(--n900);white-space:nowrap;">{{ r.date }}</div>
-                        <div style="width:184px;flex:0 0 auto;padding:0 10px;display:flex;"><span style="{{ r.statusStyle }}">{{ r.status }}</span></div>
+                        <div style="{{ r.nameStyle }}"><span data-tip="{{ r.name }}">{{ r.short }}</span></div>
+                        <div class="tnum" style="width:144px;flex:0 0 auto;padding:0 10px;font-size:14px;line-height:20px;color:var(--n900);white-space:nowrap;">{{ r.date }}</div>
+                        <div style="width:212px;flex:0 0 auto;padding:0 10px;display:flex;"><span style="{{ r.statusStyle }}"><span style="{{ r.statusDot }}"></span>{{ r.status }}</span></div>
                         <div style="width:160px;flex:0 0 auto;padding:0 10px;font-size:14px;line-height:20px;color:var(--n600);">{{ r.expert }}</div>
                       </div>
                       <div class="{{ r.msgClass }}"><div class="nt-msg-t"><sc-for list="{{ r.parts }}" as="p" hint-placeholder-count="1"><span style="{{ p.style }}">{{ p.t }}</span></sc-for></div></div>
@@ -178,7 +178,7 @@
 
   <!-- Панель прототипа -->
   <div style="position:fixed;right:20px;bottom:20px;z-index:50;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);padding:8px 8px 8px 14px;display:flex;align-items:center;gap:10px;">
-    <span style="font-size:11px;line-height:12px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--n400);">Прототип · состояние</span>
+    <span style="font-size:12px;line-height:16px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);">Прототип · состояние</span>
     <div style="display:flex;background:var(--n100);border-radius:8px;padding:2px;gap:2px;">
       <sc-for list="{{ demo }}" as="d" hint-placeholder-count="2"><button onClick="{{ d.onClick }}" style="{{ d.style }}">{{ d.label }}</button></sc-for>
     </div>
@@ -186,6 +186,9 @@
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script>
+// короткие названия в столбце (как в «Моих заявках»), полное — в подсказке
+const SHORT = { 'Регистрация цены производителя лекарственного средства':'Регистрация цены производителя ЛС', 'Внесение изменений в зарегистрированную цену производителя лекарственного средства':'Изменение цены производителя ЛС' };
+const shortOf = (n) => SHORT[n] || (/единого дистрибьютора/i.test(n) ? 'Экспертиза для включения в перечень ЕД' : /амбулаторного/i.test(n) ? 'Экспертиза для включения в перечень АЛО' : /формуляр/i.test(n) ? 'Экспертиза для включения в КНФ' : n);
 class Component extends DCLogic {
   constructor(props){
     super(props);
@@ -245,8 +248,8 @@ class Component extends DCLogic {
     const ED_NAME = 'Проведение профессиональной экспертизы на лекарственные средства или медицинские изделия для включения в перечень лекарственных средств и медицинских изделий, закупаемых у единого дистрибьютора';
     // ЕД: статус и текст push — из записи (UC01.13.2.2, табл. 1–2); текст — в подсказке строки
     // АЛО (UC01.14.2.2) — те же записи, наименование услуги — из записи (x.service)
-    const edRows = (s.ed || []).map(x => ({ n:x.n, appId:x.num, name:x.service || ED_NAME, date:fdt(x.at), ok:x.ok, expert:'АРМ ННЦРЗ', ed:true, edRead:!!x.read,
-      edStatus: x.status || (x.ok ? 'Положительное решение' : 'Мотивированный отказ'), tone: x.tone || (x.ok ? 'green' : 'red'),
+    const edRows = (s.ed || []).map(x => ({ n:x.n, appId:x.num, name:x.service || ED_NAME, short: window.mpEd && window.mpEd.SVC_SHORT ? window.mpEd.SVC_SHORT[x.svc === 'alo' ? 'alo' : 'ed'] : '', date:fdt(x.at), ok:x.ok, expert:'АРМ ННЦРЗ', ed:true, edRead:!!x.read,
+      edStatus: x.status === 'Положительное решение' ? 'Решение принято' : x.status === 'Мотивированный отказ' ? 'Отказано' : x.status || (x.ok ? 'Решение принято' : 'Отказано'), tone: x.tone || (x.ok ? 'green' : 'red'),
       text: x.text || (x.ok ? 'Положительное решение о включении в ЕД по заявке № ' + x.num : 'Решение об отказе по заявке № ' + x.num) }));
     const all = edRows.concat(this.data());
     const isRead = (n) => { const e = edRows.find(r => r.n === n); return e ? e.edRead : s.read.indexOf(n) !== -1; };
@@ -259,13 +262,13 @@ class Component extends DCLogic {
       badgeStyle:`display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;font-size:12px;line-height:16px;font-weight:500;background:${on ? '#EEF2FF' : '#F6F8FA'};color:${on ? '#362DA6' : '#525866'};`,
       underline:`position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:${on ? '#4D42E9' : 'transparent'};` }; });
 
-    const hc = 'display:flex;align-items:center;gap:4px;padding:10px;font-size:12px;line-height:16px;color:#525866;min-height:48px;';
+    const hc = 'display:flex;align-items:center;gap:4px;padding:10px;font-size:13px;line-height:18px;font-weight:500;color:#525866;min-height:48px;';
     const cols = [
       { label:'№', sort:true, style: hc + 'width:86px;flex:0 0 auto;' },
       { label:'ID заявки', sort:true, style: hc + 'width:110px;flex:0 0 auto;' },
       { label:'Наименование услуги', sort:true, style: hc + 'flex:1;min-width:0;' },
-      { label:'Дата вынесения решения, и время', sort:true, style: hc + 'width:232px;flex:0 0 auto;white-space:nowrap;' },
-      { label:'Статус', sort:true, style: hc + 'width:184px;flex:0 0 auto;' },
+      { label:'Дата вынесения решения, и время', sort:true, style: hc + 'width:144px;flex:0 0 auto;white-space:normal;' },
+      { label:'Статус', sort:true, style: hc + 'width:212px;flex:0 0 auto;' },
       { label:'Эксперт / система', sort:true, style: hc + 'width:160px;flex:0 0 auto;' },
     ].map(c => ({ ...c, icon: c.sort ? 'ri-expand-up-down-line' : '', iconStyle:'font-size:14px;color:#868C98;flex:0 0 auto;' }));
 
@@ -298,7 +301,7 @@ class Component extends DCLogic {
       const unread = !isRead(r.n);
       return { ...r,
         unread,
-        status: r.ed ? r.edStatus : 'Завершена',
+        status: r.ed ? r.edStatus : r.ok ? 'Решение принято' : 'Отказано',
         href: r.ed ? 'Карточка заявки ЕД.dc.html?n=' + r.appId : 'Мои заявки.dc.html',
         onOpen: open(r.n),
         idParts: parts(r.appId), parts: parts(r.text),
@@ -307,18 +310,21 @@ class Component extends DCLogic {
         dotTip: unread ? 'Непрочитанное' : '',
         dotStyle:`width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:${unread ? '#4D42E9' : 'transparent'};`,
         numTextStyle:`font-size:14px;line-height:20px;color:#0A0D14;font-weight:${unread ? '600' : '400'};`,
-        // наименование услуги — одной строкой (полностью — в подсказке): главное в записи — текст
-        nameStyle:`flex:1;min-width:0;margin:0 10px;font-size:14px;line-height:20px;color:#525866;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`,
+        // наименование услуги — переносится целиком (постановка 03.12, п. 1: длинные названия не обрезаем)
+        short: r.short || shortOf(r.name),
+        nameStyle:`flex:1;min-width:0;margin:0 10px;font-size:14px;line-height:20px;color:#525866;overflow-wrap:anywhere;`,
         // текст уведомления — целиком, в подложке: сиреневая с полосой — непрочитанное, серая — прочитанное
         msgClass: 'nt-msg ' + (unread ? 'nt-msg-new' : 'nt-msg-read'),
-        statusStyle:`display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;${{ green:'background:#CBF5E5;color:#176448;', red:'background:#FDEDF0;color:#710E21;', orange:'background:#FEF3EB;color:#6E330C;' }[r.ed ? r.tone : r.ok ? 'green' : 'red']}`,
+        // словарь статусов кабинета (EdData TONE) — как в реестре «Мои заявки» и карточке (п. 7.4)
+        statusDot:`width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:${{ green:'#38C793', red:'#DF1C41', orange:'#F17B2C' }[r.ed ? r.tone : r.ok ? 'green' : 'red']};`,
+        statusStyle:`display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:999px;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;${{ green:'background:#EFFAF6;color:#176448;', red:'background:#FDEDF0;color:#710E21;', orange:'background:#FEF3EB;color:#6E330C;' }[r.ed ? r.tone : r.ok ? 'green' : 'red']}`,
       };
     });
 
     const pages = ['1','2','3','4','5','...','9'].map((label, i) => ({ label,
       style:`min-width:32px;height:32px;padding:6px;border:1px solid #E2E4E9;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:20px;font-weight:500;box-sizing:border-box;${i === 0 ? 'background:#F6F8FA;color:#0A0D14;' : 'background:#fff;color:#525866;'}` }));
 
-    const seg = (on) => `height:28px;padding:0 10px;border:none;border-radius:6px;font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;${on ? 'background:#fff;color:#4D42E9;box-shadow:0 1px 2px rgba(10,13,20,.08);' : 'background:transparent;color:#525866;'}`;
+    const seg = (on) => `height:28px;padding:0 10px;border:none;border-radius:6px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;${on ? 'background:#fff;color:#4D42E9;box-shadow:0 1px 2px rgba(10,13,20,.08);' : 'background:transparent;color:#525866;'}`;
     const hasRows = !s.fail && rows.length > 0;
 
     const notFound = !s.fail && !!q && rows.length === 0;

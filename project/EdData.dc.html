@@ -52,7 +52,7 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:320,&quot;height&quot;:40}}">
 const ED = (() => {
   const KEY = 'mp-ed-db', NKEY = 'mp-ed-notifs', SKEY = 'mp-ed-session', FKEY = 'mp-ed-fail';
-  const V = 9;   // 9 — ЗПП в маршруте АЛО, «Проверка доработки» у ЕД (пересев)
+  const V = 10;  // 10 — словарь статусов в уведомлениях, заявка 0000199 «Фарм Альянс» на подписи акта (пересев)
   const HOUR = 36e5, DAY = 864e5;
 
   // ───────────────────────── справочная информация об услуге ─────────────────────────
@@ -183,27 +183,36 @@ const ED = (() => {
     green: { bg:'#EFFAF6', fg:'#176448', bd:'#CBF5E5', dot:'#38C793' },
     red:   { bg:'#FDEDF0', fg:'#710E21', bd:'#F8C9D2', dot:'#DF1C41' },
   };
+  // ЕДИНЫЙ СЛОВАРЬ СТАТУСОВ кабинета бизнеса (доработки по итогам демо, п. 7.4): одна подпись — один цвет
+  // в реестре «Мои заявки», карточках, на главной кабинета и в уведомлениях. Цвет всегда дополняется текстом.
+  //   tone  — цвет (TONE): ожидание действия — оранжевый, в работе — синий / бирюзовый, успех — зелёный,
+  //           отказ и прекращение — красный, черновик и нейтральное завершение — серый;
+  //   group — быстрые вкладки реестра: draft · action (требует действия заявителя) · work · final;
+  //   todo  — требуемое действие заявителя (столбец реестра, блок «Требуется ваше действие», главная);
+  //   why / next — у прерванной или заблокированной заявки: причина и доступный следующий шаг (п. 7.4).
   const ST = {
-    'Черновик':{ tone:'gray' },
-    'В работе':{ tone:'blue' },
-    'Ожидает оплаты 20%':{ tone:'orange', action:true },
-    'Подтверждение оплаты 20%':{ tone:'teal' },
-    'Выставлены замечания':{ tone:'orange', action:true },
-    'Ожидает оплаты 80%':{ tone:'orange', action:true },
-    'Подтверждение оплаты 80%':{ tone:'teal' },
-    'Направлен акт':{ tone:'orange', action:true },
-    'Отказ от решения':{ tone:'blue' },
-    'Формулярная комиссия':{ tone:'purple' },
-    'Решение принято':{ tone:'green' },
-    'Отказано':{ tone:'red' },
-    'Рассмотрение заблокировано':{ tone:'red' },
-    'Завершено':{ tone:'gray' },
-    'Срок истёк':{ tone:'red' },
-    'Оплата не произведена':{ tone:'red' },
+    'Черновик':{ tone:'gray', group:'draft', todo:'Заполнить и подать' },
+    'В работе':{ tone:'blue', group:'work' },
+    'Ожидает оплаты 20%':{ tone:'orange', group:'action', action:true, todo:'Оплатить счёт 20 %' },
+    'Подтверждение оплаты 20%':{ tone:'teal', group:'work' },
+    'Выставлены замечания':{ tone:'orange', group:'action', action:true, todo:'Исправить замечания' },
+    'Ожидает оплаты 80%':{ tone:'orange', group:'action', action:true, todo:'Оплатить счёт 80 %' },
+    'Подтверждение оплаты 80%':{ tone:'teal', group:'work' },
+    'Направлен акт':{ tone:'orange', group:'action', action:true, todo:'Ответить на акт' },
+    'Отказ от решения':{ tone:'blue', group:'work' },
+    'Формулярная комиссия':{ tone:'purple', group:'work' },
+    'Решение принято':{ tone:'green', group:'final' },
+    'Отказано':{ tone:'red', group:'final', why:'Отказано в проведении экспертизы', next:'Подать новую заявку после устранения причин отказа' },
+    'Рассмотрение заблокировано':{ tone:'red', group:'final', why:'Документ не предоставлен в установленный срок, организация внесена в чёрный список ННЦРЗ', next:'Обратиться в ННЦРЗ для снятия ограничения' },
+    'Завершено':{ tone:'gray', group:'final' },
+    'Срок истёк':{ tone:'red', group:'final', why:'Действие не выполнено в установленный срок' },
+    'Оплата не произведена':{ tone:'red', group:'final', why:'Оплата не поступила в установленный срок — экспертиза прекращена', next:'Подать новую заявку' },
     // АЛО: после ответа на замечания (UC01.14.2.3.3) и повторная неоплата (UC01.14.2.3.2 / 2.3.5, Alt 5)
-    'Проверка доработки':{ tone:'teal' },
-    'Оплата 20% не произведена':{ tone:'red' },
-    'Оплата 80% не произведена':{ tone:'red' },
+    'Проверка доработки':{ tone:'teal', group:'work' },
+    'Оплата 20% не произведена':{ tone:'red', group:'final', why:'Оплата 20 % не поступила — экспертиза прекращена', next:'Подать новую заявку' },
+    'Оплата 80% не произведена':{ tone:'red', group:'final', why:'Оплата 80 % не поступила — экспертиза прекращена', next:'Подать новую заявку' },
+    // композитная услуга «Единого окна» (страница «Процесс»): этап 2 — оплата государственной пошлины
+    'Ожидает оплаты госпошлины':{ tone:'orange', group:'action', action:true, todo:'Оплатить госпошлину' },
   };
   // Публичные статусы для фильтра реестра — в порядке UC01.13.2.1 §6
   // + «Выставлены замечания» и «Оплата не произведена» — статусы из постановок АРМ ННЦРЗ (UC01.13.3.4.x)
@@ -213,17 +222,24 @@ const ED = (() => {
 
   const toneOf = (label, app) => {
     if(label === 'Решение принято') return app && app.include === false ? 'red' : 'green';
-    if(label === 'Завершено' && app && app.result === 'p7') return 'green';
+    if(label === 'Завершено' && app && (app.result === 'p7' || Array.isArray(app.stages))) return 'green';
     return (ST[label] || ST['Завершено']).tone;
   };
+  // Статус-бейдж по шкале кабинета: 13 / 18, высота 24, вес 500. size 'wrap' — длинная подпись переносится
+  // внутри метки (узкий столбец реестра), а не вылезает и не обрезается.
   const badge = (label, app, size) => {
     const t = TONE[toneOf(label, app)];
-    const sm = size === 'sm';
+    const wrap = size === 'wrap';
     return {
-      label,
-      style:`display:inline-flex;align-items:center;gap:6px;height:${sm ? 22 : 24}px;padding:0 ${sm ? 8 : 10}px 0 ${sm ? 7 : 8}px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;`,
+      label, tone: toneOf(label, app),
+      style:`display:inline-flex;align-items:center;gap:6px;${wrap ? 'min-height:24px;padding:3px 10px 3px 8px;white-space:normal;max-width:100%;' : 'height:24px;padding:0 10px 0 8px;white-space:nowrap;'}border-radius:999px;background:${t.bg};color:${t.fg};font-size:13px;line-height:18px;font-weight:500;box-sizing:border-box;`,
       dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;`,
     };
+  };
+  // Сведения статуса из словаря: тон, группа, требуемое действие, причина и следующий шаг
+  const statusOf = (label, app) => {
+    const s = ST[label] || { tone:'gray', group:'work' };
+    return { label, tone: toneOf(label, app), group: s.group || 'work', action: !!s.action, todo: s.todo || '', why: s.why || '', next: s.next || '', final: s.group === 'final' };
   };
 
   // ───────────────────────── дата и время, рабочий календарь ─────────────────────────
@@ -281,9 +297,21 @@ const ED = (() => {
   const writeN = (list) => { try { localStorage.setItem(NKEY, JSON.stringify(list)); } catch(e){} emitN(); };
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  // list — заявки кабинета бизнеса (без app.org), listAll — все заявки для АРМ
+  // Организации пользователя кабинета (п. 7.3): выбранная — localStorage['mp-biz-org'] (ключ ORGS, '' — ТОО «Астана Групп»),
+  // переключает Header (событие 'mp-biz-org-change'). sign — право подписи ЭЦП от имени организации;
+  // без него документ готовит пользователь, а подписывает signer. Тот же список — в Header (BIZ_ORGS).
+  const MEMBER = {
+    '':       { post:'Директор по регистрации', role:'Специалист с правом подписи', sign:true },
+    alliance: { post:'Специалист по регистрации', role:'Специалист без права подписи', sign:false, signer:'Ержанова Дана Болатовна', signerPost:'Генеральный директор' },
+  };
+  const curOrg = () => { try { const k = localStorage.getItem('mp-biz-org') || ''; return MEMBER[k] ? k : ''; } catch(e){ return ''; } };
+  const orgKeyOf = (app) => !app || !app.org ? '' : (Object.keys(ORGS).find(k => ORGS[k].bin === app.org.bin) || '?');
+  const mine = (app) => !!app && orgKeyOf(app) === curOrg();
+  const me = () => { const k = curOrg(); return { key:k, ...(k ? ORGS[k] : PROFILE), ...MEMBER[k] }; };
+  const profileOf = (app) => app && app.org ? { ...PROFILE, ...app.org } : PROFILE;
+  // list — заявки кабинета бизнеса (выбранной организации), listAll — все заявки для АРМ
   const byUpd = (a, b) => (b.updated || 0) - (a.updated || 0);
-  const list = () => read().apps.filter(a => !a.org).sort(byUpd);
+  const list = () => read().apps.filter(mine).sort(byUpd);
   const listAll = () => read().apps.slice().sort(byUpd).map(clone);
   const meta = () => read().sid || '';
   const get = (num) => { const a = read().apps.find(x => x.num === num); return a ? clone(a) : null; };
@@ -311,7 +339,10 @@ const ED = (() => {
   });
   const newApp = (svc) => {
     const now = Date.now(), id = svc === 'alo' ? 'alo' : 'ed';
-    return { num: nextNum(), svc:id, status:'Черновик', created:now, updated:now, sentAt:null, form: blankForm(id), steps:[], docSeq:0, saved:false };
+    const app = { num: nextNum(), svc:id, status:'Черновик', created:now, updated:now, sentAt:null, form: blankForm(id), steps:[], docSeq:0, saved:false };
+    // заявку подаёт выбранная в шапке организация (п. 7.3)
+    const k = curOrg(); if(k) app.org = { ...ORGS[k] };
+    return app;
   };
 
   // ───────────────────────── валидация мастера ─────────────────────────
@@ -466,9 +497,9 @@ const ED = (() => {
   // Шаблоны UC01.13.2.2, табл. 1: push — в колокольчик и «Центр уведомлений», email — на почту из профиля (UC10.3).
   // Строки 5–6 (REWORK_ED_*) — после подписи ПП и статуса «Выставлены замечания», срок исправления — 10 рабочих дней.
   const NOTIF = {
-    ok:{ push:'COMPLETED_ED_PUSH', mail:'COMPLETED_ED_EMAIL', status:'Положительное решение', tone:'green',
+    ok:{ push:'COMPLETED_ED_PUSH', mail:'COMPLETED_ED_EMAIL', status:'Решение принято', tone:'green',
       text:(num) => 'Уважаемый пользователь! По Вашей заявке №' + num + ' принято положительное решение о включении в ЕД. Просим перейти в Личный кабинет для ознакомления.' },
-    no:{ push:'REJECTED_ED_PUSH', mail:'REJECTED_ED_EMAIL', status:'Мотивированный отказ', tone:'red',
+    no:{ push:'REJECTED_ED_PUSH', mail:'REJECTED_ED_EMAIL', status:'Отказано', tone:'red',
       text:(num) => 'Уважаемый пользователь! По Вашей заявке №' + num + ' принято решение об отказе. Просим перейти в Личный кабинет для ознакомления.' },
     rework:{ push:'REWORK_ED_PUSH', mail:'REWORK_ED_EMAIL', status:'Выставлены замечания', tone:'orange',
       text:(num) => 'Уважаемый пользователь! По Вашей заявке №' + num + ' по результатам первичной экспертизы выставлены замечания. Просим исправить их и повторно направить заявку через Личный кабинет в течение 10 рабочих дней.' },
@@ -476,7 +507,7 @@ const ED = (() => {
   // АЛО (UC01.14.2.2, табл. 1): в постановке шаблоны скопированы из ЕД («о включении в ЕД», коды *_ED_*) —
   // здесь тексты о перечне АЛО и коды *_ALO_* (расхождение — docs/10-alo-plan.md)
   const NOTIF_ALO = {
-    ok:{ push:'COMPLETED_ALO_PUSH', mail:'COMPLETED_ALO_EMAIL', status:'Положительное решение', tone:'green',
+    ok:{ push:'COMPLETED_ALO_PUSH', mail:'COMPLETED_ALO_EMAIL', status:'Решение принято', tone:'green',
       text:(num) => 'Уважаемый пользователь! По Вашей заявке №' + num + ' принято положительное решение о включении в перечень АЛО. Просим перейти в Личный кабинет для ознакомления.' },
     no:NOTIF.no && { ...NOTIF.no, push:'REJECTED_ALO_PUSH', mail:'REJECTED_ALO_EMAIL' },
     rework:{ ...NOTIF.rework, push:'REWORK_ALO_PUSH', mail:'REWORK_ALO_EMAIL' },
@@ -985,7 +1016,10 @@ const ED = (() => {
     A('0000196', 'ls', 'Кейтруда', 1540, toFkA(1540, 'kmg'), 'kmg');
     A('0000197', 'ls', 'Тагриссо', 1560, toFkA(1560, 'dala'), 'dala');
     A('0000198', 'mi', 'Vasofix Safety', 1580, toFkA(1580, 'medtech'), 'medtech');
-    db.seq = 198;
+    // ТОО «Фарм Альянс Казахстан» — вторая организация пользователя кабинета (п. 7.3, без права подписи):
+    // акт по заключению профессиональной экспертизы ждёт подписи руководителя
+    mk('0000199', 'ls', 'Энхерту', 1250, [ sub(1250, 'alliance'), ['p7No', 1220], ['pay20', 1200, F('ПП_20.pdf', 150)], ['confirm20', 1180], ['recommend', 1100], ['pay80', 1080, F('ПП_80.pdf', 160)], ['confirm80', 1000], ['profFinish', 60], ['profDone', 20] ], 'alliance');
+    db.seq = 199;
 
     // уведомления по итоговым решениям демо-заявок (UC01.13.2.2): свежее — непрочитанное
     try {
@@ -1028,7 +1062,79 @@ const ED = (() => {
       svc:S.id, svcShort:S.short, svcName:S.name };
   };
 
+  // ───────────────────────── композитная услуга «Единого окна» ─────────────────────────
+  // Сквозной процесс (страница «Процесс», Figma «Мои процессы»): этапы — связанные заявления со своими номерами
+  // и результатами. В «Моих заявках» — одна строка с раскрытием этапов (доработки по итогам демо, п. 3.2).
+  // Этап процесса в прототипе — localStorage['mp-proc-<ls|mi>'] = p1 | p2 | p3 | p45 | done (панель «Прототип» в «Процессе»).
+  const COMPOSITE = {
+    ls:{ id:'ls', cat:'ls', num:'7040547', sent:'30.03.2026', def:'p1', short:'Регистрация лекарственного средства «Единое окно»',
+      name:'Экспертиза, регистрация, перерегистрация, внесение изменений в регистрационное досье лекарственного средства и регистрация цены, внесение изменения в цену производителя, а также формирования Казахстанского национального лекарственного формуляра',
+      stages:[
+        { n:1, title:'Выдача заключения о безопасности, качестве и эффективности', num:'ЗБ-2026-004187', result:'Экспертное заключение № ЗБ-2026-004187' },
+        { n:2, title:'Оплата государственной пошлины', num:'ПШЭП 55318027', result:'Квитанция об оплате госпошлины' },
+        { n:3, title:'Государственная регистрация лекарственного средства', num:'РГ-2026-011935', result:'Свидетельство о регистрации № РК-РЛС-5-№ 024169' },
+        { n:4, title:'Регистрация цены производителя', num:'5120588', result:'Решение о регистрации цены производителя' },
+        { n:5, title:'Включение в Казахстанский национальный лекарственный формуляр', num:'4097230', result:'Выписка из протокола формулярной комиссии' },
+      ] },
+    mi:{ id:'mi', cat:'mi', num:'7040551', sent:'30.03.2026', def:'p45', short:'Регистрация медицинского изделия «Единое окно»',
+      name:'Экспертиза, регистрация, перерегистрация, внесение изменений в регистрационное досье медицинского изделия и регистрация цены, внесение изменения в цену производителя',
+      stages:[
+        { n:1, title:'Выдача заключения о безопасности, качестве и эффективности', num:'ЗБ-2026-004192', result:'Экспертное заключение № ЗБ-2026-004192' },
+        { n:2, title:'Оплата государственной пошлины', num:'ПШЭП 55318044', result:'Квитанция об оплате госпошлины' },
+        { n:3, title:'Государственная регистрация медицинского изделия', num:'РГ-2026-011948', result:'Свидетельство о регистрации № РК-МИ-5-№ 024169' },
+        { n:4, title:'Регистрация цены производителя медицинского изделия', num:'6230402', result:'Решение о регистрации цены производителя' },
+      ] },
+  };
+  const PHASES = ['p1', 'p2', 'p3', 'p45', 'done'];
+  // состояние этапа n при этапе процесса phase: done · work · wait (как на странице «Процесс»)
+  const procStage = (phase, n) => {
+    const idx = { p1:1, p2:2, p3:3, p45:4, done:99 }[phase];
+    return phase === 'done' ? 'done' : phase === 'p45' ? (n <= 3 ? 'done' : 'work') : (n < idx ? 'done' : n === idx ? 'work' : 'wait');
+  };
+  const composite = (id) => {
+    const C = COMPOSITE[id]; if(!C) return null;
+    let phase = C.def;
+    try { const v = localStorage.getItem('mp-proc-' + id); if(PHASES.indexOf(v) !== -1) phase = v; } catch(e){}
+    // этап 2 на фазе p2 — ждёт оплаты госпошлины от заявителя (а не «в работе»)
+    const stages = C.stages.map(s => ({ ...s, state: phase === 'p2' && s.n === 2 ? 'pay' : procStage(phase, s.n) }));
+    const work = stages.filter(s => s.state === 'work' || s.state === 'pay');
+    const status = phase === 'done' ? 'Завершено' : phase === 'p2' ? 'Ожидает оплаты госпошлины' : 'В работе';
+    return { ...C, phase, stages, status, total: stages.length,
+      current: work.length ? work : [], stageText: phase === 'done' ? 'Все этапы завершены' : work.length > 1 ? 'Этапы ' + work[0].n + '–' + work[work.length - 1].n + ' из ' + stages.length + ' · параллельно' : work.length ? 'Этап ' + work[0].n + ' из ' + stages.length : '' };
+  };
+  // Статус этапа композитной услуги (Figma «Мои процессы»): завершён · в работе · ожидает
+  const STAGE_ST = { done:{ label:'Завершён', tone:'green' }, work:{ label:'В работе', tone:'blue' }, pay:{ label:'Ожидает оплаты', tone:'orange' }, wait:{ label:'Ожидает', tone:'gray' } };
+  const stageBadge = (state) => { const S = STAGE_ST[state] || STAGE_ST.wait, t = TONE[S.tone];
+    return { label:S.label, tone:S.tone, style:`display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;white-space:nowrap;border-radius:999px;background:${t.bg};color:${t.fg};font-size:13px;line-height:18px;font-weight:500;`, dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;` }; };
+  // Макроэтапы рассмотрения заявки ЕД / АЛО (шкала карточки, столбец «Текущий этап» реестра)
+  const STAGES = ['Нулевая экспертиза', 'Первичная экспертиза', 'Профессиональная экспертиза', 'Формулярная комиссия'];
+  // Короткие названия услуг — реестр, главная кабинета, шапка карточки. Полное официальное — в паспорте и подсказке.
+  const SVC_SHORT = {
+    ed:'Экспертиза для включения в перечень ЕД', alo:'Экспертиза для включения в перечень АЛО',
+    knf:'Экспертиза для включения в КНФ', priceLs:'Регистрация цены производителя ЛС', priceMi:'Регистрация цены производителя МИ',
+    safety:'Заключение о безопасности, качестве и эффективности',
+  };
+  // Демо-заявки КНФ и на цены (ТОО «Астана Групп»): [№, услуга, торговое наименование, создана, подана, статус, текущий этап, срок действия]
+  const OTHER = [
+    ['4097105', 'knf',     'Розувастатин Сандоз',               '28.10.2026 16:20', null,         'Черновик',             '',                            ''],
+    ['4097012', 'knf',     'Эналаприл-Дарница',                 '21.10.2026 10:05', '22.10.2026', 'В работе',             'Первичная экспертиза',        ''],
+    ['4096540', 'knf',     'Кларитромицин Экозитрин',           '08.10.2026 11:40', '09.10.2026', 'Ожидает оплаты 20%',   'Нулевая экспертиза',          '10.12.2026'],
+    ['4096862', 'knf',     'Аторвастатин-Тева',                 '02.10.2026 09:15', '03.10.2026', 'Решение принято',      'Формулярная комиссия',        ''],
+    ['4095310', 'knf',     'Метформин Канон',                   '15.09.2026 14:30', '16.09.2026', 'Отказано',             'Первичная экспертиза',        ''],
+    ['4094877', 'knf',     'Бисопролол-Акрихин',                '27.08.2026 12:00', '28.08.2026', 'Завершено',            'Профессиональная экспертиза', ''],
+    ['5120501', 'priceLs', 'Парацетамол-Вива',                  '29.10.2026 09:10', null,         'Черновик',             '',                            ''],
+    ['5120447', 'priceLs', 'Амоксиклав',                        '26.10.2026 15:45', '26.10.2026', 'В работе',             'Экспертиза цены',             ''],
+    ['5120318', 'priceLs', 'Нурофен',                           '12.10.2026 10:20', '13.10.2026', 'Выставлены замечания', 'Экспертиза цены',             '11.12.2026'],
+    ['5119902', 'priceLs', 'Цефтриаксон-КМП',                   '18.09.2026 17:05', '18.09.2026', 'Решение принято',      'Экспертиза цены',             ''],
+    ['6230115', 'priceMi', 'Шприц инъекционный трёхкомпонентный 5 мл', '23.10.2026 11:30', '24.10.2026', 'В работе',      'Экспертиза цены',             ''],
+    ['6229870', 'priceMi', 'Система для вливания инфузионных растворов ПК-21', '30.09.2026 13:15', '01.10.2026', 'Отказано', 'Экспертиза цены',          ''],
+    ['6229544', 'priceMi', 'Перчатки смотровые нитриловые',     '04.09.2026 10:00', '05.09.2026', 'Завершено',            'Экспертиза цены',             ''],
+  ];
+  // композитные услуги видит только ТОО «Астана Групп» (демо-набор)
+  const composites = () => curOrg() ? [] : ['ls', 'mi'].map(composite);
+
   return {
+    MEMBER, curOrg, orgKeyOf, mine, me, profileOf, statusOf, COMPOSITE, composite, composites, STAGE_ST, stageBadge, STAGES, SVC_SHORT, OTHER,
     SVCS, SVC_LIST, svcOf, getField, setField, UNPAID,
     KEY, NKEY, SERVICE, SERVICE_TYPE, PRICE, PROVIDER, PROFILE, DICT, SCHEMA, FILTER, TONE, ST, EXT, LIMIT, FAIL_MSG,
     dossier, list, listAll, meta, get, put, remove, newApp, newReg, blankForm, validate, stepDone, apply, mutate, mutateAll, events, expireSoon, tick,
