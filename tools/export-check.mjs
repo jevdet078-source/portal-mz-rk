@@ -18,7 +18,8 @@ const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applica
   join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe')].find((p) => p && existsSync(p));
 if (!chrome) { console.error('Не нашёл Chrome (CHROME_PATH)'); process.exit(1); }
 
-const url = (f) => pathToFileURL(join(dir, f)).href;
+// «?query» не часть имени файла: pathToFileURL закодировал бы «?» как %3F
+const url = (f) => { const [file, q] = f.split('?'); return pathToFileURL(join(dir, file)).href + (q ? '?' + q : ''); };
 const browser = await launch({ executablePath: chrome, headless: true, args: ['--allow-file-access-from-files'] });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fails = [];
@@ -42,7 +43,7 @@ const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b)
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
 const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell)\.dc\.html$/;
 let ok = 0;
-for (const f of files) {
+for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);
   await wait(2500);
   const text = await page.evaluate(() => (document.body.innerText || '').trim().length);
