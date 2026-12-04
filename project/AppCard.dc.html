@@ -35,12 +35,14 @@
   Модель (все даты — готовыми строками):
     mode, crumbs:[{label, href}], title, badge:{label, style, dot}, meta:[{text, tip, strong}], headActs:[{label, icon, href|onClick}]
     stages:[{label, sub, state: done|cur|act|todo|skip|win|fail|stop|block, tip}]
-    now:{ tone: act|wait|win|fail|stop, who:{label, name, icon, initials, post}, what, acts:[{label, icon, kind: p|s, onClick|href, tip}] }
+    now:{ tone: act|wait|win|fail|stop, who:{label, name, icon, initials, post}, what, acts:[{label, icon, kind: p|s|w, onClick|href, tip, noArrow}] }
     timers:[{label, state: run|over|pause|idle|off, value, sub, tip}]
     due:{ label, value, tip, hist:[{at, from, to, reason}], base, shift }
-    tabs:[{id, label, icon, count}], tab, onTab(id)
-    data:[{id, title, open, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}]}]}]}]}]
+    tabs:[{id, label, icon, count, countTone: ''|'o'|'g', countTip}], tab, onTab(id)
+    data:[{id, title, open, count, countTone: 'o'|'g', countTip, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}],
+           anchor, rem, remTone: 'o'|'g', fix, act:{icon, label, on, onClick}}]}]}]}]   ← rem / fix / act — замечания эксперта к полю (АРМ)
     docs:[{id, title, items:[{title, meta, ext, badge, tip, onView, onDl}], empty, emptyIcon}]
+  Раздел «Данных» раскрывается извне событием window 'mp-card-acc' (detail: { id }).
 -->
 <x-dc>
 <helmet>
@@ -66,6 +68,8 @@
   .acx-btn-p:hover{background:#362DA6;}
   .acx-btn-s{border:1px solid #E2E4E9;background:#fff;color:#31353F;box-shadow:0 1px 2px rgba(10,13,20,.03);}
   .acx-btn-s:hover{background:#FBFCFD;border-color:#CDD0D5;color:#0A0D14;}
+  .acx-btn-w{border-color:#FFDAC2;color:#C2540A;}
+  .acx-btn-w:hover{background:#FEF3EB;border-color:#F17B2C;color:#C2540A;}
   .acx-btn:focus-visible,.acx-ib:focus-visible,.acx-chip:focus-visible,.acx-link:focus-visible,.acx-tab:focus-visible,.acx-acc-h:focus-visible,.acx-tipped:focus-visible,.acx-seg button:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
   .acx-ib{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:#525866;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:18px;transition:background .15s,color .15s;}
   .acx-ib:hover{background:#F6F8FA;color:#0A0D14;}
@@ -89,6 +93,8 @@
   .acx-sticky{position:sticky;top:0;z-index:20;transition:filter .15s;}
   .acx-sticky.acx-modal-on{z-index:130;}
   .acx-sticky.acx-stuck .acx-st{box-shadow:0 12px 24px -16px rgba(10,13,20,.28);}
+  /* окно поверх закреплённого блока: полоса этапов, ушедшая под шапку кабинета, не вылезает поверх шапки */
+  .acx-sticky.acx-modal-on.acx-stuck .acx-st{clip-path:inset(var(--acx-stg-h, 0px) -48px -48px -48px);}
   .acx-st{background:#fff;border:1px solid #E2E4E9;border-radius:16px;container-type:inline-size;transition:box-shadow .15s;}
   .acx-stages{list-style:none;margin:0;padding:12px 20px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #E2E4E9;min-width:0;}
   .acx-stage{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;}
@@ -146,6 +152,10 @@
     .acx-acts{flex:1 1 100%;}
     .acx-acts .acx-btn{flex:1 1 auto;white-space:normal;height:auto;min-height:40px;padding:8px 14px;text-align:center;}
   }
+  @container (max-width:400px){
+    .acx-cell{flex:1 1 100%;}
+    .acx-cell:nth-child(2){border-top:1px solid #E2E4E9;border-left:none;}
+  }
 
   /* ── вкладки: сегмент с рамкой и синим выделением (как во вкладках профиля врача, рис. 5) ── */
   .acx-tabs{display:flex;gap:4px;padding:4px;background:#fff;border:1px solid #E2E4E9;border-radius:12px;box-shadow:0 1px 2px rgba(10,13,20,.03);overflow-x:auto;scrollbar-width:none;}
@@ -156,7 +166,7 @@
   .acx-tab[aria-selected="true"],.acx-tab[aria-selected="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
   .acx-cnt{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#F6F8FA;color:#525866;font-size:12px;line-height:20px;font-weight:600;text-align:center;box-sizing:border-box;}
   .acx-tab[aria-selected="true"] .acx-cnt{background:#4D42E9;color:#fff;}
-  @media (max-width:640px){ .acx-tab{flex:0 0 auto;padding:0 12px;} }
+  @media (max-width:640px){ .acx-tab{flex:0 0 auto;padding:0 12px;} .acx-sticky{position:static;} }
 
   /* ── «История изменения сроков»: таблица (окно и раскрывающийся блок) ── */
   .acx-tbl{width:100%;border-collapse:collapse;font-size:14px;line-height:20px;}
@@ -197,6 +207,19 @@
   @container (min-width:520px){ .acx-kv-g{grid-template-columns:repeat(2,minmax(0,1fr));} .acx-w2,.acx-wf{grid-column:1 / -1;} }
   @container (min-width:820px){ .acx-kv-g{grid-template-columns:repeat(3,minmax(0,1fr));} .acx-w2{grid-column:span 2;} }
   @container (min-width:1120px){ .acx-kv-g{grid-template-columns:repeat(4,minmax(0,1fr));} }
+  /* замечание эксперта к полю (АРМ): кнопка у подписи, текст замечания и отметка исправления под значением */
+  .acx-kv-c dt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:16px;}
+  .acx-rm{width:28px;height:28px;margin:-6px -8px -6px 0;border:none;border-radius:7px;background:transparent;color:#868C98;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:16px;transition:background .15s,color .15s;}
+  .acx-rm:hover{background:#FEF3EB;color:#6E330C;}
+  .acx-rm[aria-pressed="true"]{color:#F17B2C;}
+  .acx-rm:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-kv-c.acx-has-rem{background:#FFFBF7;}
+  .acx-kv-c.acx-has-fix{background:#F7FDFA;}
+  .acx-kv-note{display:flex;gap:6px;align-items:flex-start;margin-top:6px;padding:6px 8px;border-radius:8px;font-size:13px;line-height:18px;white-space:pre-wrap;overflow-wrap:break-word;}
+  .acx-kv-note i{font-size:15px;flex:0 0 auto;margin-top:1px;}
+  .acx-kv-note.acx-o{background:#FEF3EB;color:#6E330C;} .acx-kv-note.acx-o i{color:#F17B2C;}
+  .acx-kv-note.acx-g{background:#EFFAF6;color:#176448;} .acx-kv-note.acx-g i{color:#38C793;}
+  .acx-kv-c{scroll-margin-top:220px;}
   .acx-fchip{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:3px 4px 3px 6px;border:1px solid #E2E4E9;border-radius:10px;background:#fff;font-size:13px;line-height:18px;font-weight:500;align-self:flex-start;}
 
   /* ── «Документы» ── */
@@ -383,7 +406,7 @@
       </sc-if>
       <div class="acx-tabs" role="tablist" aria-label="Сведения о заявке">
         <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
-          <button type="button" role="tab" id="{{ t.tid }}" class="acx-tab" aria-selected="{{ t.sel }}" aria-controls="{{ panelId }}" tabIndex="{{ t.ti }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}"><i class="{{ t.icon }}" aria-hidden="true"></i>{{ t.label }}<sc-if value="{{ t.hasCount }}" hint-placeholder-val="{{ false }}"><span class="acx-cnt">{{ t.count }}</span></sc-if></button>
+          <button type="button" role="tab" id="{{ t.tid }}" class="acx-tab" aria-selected="{{ t.sel }}" aria-controls="{{ panelId }}" tabIndex="{{ t.ti }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}"><i class="{{ t.icon }}" aria-hidden="true"></i>{{ t.label }}<sc-if value="{{ t.hasCount }}" hint-placeholder-val="{{ false }}"><span class="acx-cnt" style="{{ t.cntStyle }}" data-tip="{{ t.cntTip }}">{{ t.count }}</span></sc-if></button>
         </sc-for>
       </div>
     </div>
@@ -396,7 +419,9 @@
         <section class="acx-acc">
           <h2 style="margin:0;">
             <button type="button" id="{{ a.hid }}" class="acx-acc-h" aria-expanded="{{ a.open }}" aria-controls="{{ a.bid }}" onClick="{{ a.toggle }}">
-              <span class="acx-h2" style="flex:1;min-width:0;">{{ a.title }}</span>
+              <span class="acx-h2" style="min-width:0;">{{ a.title }}</span>
+              <sc-if value="{{ a.hasCount }}" hint-placeholder-val="{{ false }}"><span class="acx-cnt" style="{{ a.cntStyle }}" data-tip="{{ a.cntTip }}">{{ a.count }}</span></sc-if>
+              <span style="flex:1;"></span>
               <i class="ri-arrow-down-s-line chev" aria-hidden="true"></i>
             </button>
           </h2>
@@ -410,8 +435,8 @@
                       <sc-if value="{{ g.hasHead }}" hint-placeholder-val="{{ false }}"><div class="acx-kv-gh">{{ g.head }}</div></sc-if>
                       <dl class="acx-kv-g">
                         <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
-                          <div class="{{ r.cls }}">
-                            <dt>{{ r.label }}</dt>
+                          <div class="{{ r.cls }}" id="{{ r.anchor }}">
+                            <dt><span>{{ r.label }}</span><sc-if value="{{ r.hasAct }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-rm" aria-pressed="{{ r.actOn }}" onClick="{{ r.actClick }}" aria-label="{{ r.actAria }}" data-tip="{{ r.actTip }}"><i class="{{ r.actIcon }}" aria-hidden="true"></i></button></sc-if></dt>
                             <sc-if value="{{ r.isText }}" hint-placeholder-val="{{ true }}"><dd class="{{ r.ddCls }}">{{ r.value }}</dd></sc-if>
                             <sc-if value="{{ r.isFile }}" hint-placeholder-val="{{ false }}">
                               <dd style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
@@ -423,6 +448,8 @@
                                 </sc-for>
                               </dd>
                             </sc-if>
+                            <sc-if value="{{ r.hasRem }}" hint-placeholder-val="{{ false }}"><div class="{{ r.remCls }}"><i class="ri-chat-1-fill" aria-hidden="true"></i><span style="min-width:0;">{{ r.rem }}</span></div></sc-if>
+                            <sc-if value="{{ r.hasFix }}" hint-placeholder-val="{{ false }}"><div class="acx-kv-note acx-g"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span style="min-width:0;">{{ r.fix }}</span></div></sc-if>
                           </div>
                         </sc-for>
                       </dl>
@@ -485,6 +512,29 @@ const DUE_OPTS = [ ['chip', 'Значок', 'Маркер у даты: прич�
   ['note', 'Пояснение', 'Пояснение под датой и ссылка на историю'], ['block', 'Блок', 'Раскрывающийся блок «История изменения сроков» над вкладками'] ];
 const readDue = () => { try { const v = localStorage.getItem(DUE_KEY); return DUE_OPTS.some(o => o[0] === v) ? v : 'chip'; } catch(e){ return 'chip'; } };
 let uid = 0;
+// Подсказки data-tip: тот же механизм и флаг, что в BusinessNav (кабинет бизнеса). В АРМ своего механизма нет —
+// карточка ставит его сама; страница со своими подсказками (АРМ НЦЭЛС, флаг __ncTips) успевает раньше: установка отложена.
+const installTips = () => {
+  if(window.__hmTips || window.__ncTips) return; window.__hmTips = true;
+  let el = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); cur = null; if(el) el.style.opacity = '0'; };
+  const show = (tg) => {
+    const txt = tg.getAttribute('data-tip'); if(!txt || cur !== tg || !document.body.contains(tg)) return;
+    if(!el){ el = document.createElement('div'); el.setAttribute('role', 'tooltip'); el.style.cssText = 'position:fixed;z-index:300;max-width:320px;padding:8px 11px;border-radius:10px;background:#0A0D14;color:#fff;font:500 13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transition:opacity .14s ease;'; document.body.appendChild(el); }
+    el.textContent = txt; el.style.opacity = '0'; el.style.left = '0px'; el.style.top = '0px';
+    const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+    requestAnimationFrame(() => { if(el) el.style.opacity = '1'; });
+  };
+  const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
+  document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 380); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('mousedown', hide);
+  window.addEventListener('scroll', hide, { passive:true, capture:true });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+};
 
 // Этап: кружок, подпись, линия перед следующим этапом
 const STAGE = {
@@ -516,12 +566,15 @@ class Component extends DCLogic {
   bus(){ const p = this.props || {}; return p.bus || 'mpCard'; }
   model(){ return window[this.bus()] || null; }
   componentDidMount(){
+    setTimeout(installTips, 0);
     this._on = () => this.setState({ v: this.state.v + 1 });
     window.addEventListener('mp-card', this._on);
     this._onDue = () => this.setState({ due: readDue() });
     window.addEventListener('mp-card-due-change', this._onDue);
     this._onBlock = () => { if(!this.state.blockOpen) this.setState({ blockOpen:true }); };
     window.addEventListener('mp-card-block-open', this._onBlock);
+    this._onAcc = (e) => { const id = e && e.detail && e.detail.id; if(id && this.state.acc[id] !== true) this.setState({ acc:{ ...this.state.acc, [id]:true } }); };
+    window.addEventListener('mp-card-acc', this._onAcc);
     this._key = (e) => { if(e.key === 'Escape' && this.state.histOpen){ e.preventDefault(); this.closeHist(); } };
     window.addEventListener('keydown', this._key);
     if((this.props || {}).part === 'status'){
@@ -534,6 +587,7 @@ class Component extends DCLogic {
         const h = st ? st.offsetHeight : 0;
         const t = top - h - 1;
         if(wrap.style.top !== t + 'px') wrap.style.top = t + 'px';
+        wrap.style.setProperty('--acx-stg-h', (h + 1) + 'px');
         const stuck = wrap.getBoundingClientRect().top <= t + 0.5 && window.scrollY > 0;
         wrap.classList.toggle('acx-stuck', stuck);
       };
@@ -544,7 +598,7 @@ class Component extends DCLogic {
   }
   componentDidUpdate(){ if(this._fit) this._fit(); }
   componentWillUnmount(){
-    window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock);
+    window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock); window.removeEventListener('mp-card-acc', this._onAcc);
     window.removeEventListener('keydown', this._key);
     if(this._fit){ window.removeEventListener('scroll', this._fit); window.removeEventListener('resize', this._fit); }
     document.body.removeAttribute('data-mp-modal');
@@ -582,7 +636,7 @@ class Component extends DCLogic {
     const tn = NOW[N.tone] || NOW.wait;
     const who = N.who || {};
     const acts = (N.acts || []).map(a => ({ label:a.label, icon:a.icon || '', hasIcon: !!a.icon, tip:a.tip || '', href:a.href || '', isHref: !!a.href, isBtn: !a.href,
-      cls:'acx-btn ' + (a.kind === 's' ? 'acx-btn-s' : 'acx-btn-p'), arrow: a.kind !== 's' && !a.href, onClick: a.onClick || (() => {}) }));
+      cls:'acx-btn ' + (a.kind === 's' ? 'acx-btn-s' : a.kind === 'w' ? 'acx-btn-s acx-btn-w' : 'acx-btn-p'), arrow: a.kind !== 's' && a.kind !== 'w' && !a.href && !a.noArrow, onClick: a.onClick || (() => {}) }));
     const final = !!M.final;
     const timers = final ? [] : (M.timers || []).map(t => {
       const st = t.state || 'off';
@@ -623,7 +677,7 @@ class Component extends DCLogic {
     const n = list.length;
     const go = (id, focus) => { if(M.onTab) M.onTab(id); if(focus) setTimeout(() => { const el = document.getElementById('acx-tab-' + id); if(el) el.focus(); }, 0); };
     const tabs = list.map((t, i) => ({ tid:'acx-tab-' + t.id, label:t.label, icon:t.icon || 'ri-file-list-3-line', sel: M.tab === t.id, ti: M.tab === t.id ? 0 : -1,
-      hasCount: t.count > 0, count: t.count || 0, onClick: () => go(t.id),
+      hasCount: t.count > 0, count: t.count || 0, cntStyle: M.tab === t.id ? '' : t.countTone === 'o' ? 'background:#FEF3EB;color:#6E330C;' : t.countTone === 'g' ? 'background:#EFFAF6;color:#176448;' : '', cntTip: t.countTip || '', onClick: () => go(t.id),
       onKey: (e) => { let j = -1; if(e.key === 'ArrowRight') j = (i + 1) % n; else if(e.key === 'ArrowLeft') j = (i - 1 + n) % n; else if(e.key === 'Home') j = 0; else if(e.key === 'End') j = n - 1;
         if(j < 0) return; e.preventDefault(); go(list[j].id, true); } }));
     const D = M.due || null, hist = D && D.hist || [];
@@ -639,11 +693,18 @@ class Component extends DCLogic {
     const data = (M.data || []).map(a => {
       const open = this.state.acc[a.id] != null ? this.state.acc[a.id] : !!a.open;
       return { hid:'acx-acc-' + a.id, bid:'acx-accb-' + a.id, title:a.title, open,
+        hasCount: a.count > 0, count: a.count || 0, cntTip: a.countTip || '',
+        cntStyle: a.countTone === 'g' ? 'background:#EFFAF6;color:#176448;' : a.countTone === 'o' ? 'background:#FEF3EB;color:#6E330C;' : '',
         toggle: () => this.setState({ acc:{ ...this.state.acc, [a.id]: !open } }),
         cards: open ? (a.cards || []).map(c => ({ title:c.title || '', hasTitle: !!c.title, tip:c.tip || '', hasTip: !!c.tip,
           groups:(c.groups || []).map(g => ({ head:g.head || '', hasHead: !!g.head,
             rows:(g.rows || []).map(r => { const files = r.files || []; const isFile = files.length > 0; const empty = !isFile && (r.value == null || String(r.value).trim() === '');
-              return { label:r.label, value: empty ? '—' : String(r.value), ddCls: empty ? 'acx-empty' : '', isText: !isFile, isFile, files, cls: W[r.w] || 'acx-kv-c' }; }) })) })) : [] };
+              const act = r.act || null;
+              return { label:r.label, value: empty ? '—' : String(r.value), ddCls: empty ? 'acx-empty' : '', isText: !isFile, isFile, files,
+                cls: (W[r.w] || 'acx-kv-c') + (r.fix ? ' acx-has-fix' : r.rem ? ' acx-has-rem' : ''), anchor: r.anchor || null,
+                hasRem: !!r.rem, rem: r.rem || '', remCls: 'acx-kv-note ' + (r.remTone === 'g' ? 'acx-g' : 'acx-o'), hasFix: !!r.fix, fix: r.fix || '',
+                hasAct: !!act, actOn: act && act.on ? 'true' : 'false', actIcon: act ? act.icon : '', actAria: act ? act.label + ': ' + r.label : '', actTip: act ? act.label : '',
+                actClick: act ? act.onClick : null }; }) })) })) : [] };
     });
     return { data };
   }
