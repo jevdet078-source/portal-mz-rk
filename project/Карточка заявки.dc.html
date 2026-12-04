@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  Кабинет бизнеса → Мои заявки → Карточка заявки КНФ / регистрации цены (АРМ Заявителя). ?n=<номер заявки>
+  Единый шаблон карточки композитной услуги — общий компонент AppCard (доработки 04.12.2026, этап 1;
+  docs/tz/2026-12-04-edinyy-stil.md), тот же, что у ЕД / АЛО (Карточка заявки ЕД):
+    шапка → закреплённый блок (этапы → «Сейчас у» + что сделать + кнопка · таймеры · срок) → вкладки «Шаги» · «Данные заявки» · «Документы».
+
+  КНФ — этапы как у ЕД: нулевая · первичная · профессиональная экспертиза · Формулярная комиссия; рассматривает ННЦРЗ;
+    «Таймер заявителя» и «Таймер эксперта ННЦРЗ», «Срок завершения» с историей переносов (заявка 4097012 — пример из ТЗ).
+  Регистрация цены (РУ) — фактический ход: подача → экспертиза цены → решение; рассматривает НЦЭЛС; одна ячейка срока
+    («Срок рассмотрения» / «Срок ответа»), без двух таймеров и истории — постановки на них для РУ нет.
+
+  Данные — демо-сценарии (номера из EdData.OTHER, как в «Моих заявках»), плюс отправленные из мастеров заявки:
+    000002 — КНФ (localStorage mp-knf = pending | invoice | done), 000001 — цена (?cat=ls|mi, mp-price-<ls|mi> = pending | ok | no).
+  Мастера «Заявление КНФ» (#result) и «Заявка на регистрацию цены» (#<ls|mi>-result) перенаправляют сюда.
+-->
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet">
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n900:#0A0D14;
+    --green:#38C793;--red:#DF1C41;--orange:#F17B2C;--stroke:#E2E4E9;
+    --sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-lg:0 16px 32px -12px rgba(10,13,20,.12);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--n50);-webkit-font-smoothing:antialiased;}
+  button{font-family:inherit;}
+  @keyframes mp-slidein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .btn{height:40px;padding:0 16px;border-radius:10px;font-size:14px;line-height:20px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s;}
+  .btn-p{border:none;background:var(--primary);color:#fff;box-shadow:0 1px 2px rgba(77,66,233,.08);}
+  .btn-p:hover{background:var(--primary-dark);}
+  .btn-s{border:1px solid var(--stroke);background:#fff;color:var(--n600);box-shadow:var(--sh-xs);}
+  .btn-s:hover{background:var(--n50);border-color:var(--n300);color:var(--n900);}
+  .btn-sm{height:32px;padding:0 10px;border-radius:8px;font-size:13px;}
+  .ib{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:var(--n500);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:18px;transition:background .15s,color .15s;}
+  .ib:hover{background:var(--n100);color:var(--n900);}
+  .ib-d:hover{background:#FDEDF0;color:var(--red);}
+  .inp{width:100%;border:1px solid var(--stroke);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);background:#fff;box-shadow:var(--sh-xs);outline:none;transition:border-color .15s,box-shadow .15s;resize:vertical;display:block;}
+  .inp::placeholder{color:var(--n400);}
+  .inp:hover{border-color:var(--n300);}
+  .inp:focus{border-color:var(--primary);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .drop{transition:border-color .15s,background .15s;cursor:pointer;}
+  .drop:hover{border-color:var(--primary-light) !important;background:var(--n50) !important;}
+  .pp-btn{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--stroke);background:#fff;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:var(--n600);cursor:pointer;text-align:left;display:flex;align-items:center;gap:6px;text-decoration:none;transition:background .15s,border-color .15s;}
+  .pp-btn:hover{background:var(--n50);border-color:var(--n300);}
+  .pp-top:hover{background:var(--n100) !important;}
+  .btn:focus-visible,.ib:focus-visible,.drop:focus-visible,.pp-btn:focus-visible,.pp-top:focus-visible,.cd-info:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .tnum{font-variant-numeric:tabular-nums;}
+  .pre{white-space:pre-wrap;word-break:break-word;}
+
+  .cd-main{flex:1;min-width:0;padding:24px 32px 24px;}
+  .cd-pp-dock{position:sticky;bottom:20px;z-index:50;height:40px;margin-top:24px;pointer-events:none;}
+  .cd-pp-dock > .cd-pp{position:absolute;left:0;bottom:0;pointer-events:auto;}
+  .cd-info{font-size:16px;line-height:1;font-weight:400;color:var(--n500);cursor:help;vertical-align:-2px;border-radius:4px;}
+  .cd-info:hover{color:var(--n900);}
+  .cd-anchor{scroll-margin-top:200px;}
+  .cd-body{display:flex;flex-direction:column;gap:20px;}
+  .cd-col{display:flex;flex-direction:column;gap:20px;min-width:0;}
+  .cd-col + .cd-col{border-top:1px solid var(--stroke);padding-top:20px;}
+  @media (min-width:1360px){
+    .cd-body.cd-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;align-items:start;}
+    .cd-split > .cd-col:first-child{padding-right:32px;}
+    .cd-split .cd-col + .cd-col{border-top:none;padding-top:0;border-left:1px solid var(--stroke);padding-left:32px;align-self:stretch;}
+  }
+  .cd-main .bzc-files{grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));}
+  .cd-sec{display:flex;flex-direction:column;gap:12px;}
+  .cd-sec + .cd-sec{border-top:1px solid var(--stroke);padding-top:20px;}
+  .cd-h4{margin:0;font-size:15px;line-height:22px;font-weight:600;color:var(--n900);}
+  .cd-ftitle{font-size:14px;line-height:20px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
+  .cd-fname{overflow-wrap:anywhere;}
+  .cd-hfile{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 4px 4px 6px;border:1px solid var(--stroke);border-radius:10px;background:#fff;font-size:13px;line-height:18px;}
+  .cd-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;}
+  @media (max-width:1023px){ .cd-main{padding:20px 24px 24px;} }
+  @media (max-width:640px){
+    .cd-main{padding:16px 16px 20px;}
+    .bzc-card-b{padding-left:16px !important;padding-right:16px !important;}
+    .cd-main .bzc-file{flex-wrap:wrap;}
+  }
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:var(--n50);">
+  <dc-import name="EdData" hint-size="0px,0px"></dc-import>
+  <div style="position:sticky;top:0;z-index:40;"><dc-import name="Header" variant="account" layout="app" org="ТОО «Астана Групп»" bin="БИН 180540024521" hint-size="100%,73px"></dc-import></div>
+
+  <div style="display:flex;align-items:flex-start;">
+    <div style="position:sticky;top:73px;height:calc(100vh - 73px);flex:0 0 auto;z-index:30;">
+      <dc-import name="BusinessNav" style="height:100%;" active="requests" hint-size="272px,827px"></dc-import>
+    </div>
+
+    <main class="cd-main">
+      <!-- не найдена -->
+      <sc-if value="{{ hasEmpty }}" hint-placeholder-val="{{ false }}">
+        <div role="alert" style="padding:64px 16px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+          <div style="width:64px;height:64px;border-radius:50%;background:var(--n100);display:flex;align-items:center;justify-content:center;"><i class="ri-file-search-line" style="font-size:28px;color:var(--n500);"></i></div>
+          <h1 class="bz-h2">Заявка не найдена</h1>
+          <p class="bz-body" style="margin:0;max-width:440px;color:var(--n500);">Проверьте номер заявки или найдите её в списке.</p>
+          <a class="btn btn-s" href="Мои заявки.dc.html" style="margin-top:4px;"><i class="ri-arrow-left-line" style="font-size:18px;"></i>К списку заявок</a>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ ok }}" hint-placeholder-val="{{ true }}">
+        <div class="bzc" style="animation:mp-slidein .2s ease;">
+          <!-- Единый шаблон карточки (AppCard): шапка → закреплённый блок «этапы · сейчас у · таймеры · срок» → вкладки -->
+          <dc-import name="AppCard" part="head" hint-size="100%,92px"></dc-import>
+          <div class="acx-sticky"><dc-import name="AppCard" part="status" hint-size="100%,132px"></dc-import></div>
+          <dc-import name="AppCard" part="tabs" hint-size="100%,50px"></dc-import>
+
+          <div id="cd-panel" role="tabpanel" aria-labelledby="{{ panelBy }}" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
+            <!-- ═════ Шаги: текущий шаг (сведения и форма действия) + пройденные шаги ═════ -->
+            <sc-if value="{{ isSteps }}" hint-placeholder-val="{{ true }}">
+             <section class="bzc-card" aria-label="Шаги рассмотрения заявки">
+              <div class="bzc-card-b">
+              <ol class="acx-steps">
+               <li class="{{ curCls }}">
+                <span class="acx-step-rail" aria-hidden="true"></span>
+                <span aria-hidden="true" style="{{ cur.dot }}"><i class="{{ cur.icon }}" style="font-size:15px;"></i></span>
+                <div class="acx-step-body">
+                  <div class="acx-step-h">
+                    <h2 class="acx-step-t">{{ cur.title }}</h2>
+                    <sc-if value="{{ hasNowLabel }}" hint-placeholder-val="{{ true }}"><span class="{{ nowCls }}">{{ nowLabel }}</span></sc-if>
+                    <span class="acx-step-d">{{ cur.date }}</span>
+                  </div>
+                  <sc-if value="{{ hasBody }}" hint-placeholder-val="{{ true }}">
+                   <div class="{{ bodyCls }}">
+                    <sc-if value="{{ hasInfo }}" hint-placeholder-val="{{ true }}">
+                     <div class="cd-col">
+                      <sc-if value="{{ hasNote }}" hint-placeholder-val="{{ true }}">
+                        <div class="cd-sec">
+                          <div style="{{ noteBox }}">
+                            <i class="{{ note.icon }}" style="{{ noteIconStyle }}"></i>
+                            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                              <div class="cd-h4" style="display:flex;align-items:center;gap:6px;"><span>{{ note.title }}</span><sc-if value="{{ hasNoteTip }}" hint-placeholder-val="{{ false }}"><i class="ri-information-line cd-info" tabIndex="0" role="img" aria-label="{{ note.tip }}" data-tip="{{ note.tip }}"></i></sc-if></div>
+                              <sc-if value="{{ hasNoteList }}" hint-placeholder-val="{{ false }}"><ol class="cd-list bz-body"><sc-for list="{{ note.list }}" as="p" hint-placeholder-count="2"><li>{{ p }}</li></sc-for></ol></sc-if>
+                              <sc-for list="{{ note.paras }}" as="p" hint-placeholder-count="1"><p class="bz-body pre" style="margin:0;">{{ p }}</p></sc-for>
+                            </div>
+                          </div>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ hasDocs }}" hint-placeholder-val="{{ true }}">
+                        <div class="cd-sec">
+                          <sc-if value="{{ hasDocsTitle }}" hint-placeholder-val="{{ false }}"><h3 class="bz-h3">{{ docsTitle }}</h3></sc-if>
+                          <div class="bzc-files">
+                            <sc-for list="{{ stepDocs }}" as="d" hint-placeholder-count="2">
+                              <div class="bzc-file">
+                                <span class="bzc-ext" style="{{ d.badge }}">{{ d.ext }}</span>
+                                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="cd-ftitle">{{ d.title }}</span><span class="bz-meta cd-fname">{{ d.meta }}</span></span>
+                                <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
+                                <button type="button" class="ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+                              </div>
+                            </sc-for>
+                          </div>
+                        </div>
+                      </sc-if>
+                     </div>
+                    </sc-if>
+
+                    <!-- действие заявителя: оплата / ответ на замечания -->
+                    <sc-if value="{{ hasForm }}" hint-placeholder-val="{{ false }}">
+                     <div class="cd-col">
+                      <div id="cd-action" class="cd-sec cd-anchor" style="gap:16px;">
+                        <sc-if value="{{ formText }}" hint-placeholder-val="{{ false }}">
+                          <div style="display:flex;flex-direction:column;gap:6px;max-width:760px;">
+                            <label for="ans-text" class="bz-lbl">Ответ на замечания</label>
+                            <textarea id="ans-text" class="inp" rows="4" value="{{ ansText }}" onChange="{{ onAnsText }}" placeholder="Опишите, что исправлено"></textarea>
+                          </div>
+                        </sc-if>
+                        <div style="display:flex;flex-direction:column;gap:6px;max-width:760px;">
+                          <div class="bz-lbl">{{ upLabel }}<span aria-hidden="true" style="color:var(--primary);"> *</span></div>
+                          <sc-if value="{{ noFile }}" hint-placeholder-val="{{ true }}">
+                            <div onClick="{{ pick }}" onKeyDown="{{ pickKey }}" role="button" tabIndex="0" class="drop" aria-label="{{ upLabel }}" style="{{ zone }}">
+                              <i class="ri-upload-cloud-2-line" style="font-size:24px;color:var(--n500);flex:0 0 auto;"></i>
+                              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                                <span class="cd-ftitle">Выберите файл или перетащите его сюда</span>
+                                <span class="bz-meta">PDF, DOC, DOCX, XLS, XLSX, JPG, PNG · до 300 МБ</span>
+                              </span>
+                              <span class="btn btn-s btn-sm" style="pointer-events:none;">Загрузить</span>
+                            </div>
+                          </sc-if>
+                          <sc-if value="{{ hasFile }}" hint-placeholder-val="{{ false }}">
+                            <div class="bzc-file">
+                              <span class="bzc-ext" style="{{ file.badge }}">{{ file.ext }}</span>
+                              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                                <span class="cd-ftitle">{{ file.name }}</span>
+                                <span class="bz-meta" style="display:flex;align-items:center;gap:4px;">{{ file.size }}<span aria-hidden="true">·</span><i class="ri-checkbox-circle-fill" style="font-size:14px;color:var(--green);"></i>Загружен</span>
+                              </span>
+                              <button type="button" class="ib" onClick="{{ pick }}" aria-label="Заменить файл" data-tip="Заменить"><i class="ri-refresh-line"></i></button>
+                              <button type="button" class="ib ib-d" onClick="{{ unpick }}" aria-label="Удалить файл" data-tip="Удалить"><i class="ri-delete-bin-line"></i></button>
+                            </div>
+                          </sc-if>
+                          <input id="act-file" type="file" onChange="{{ onFile }}" style="display:none;" />
+                          <div aria-live="polite"><sc-if value="{{ hasFileErr }}" hint-placeholder-val="{{ false }}"><span style="display:flex;gap:4px;font-size:13px;line-height:18px;color:var(--red);"><i class="ri-error-warning-fill" style="font-size:16px;flex:0 0 auto;"></i>{{ fileErr }}</span></sc-if></div>
+                        </div>
+                        <div style="display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;max-width:760px;">
+                          <span class="bz-meta" style="flex:1;min-width:200px;display:flex;align-items:center;gap:6px;"><i class="ri-quill-pen-line" style="font-size:16px;"></i>Документ подписывается ЭЦП</span>
+                          <button type="button" class="btn btn-p" onClick="{{ send }}">{{ sendLabel }}<i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button>
+                        </div>
+                      </div>
+                     </div>
+                    </sc-if>
+                   </div>
+                  </sc-if>
+                </div>
+               </li>
+
+               <!-- пройденные шаги: новые сверху -->
+               <sc-for list="{{ past }}" as="h" hint-placeholder-count="3">
+                <li class="acx-step">
+                  <span class="acx-step-rail" aria-hidden="true"></span>
+                  <span aria-hidden="true" style="{{ h.dot }}"><i class="{{ h.icon }}" style="font-size:15px;"></i></span>
+                  <div class="acx-step-body">
+                    <div class="acx-step-h">
+                      <h3 class="acx-step-t">{{ h.title }}</h3>
+                      <span style="{{ h.bStyle }}"><span style="{{ h.bDot }}"></span>{{ h.bLabel }}</span>
+                      <span class="acx-step-d">{{ h.date }}</span>
+                    </div>
+                    <sc-for list="{{ h.notes }}" as="n" hint-placeholder-count="1">
+                      <div class="acx-step-note"><span>{{ n.label }}</span><span class="pre">{{ n.text }}</span></div>
+                    </sc-for>
+                    <sc-if value="{{ h.hasFiles }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                        <sc-for list="{{ h.files }}" as="fl" hint-placeholder-count="2">
+                          <span class="cd-hfile">
+                            <span style="{{ fl.badge }}">{{ fl.ext }}</span><span class="cd-fname" style="font-weight:500;min-width:0;" data-tip="{{ fl.tip }}">{{ fl.title }}</span>
+                            <button type="button" class="ib" onClick="{{ fl.onDl }}" aria-label="{{ fl.dlLabel }}" data-tip="Скачать" style="width:28px;height:28px;font-size:16px;"><i class="ri-download-2-line"></i></button>
+                          </span>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </div>
+                </li>
+               </sc-for>
+              </ol>
+              </div>
+             </section>
+            </sc-if>
+
+            <sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="data" hint-size="100%,480px"></dc-import></sc-if>
+            <sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="docs" hint-size="100%,480px"></dc-import></sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- Панель прототипа -->
+      <sc-if value="{{ ok }}" hint-placeholder-val="{{ false }}">
+       <div class="cd-pp-dock">
+        <div class="cd-pp" style="{{ ppBox }}">
+          <button type="button" class="pp-top" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}" style="width:100%;display:flex;align-items:center;gap:8px;padding:10px 12px;border:none;background:var(--n50);font-family:inherit;cursor:pointer;text-align:left;">
+            <i class="ri-flask-line" style="font-size:16px;color:var(--n500);"></i>
+            <span style="flex:1;font-size:11px;line-height:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);">Прототип</span>
+            <i class="{{ ppChev }}" style="font-size:18px;color:var(--n500);"></i>
+          </button>
+          <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ true }}">
+            <div style="padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--stroke);">
+              <sc-if value="{{ isKnf }}" hint-placeholder-val="{{ true }}"><dc-import name="AppCard" part="ppdue" hint-size="100%,46px"></dc-import></sc-if>
+              <sc-for list="{{ ppGroups }}" as="g" hint-placeholder-count="2">
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  <span style="font-size:12px;line-height:16px;color:var(--n500);">{{ g.title }}</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                    <sc-for list="{{ g.items }}" as="x" hint-placeholder-count="4"><a class="pp-btn" href="{{ x.href }}" aria-current="{{ x.cur }}" style="{{ x.style }}">{{ x.label }}</a></sc-for>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+       </div>
+      </sc-if>
+    </main>
+  </div>
+
+  <!-- Тост -->
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:fixed;top:89px;right:24px;z-index:80;width:380px;max-width:calc(100vw - 48px);display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);animation:mp-slidein .2s ease;">
+      <i class="ri-checkbox-circle-fill" style="font-size:20px;flex:0 0 auto;color:#38C793;"></i>
+      <div style="flex:1;min-width:0;"><div style="font-size:14px;line-height:20px;font-weight:500;">{{ toastTitle }}</div><sc-if value="{{ hasToastText }}" hint-placeholder-val="{{ true }}"><div class="bz-meta" style="margin-top:2px;">{{ toastText }}</div></sc-if></div>
+      <button type="button" class="ib" onClick="{{ closeToast }}" aria-label="Закрыть уведомление" style="width:24px;height:24px;margin:-2px -4px 0 0;font-size:16px;"><i class="ri-close-line"></i></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+// ── даты ──
+const pad = (n) => String(n).padStart(2, '0');
+const T = (s) => { const m = /^(\d{2})\.(\d{2})\.(\d{4})(?:\D+(\d{2}):(\d{2}))?/.exec(String(s || '')); return m ? new Date(+m[3], +m[2] - 1, +m[1], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0).getTime() : null; };
+const fD = (ts) => { const d = new Date(ts); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+const fDT = (ts) => { const d = new Date(ts); return fD(ts) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const END = (s) => T(s) + 86340000; // 23:59 дня срока
+
+const TABS = [ ['steps', 'Шаги', 'ri-route-line'], ['data', 'Данные заявки', 'ri-file-list-3-line'], ['docs', 'Документы', 'ri-folder-3-line'] ];
+const KNF_STAGES = [ 'Нулевая экспертиза', 'Первичная экспертиза', 'Профессиональная экспертиза', 'Формулярная комиссия' ];
+const RU_STAGES = [ 'Подача заявки', 'Экспертиза цены', 'Решение' ];
+const SVC = {
+  knf:     { short:'Экспертиза для включения в КНФ', name:'Проведение профессиональной экспертизы для включения в Казахстанский национальный лекарственный формуляр', cat:'ЛС', catLong:'Лекарственные средства', org:'ННЦРЗ', orgIcon:'ri-hospital-line', passport:'Заявление КНФ.dc.html' },
+  priceLs: { short:'Регистрация цены ЛС', name:'Регистрация цены производителя лекарственного средства', cat:'ЛС', catLong:'Лекарственные средства', org:'НЦЭЛС', orgIcon:'ri-government-line', passport:'Заявка на регистрацию цены.dc.html#ls' },
+  priceMi: { short:'Регистрация цены МИ', name:'Регистрация цены производителя медицинского изделия', cat:'МИ', catLong:'Медицинские изделия', org:'НЦЭЛС', orgIcon:'ri-government-line', passport:'Заявка на регистрацию цены.dc.html#mi' },
+};
+const ICON = { submit:'ri-send-plane-line', check:'ri-search-eye-line', pay:'ri-bank-card-line', remarks:'ri-chat-1-line', reply:'ri-reply-line', wait:'ri-hourglass-2-line', prof:'ri-microscope-line', fk:'ri-team-line', done:'ri-flag-2-line', refuse:'ri-file-forbid-line', stop:'ri-forbid-line', price:'ri-price-tag-3-line' };
+
+// ── шаги: [вид, название, статус шага, дата, заметки [[подпись, текст]], файлы [[название, имя файла, КБ]]] ──
+const S = (kind, title, st, at, notes, files) => ({ kind, title, st, at, notes: notes || [], files: files || [] });
+const SUBMIT = (at, svc) => S('submit', 'Подача заявки', 'Завершено', at, [], [ [ 'Заявление', svc === 'knf' ? 'Заявление_КНФ.pdf' : 'Заявление_регистрация_цены.pdf', 412 ] ]);
+const INV = (num) => [ 'Счёт на оплату 20%', 'Счёт на оплату 20% № ' + num + '.pdf', 96 ];
+const PAYDOC = [ 'Платёжное поручение', 'Платёжное_поручение.pdf', 118 ];
+
+// ── сценарии заявок (номера — EdData.OTHER, как в «Моих заявках») ──
+// turn: applicant | org (ННЦРЗ / НЦЭЛС) | fk | final; current — первый шаг списка steps
+const SC = {
+  // КНФ · ход ННЦРЗ · срок перенесён дважды — пример из ТЗ аналитика (табл. п. 14)
+  '4097012': { svc:'knf', status:'В работе', stage:1, turn:'org',
+    timers:{ applicant:{ state:'pause' }, org:{ state:'run', start:'03.12.2026 16:40', deadline:'10.12.2026', wd:5 } },
+    due:{ value:'13.01.2027', base:'08.01.2027', hist:[ [ '30.11.2026', '08.01.2027', '10.01.2027', 'Ожидание оплаты' ], [ '03.12.2026', '10.01.2027', '13.01.2027', 'Доработка заявки' ] ] },
+    note:{ tone:'blue', icon:'ri-file-search-line', title:'Идёт первичная экспертиза', tip:'ННЦРЗ проверяет оформление заявления и досье. По итогам вы получите счёт на оплату 80 % либо мотивированный отказ.' },
+    steps:[ S('check', 'Первичная экспертиза', 'В работе', '03.12.2026 16:40'),
+      S('reply', 'Ответ на замечания', 'Завершено', '03.12.2026 16:35', [ [ 'Ваш ответ', 'Дозировка приведена в соответствие с регистрационным удостоверением, приложена актуальная инструкция по медицинскому применению.' ] ], [ [ 'Ответ на замечания', 'Ответ_на_замечания.pdf', 164 ], [ 'Инструкция по медицинскому применению', 'Инструкция_Эналаприл.pdf', 1240 ] ]),
+      S('remarks', 'Замечания эксперта', 'Завершено', '01.12.2026 11:20', [ [ 'Замечания эксперта', '1. Дозировка в заявлении не совпадает с регистрационным удостоверением.\n2. Приложите актуальную инструкцию по медицинскому применению.' ] ], [ [ 'Замечания ННЦРЗ', 'Замечания_4097012.pdf', 88 ] ]),
+      S('pay', 'Оплата 20 %', 'Завершено', '30.11.2026 15:05', [], [ INV('4097012'), PAYDOC ]),
+      S('check', 'Нулевая экспертиза', 'Завершено', '26.11.2026 10:00', [ [ 'Результат', 'Не соответствует пункту 7 Правил — экспертиза продолжается после оплаты 20 %' ] ]),
+      SUBMIT('22.10.2026 10:05', 'knf') ] },
+  // КНФ · ход заявителя · оплата 20 %
+  '4096540': { svc:'knf', status:'Ожидает оплаты 20%', stage:0, turn:'applicant', act:'pay', amount:'498 080 ₸',
+    timers:{ applicant:{ state:'run', start:'03.12.2026 10:15', deadline:'10.12.2026', wd:5 }, org:{ state:'pause' } },
+    due:{ value:'22.01.2027', base:'22.01.2027', hist:[] },
+    steps:[ S('pay', 'Оплата 20 %', 'Ожидает оплаты 20%', '03.12.2026 10:15', [], [ INV('4096540') ]),
+      S('check', 'Нулевая экспертиза', 'Завершено', '03.12.2026 10:10', [ [ 'Результат', 'Не соответствует пункту 7 Правил — экспертиза продолжается после оплаты 20 %' ] ]),
+      SUBMIT('09.10.2026 11:40', 'knf') ] },
+  // КНФ · решение принято (включить в КНФ)
+  '4096862': { svc:'knf', status:'Решение принято', stage:3, turn:'final', result:'win', doneAt:'20.11.2026',
+    title:'Формулярная комиссия решила включить ЛС в КНФ', mail:true,
+    due:{ hist:[ [ '20.10.2026', '13.11.2026', '16.11.2026', 'Ожидание оплаты' ] ], base:'13.11.2026' },
+    steps:[ S('done', 'Решение принято', 'Решение принято', '20.11.2026 12:00', [], [ [ 'Выписка из протокола заседания Формулярной комиссии', 'Выписка_протокол_ФК-11-2026.pdf', 214 ], [ 'Уведомление о включении в КНФ', 'Уведомление_4096862.pdf', 96 ] ]),
+      S('fk', 'Формулярная комиссия', 'Решение принято', '19.11.2026 15:00', [ [ 'Заседание 19.11.2026', 'Состоялось' ] ]),
+      S('prof', 'Профессиональная экспертиза', 'Завершено', '06.11.2026 17:20', [], [ [ 'Заключение профессиональной экспертизы', 'Заключение_4096862.pdf', 640 ], [ 'Акт выполненных работ', 'Акт_4096862.pdf', 120 ] ]),
+      S('pay', 'Оплата 80 %', 'Завершено', '20.10.2026 11:30', [], [ [ 'Счёт на оплату 80%', 'Счёт на оплату 80% № 4096862.pdf', 96 ], PAYDOC ]),
+      S('check', 'Первичная экспертиза', 'Завершено', '15.10.2026 16:00'),
+      S('pay', 'Оплата 20 %', 'Завершено', '08.10.2026 10:40', [], [ INV('4096862'), PAYDOC ]),
+      SUBMIT('03.10.2026 09:15', 'knf') ] },
+  // КНФ · отказано
+  '4095310': { svc:'knf', status:'Отказано', stage:1, turn:'final', result:'fail', doneAt:'28.09.2026',
+    title:'Отказано в проведении экспертизы', reason:'Досье не содержит сведений о регистрационном статусе ЛС в странах ICH и ОЭСР (раздел 1)', again:true,
+    due:{ hist:[], base:'06.11.2026' },
+    steps:[ S('refuse', 'Отказ в проведении экспертизы', 'Отказано', '28.09.2026 14:10', [], [ [ 'Мотивированный отказ', 'Мотивированный_отказ_4095310.pdf', 132 ] ]),
+      S('check', 'Первичная экспертиза', 'Завершено', '24.09.2026 12:00'),
+      S('pay', 'Оплата 20 %', 'Завершено', '18.09.2026 09:50', [], [ INV('4095310'), PAYDOC ]),
+      SUBMIT('16.09.2026 14:30', 'knf') ] },
+  // КНФ · экспертиза прекращена (оплата 80 % не поступила)
+  '4094877': { svc:'knf', status:'Завершено', stage:2, turn:'final', result:'stop', doneAt:'18.09.2026',
+    title:'Экспертиза прекращена', reason:'Счёт на оплату 80 % не оплачен в установленный срок', again:true,
+    due:{ hist:[ [ '02.09.2026', '19.10.2026', '20.10.2026', 'Ожидание оплаты' ] ], base:'19.10.2026' },
+    steps:[ S('stop', 'Экспертиза прекращена', 'Завершено', '18.09.2026 23:59'),
+      S('pay', 'Оплата 80 %', 'Срок истёк', '11.09.2026 10:00', [], [ [ 'Счёт на оплату 80%', 'Счёт на оплату 80% № 4094877.pdf', 96 ] ]),
+      S('check', 'Первичная экспертиза', 'Завершено', '10.09.2026 17:30'),
+      S('pay', 'Оплата 20 %', 'Завершено', '02.09.2026 11:15', [], [ INV('4094877'), PAYDOC ]),
+      SUBMIT('28.08.2026 12:00', 'knf') ] },
+
+  // Регистрация цены ЛС · ход НЦЭЛС (повторная экспертиза после замечаний)
+  '5120447': { svc:'priceLs', status:'В работе', stage:1, turn:'org', deadline:'16.12.2026',
+    note:{ tone:'blue', icon:'ri-price-tag-3-line', title:'НЦЭЛС проверяет заявленную цену', tip:'Срок экспертизы цены — 10 рабочих дней с подачи заявки или ответа на замечания.' },
+    steps:[ S('price', 'Экспертиза цены', 'В работе', '02.12.2026 09:00'),
+      S('reply', 'Ответ на замечания', 'Завершено', '01.12.2026 17:40', [ [ 'Ваш ответ', 'Приложены инвойсы за последние 12 месяцев и пересчёт цены в тенге по среднемесячному курсу.' ] ], [ [ 'Ответ на замечания', 'Ответ_НЦЭЛС_5120447.pdf', 152 ] ]),
+      S('remarks', 'Замечания НЦЭЛС', 'Завершено', '06.11.2026 10:30', [ [ 'Замечания', 'Не приложены документы, подтверждающие цену поставки за последние 12 месяцев.' ] ], [ [ 'Замечания НЦЭЛС', 'Замечания_5120447.pdf', 84 ] ]),
+      SUBMIT('26.10.2026 15:45', 'priceLs') ] },
+  // Регистрация цены ЛС · выставлены замечания · ход заявителя
+  '5120318': { svc:'priceLs', status:'Выставлены замечания', stage:1, turn:'applicant', act:'remarks', deadline:'11.12.2026',
+    remarks:[ 'Цена в референтных странах указана без пересчёта на единицу измерения (Россия, Беларусь).', 'Приложите сертификат о соответствии продукции — срок действия регистрационного удостоверения истёк.' ],
+    steps:[ S('remarks', 'Замечания НЦЭЛС', 'Выставлены замечания', '04.12.2026 09:30', [], [ [ 'Замечания НЦЭЛС', 'Замечания_5120318.pdf', 92 ] ]),
+      S('price', 'Экспертиза цены', 'Завершено', '04.12.2026 09:20'),
+      SUBMIT('13.10.2026 10:20', 'priceLs') ] },
+  // Регистрация цены ЛС · решение принято
+  '5119902': { svc:'priceLs', status:'Решение принято', stage:2, turn:'final', result:'win', doneAt:'02.10.2026', title:'Цена зарегистрирована', mail:true,
+    steps:[ S('done', 'Решение принято', 'Решение принято', '02.10.2026 16:10', [], [ [ 'Заключение о регистрации цены', 'Заключение_5119902.pdf', 188 ] ]),
+      S('price', 'Экспертиза цены', 'Завершено', '02.10.2026 16:00'),
+      SUBMIT('18.09.2026 17:05', 'priceLs') ] },
+  // Регистрация цены МИ · ход НЦЭЛС
+  '6230115': { svc:'priceMi', status:'В работе', stage:1, turn:'org', deadline:'15.12.2026',
+    note:{ tone:'blue', icon:'ri-price-tag-3-line', title:'НЦЭЛС проверяет заявленную цену', tip:'Срок экспертизы цены — 10 рабочих дней с подачи заявки или ответа на замечания.' },
+    steps:[ S('price', 'Экспертиза цены', 'В работе', '01.12.2026 09:00'),
+      S('reply', 'Ответ на замечания', 'Завершено', '30.11.2026 18:10', [ [ 'Ваш ответ', 'Приложена нотариально заверенная копия контракта с заводом-производителем.' ] ], [ [ 'Ответ на замечания', 'Ответ_НЦЭЛС_6230115.pdf', 140 ] ]),
+      S('remarks', 'Замечания НЦЭЛС', 'Завершено', '06.11.2026 11:00', [ [ 'Замечания', 'Копия контракта о приобретении ИМН не заверена нотариально.' ] ], [ [ 'Замечания НЦЭЛС', 'Замечания_6230115.pdf', 80 ] ]),
+      SUBMIT('24.10.2026 11:30', 'priceMi') ] },
+  // Регистрация цены МИ · отказано
+  '6229870': { svc:'priceMi', status:'Отказано', stage:2, turn:'final', result:'fail', doneAt:'15.10.2026',
+    title:'В регистрации цены отказано', reason:'Заявленная цена превышает цену в референтных странах', again:true,
+    steps:[ S('refuse', 'Отказ в регистрации цены', 'Отказано', '15.10.2026 15:20', [], [ [ 'Мотивированный отказ', 'Мотивированный_отказ_6229870.pdf', 126 ] ]),
+      S('price', 'Экспертиза цены', 'Завершено', '15.10.2026 15:00'),
+      SUBMIT('01.10.2026 13:15', 'priceMi') ] },
+  // Регистрация цены МИ · завершено
+  '6229544': { svc:'priceMi', status:'Завершено', stage:2, turn:'final', result:'stop', doneAt:'18.09.2026', title:'Рассмотрение завершено', mail:true,
+    steps:[ S('done', 'Решение принято', 'Завершено', '18.09.2026 12:30', [], [ [ 'Заключение о регистрации цены', 'Заключение_6229544.pdf', 176 ] ]),
+      S('price', 'Экспертиза цены', 'Завершено', '18.09.2026 12:00'),
+      SUBMIT('05.09.2026 10:00', 'priceMi') ] },
+};
+const DEMOS = [
+  [ 'КНФ', [ [ '4096540', 'Ваш ход · оплата' ], [ '4097012', 'Ход ННЦРЗ · срок перенесён' ], [ '4096862', 'Решение принято' ], [ '4095310', 'Отказ' ], [ '4094877', 'Прекращена' ] ] ],
+  [ 'Регистрация цены', [ [ '5120318', 'Ваш ход · замечания' ], [ '5120447', 'Ход НЦЭЛС' ], [ '5119902', 'Решение принято' ], [ '6229870', 'Отказ · МИ' ] ] ],
+];
+
+// заявки, отправленные из мастеров (000002 — КНФ, 000001 — цена)
+const fromWizard = (num, cat, now) => {
+  const ls = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+  const atOf = (v) => T(String(v || '15.09.2026 · 09:30').replace(' · ', ' ')) || now;
+  const wdAfter = (ts, n) => { const ED = window.mpEd; return ED ? ED.endWD(ts, n) : ts + n * 864e5; };
+  if(num === '000002'){
+    const v = ls('mp-knf') || 'pending', at = atOf(ls('mp-knf-at'));
+    const sub = SUBMIT(fDT(at), 'knf'), fresh = Math.max(at, now - 864e5); // демо: давно отправленная заявка — срок от вчерашнего дня
+    if(v === 'invoice') { const iss = Math.max(at, now - 36e5);
+      return { svc:'knf', status:'Ожидает оплаты 20%', stage:0, turn:'applicant', act:'pay', amount:'498 080 ₸', trade:'Аторвастатин', sent:fD(at), wiz:'knf', wizV:v,
+        timers:{ applicant:{ state:'run', start:fDT(iss), deadlineTs:wdAfter(iss, 5), wd:5 }, org:{ state:'pause' } }, due:{ valueTs:wdAfter(fresh, 55), hist:[] },
+        steps:[ S('pay', 'Оплата 20 %', 'Ожидает оплаты 20%', fDT(iss), [], [ INV('000002') ]), S('check', 'Нулевая экспертиза', 'Завершено', fDT(iss)), sub ] }; }
+    if(v === 'done') return { svc:'knf', status:'Решение принято', stage:3, turn:'final', result:'win', doneAt:fD(now), title:'Формулярная комиссия решила включить ЛС в КНФ', mail:true, trade:'Аторвастатин', sent:fD(at), wiz:'knf', wizV:v,
+      steps:[ S('done', 'Решение принято', 'Решение принято', fDT(now), [], [ [ 'Выписка из протокола заседания Формулярной комиссии', 'Выписка_протокол_ФК.pdf', 214 ] ]), sub ] };
+    return { svc:'knf', status:'В работе', stage:0, turn:'org', trade:'Аторвастатин', sent:fD(at), wiz:'knf', wizV:v,
+      timers:{ applicant:{ state:'idle' }, org:{ state:'run', start:fDT(fresh), deadlineTs:wdAfter(fresh, 5), wd:5 } }, due:{ valueTs:wdAfter(fresh, 55), hist:[] },
+      note:{ tone:'blue', icon:'ri-search-eye-line', title:'ННЦРЗ проверяет соответствие пункту 7 Правил', tip:'Если ЛС с идентичными параметрами уже есть в КНФ, оно включается автоматически. Если нет — вам будет выставлен счёт на оплату 20 % стоимости экспертизы.' },
+      steps:[ S('check', 'Нулевая экспертиза', 'В работе', fDT(at)), sub ] };
+  }
+  if(num === '000001'){
+    const id = cat === 'mi' ? 'mi' : 'ls', svc = id === 'mi' ? 'priceMi' : 'priceLs';
+    const v = ls('mp-price-' + id) || 'pending', at = atOf(ls('mp-price-' + id + '-at'));
+    const sub = SUBMIT(fDT(at), svc), base = { svc, trade: id === 'mi' ? 'Шприц инъекционный 10 мл' : 'Хилак форте', sent:fD(at), wiz:'price-' + id, wizV:v, cat:id };
+    if(v === 'ok') return { ...base, status:'Решение принято', stage:2, turn:'final', result:'win', doneAt:fD(now), title:'Цена зарегистрирована', mail:true,
+      steps:[ S('done', 'Решение принято', 'Решение принято', fDT(now), [], [ [ 'Заключение о регистрации цены', 'Заключение_15092026.pdf', 188 ] ]), sub ] };
+    if(v === 'no') return { ...base, status:'Отказано', stage:2, turn:'final', result:'fail', doneAt:fD(now), title:'В регистрации цены отказано', reason:'Заявленная цена превышает цену в референтных странах', again:true,
+      steps:[ S('refuse', 'Отказ в регистрации цены', 'Отказано', fDT(now), [], [ [ 'Мотивированный отказ', 'Мот.отказ_15092026.pdf', 126 ] ]), sub ] };
+    return { ...base, status:'В работе', stage:1, turn:'org', deadlineTs:wdAfter(Math.max(at, now - 864e5), 10),
+      note:{ tone:'blue', icon:'ri-price-tag-3-line', title:'НЦЭЛС проверяет заявленную цену', tip:'Срок экспертизы цены — 10 рабочих дней с подачи заявки или ответа на замечания.' },
+      steps:[ S('price', 'Экспертиза цены', 'В работе', fDT(at)), sub ] };
+  }
+  return null;
+};
+
+class Component extends DCLogic {
+  state = { ready:false, tab:'steps', now:Date.now(), file:null, fileErr:'', ansText:'', sent:null, toast:null, ppOpen:false };
+
+  componentDidMount(){
+    this._r = () => this.setState({ ready:true });
+    window.addEventListener('mp-ed-ready', this._r);
+    if(window.mpEd) this.setState({ ready:true });
+    this._tick = setInterval(() => { if(!document.hidden) this.setState({ now:Date.now() }); }, 1000);
+    // панель «Прототип»: состояние заявки из мастера (#pending | #invoice | #done | #ok | #no)
+    this._hash = () => {
+      const v = (location.hash || '').slice(1);
+      if(!/^(pending|invoice|done|ok|no)$/.test(v)) return;
+      const sc = this.scenario();
+      if(sc && sc.wiz){ try { localStorage.setItem(sc.wiz === 'knf' ? 'mp-knf' : 'mp-' + sc.wiz, v); } catch(e){} }
+      history.replaceState(null, '', location.pathname + location.search);
+      this.setState({ sent:null, file:null, fileErr:'', now:Date.now() });
+    };
+    window.addEventListener('hashchange', this._hash);
+    try { if(new URLSearchParams(location.search).get('sent') === '1') setTimeout(() => this.toast('Заявление отправлено', 'Ход рассмотрения — в карточке заявки.'), 300); } catch(e){}
+  }
+  componentWillUnmount(){ window.removeEventListener('mp-ed-ready', this._r); window.removeEventListener('hashchange', this._hash); clearInterval(this._tick); clearTimeout(this._tt); }
+  toast(title, text){ clearTimeout(this._tt); this.setState({ toast:{ title, text } }); this._tt = setTimeout(() => this.setState({ toast:null }), 4500); }
+  extBadge(name, px){
+    const e = String(name || '').split('.').pop().toLowerCase();
+    const c = { pdf:['#FDEDF0','#AF1D38'], doc:['#EEF2FF','#4D42E9'], docx:['#EEF2FF','#4D42E9'], xls:['#EFFAF6','#176448'], xlsx:['#EFFAF6','#176448'], jpg:['#EEEBFF','#6E3FF3'], png:['#EEEBFF','#6E3FF3'], zip:['#F6F8FA','#525866'] }[e] || ['#F6F8FA','#525866'];
+    px = px || 40;
+    return { ext:(e || 'файл').toUpperCase().slice(0, 4), badge:`width:${px}px;height:${px}px;border-radius:${px > 30 ? 8 : 6}px;background:${c[0]};color:${c[1]};font-size:${px > 30 ? 11 : 9}px;line-height:12px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;flex:0 0 auto;` };
+  }
+  // имя файла без повтора названия документа: «Счёт на оплату 20% № 4096540.pdf» → «№ 4096540»
+  tail(title, name){ return name.indexOf(title) === 0 ? name.slice(title.length).replace(/\.[a-z0-9]{2,5}$/i, '').trim() || name : name; }
+  kb(n){ return n >= 1024 ? (n / 1024).toFixed(1).replace('.', ',') + ' МБ' : n + ' КБ'; }
+  dl(name){ this.toast('Файл скачан', name); }
+
+  // ── сценарий заявки: демо + отправленный ответ заявителя ──
+  scenario(){
+    const q = new URLSearchParams(location.search), num = q.get('n') || '';
+    let sc = SC[num] ? { ...SC[num] } : fromWizard(num, q.get('cat'), this.state.now);
+    if(!sc) return null;
+    const row = (window.mpEd ? window.mpEd.OTHER : []).find(r => r[0] === num);
+    sc.num = num;
+    if(row){ sc.trade = sc.trade || row[2]; sc.sent = sc.sent || row[4] || fD(T(row[3])); }
+    // заявитель отправил документ — ход переходит к рассматривающей организации
+    const s = this.state;
+    if(s.sent && s.sent.num === num && sc.turn === 'applicant'){
+      const at = fDT(s.sent.at), cur = sc.steps[0];
+      const done = { ...cur, st:'Завершено', files: cur.files.concat([ [ sc.act === 'pay' ? 'Платёжное поручение' : 'Ответ на замечания', s.sent.file.name, Math.max(1, Math.round(s.sent.file.size / 1024)) ] ]),
+        notes: sc.act === 'remarks' && s.sent.text ? [ [ 'Ваш ответ', s.sent.text ] ] : [] };
+      const knf = sc.svc === 'knf';
+      sc = { ...sc, turn:'org', act:null, status: sc.act === 'pay' ? 'Подтверждение оплаты 20%' : 'В работе', stage: sc.act === 'pay' ? 0 : sc.stage,
+        timers: knf ? { applicant:{ state:'pause' }, org:{ state:'idle' } } : null,
+        deadlineTs: knf ? null : window.mpEd.endWD(s.sent.at, 10),
+        note: sc.act === 'pay' ? { tone:'teal', icon:'ri-bank-line', title:'ННЦРЗ подтверждает оплату 20 %', tip:'После подтверждения начнётся первичная экспертиза: проверка оформления заявления и досье.' }
+          : { tone:'blue', icon:'ri-price-tag-3-line', title:'НЦЭЛС проверяет ответ на замечания', tip:'Срок экспертизы цены — 10 рабочих дней с ответа на замечания.' },
+        steps:[ S('wait', sc.act === 'pay' ? 'Подтверждение оплаты' : 'Экспертиза цены', 'В работе', at), done ].concat(sc.steps.slice(1)) };
+      if(knf && sc.due){
+        // время у заявителя сдвигает плановую дату (п. 13)
+        const ED = window.mpEd, d = new Date(T(cur.at)), end = T(fD(s.sent.at));
+        let n = 0; d.setHours(0, 0, 0, 0); while(d.getTime() < end){ d.setDate(d.getDate() + 1); if(ED.isWork(d)) n++; }
+        if(n){ const prev = sc.due.value || fD(sc.due.valueTs); const to = fD(ED.endWD(T(prev), n)); sc.due = { ...sc.due, value:to, valueTs:null, hist: (sc.due.hist || []).concat([ [ fD(s.sent.at), prev, to, 'Ожидание оплаты' ] ]) }; }
+      }
+    }
+    return sc;
+  }
+
+  sendAct(sc){
+    const s = this.state;
+    if(!s.file){ this.setState({ fileErr: sc.act === 'pay' ? 'Приложите платёжное поручение' : 'Прикрепите файл' }); return; }
+    const at = Date.now();
+    if(sc.wiz === 'knf'){ try { localStorage.setItem('mp-knf', 'pending'); } catch(e){} }
+    this.setState({ sent:{ num:sc.num, at, file:s.file, text:s.ansText }, file:null, fileErr:'', ansText:'' });
+    this.toast(sc.act === 'pay' ? 'Платёжное поручение отправлено' : 'Ответ на замечания отправлен', sc.act === 'pay' ? 'ННЦРЗ подтвердит поступление оплаты 20 %.' : 'НЦЭЛС продолжит экспертизу цены.');
+  }
+  takeFile(files){
+    const list = Array.from(files || []);
+    if(!list.length) return;
+    if(list.length > 1){ this.setState({ fileErr:'Можно загрузить один файл' }); return; }
+    const f = list[0];
+    if(!/\.(pdf|docx?|xlsx?|jpe?g|png)$/i.test(f.name)){ this.setState({ fileErr:'Недопустимый формат. Загрузите PDF, DOC, DOCX, XLS, XLSX, JPG или PNG' }); return; }
+    if(f.size > 300 * 1048576){ this.setState({ fileErr:'Файл больше 300 МБ' }); return; }
+    this.setState({ file:{ name:f.name, size:f.size }, fileErr:'' });
+  }
+  goAction(){
+    this.setState({ tab:'steps' });
+    setTimeout(() => { const el = document.getElementById('cd-action'); if(!el) return; el.scrollIntoView({ block:'start' }); const f = el.querySelector('textarea, .drop'); if(f) try { f.focus({ preventScroll:true }); } catch(e){} }, 40);
+  }
+
+  // ── вкладка «Данные заявки» (только просмотр): разделы мастера подачи ──
+  dataOf(sc){
+    const ED = window.mpEd, P = ED.PROFILE, knf = sc.svc === 'knf', mi = sc.svc === 'priceMi';
+    const r = (label, value, w) => ({ label, value, w: w || '' });
+    const f = (label, name, kb, w) => ({ label, files:[ { name, size:this.kb(kb), ...this.extBadge(name, 24), onDl: () => this.dl(name) } ], w: w || 'full' });
+    const card = (title, rows, tip, head) => ({ title, tip, groups:[ { head, rows } ] });
+    const applicant = { id:'org', title:'Сведения о заявителе', cards:[
+      card('', [ r('Наименование организации', P.org, '2'), r('БИН', P.bin), r('Юридический адрес', P.legal, '2'), r('Фактический адрес', P.actual, '2') ]),
+      card('Контактное лицо', [ r('Фамилия', P.last), r('Имя', P.first), r('Отчество', P.middle), r('Должность', 'Директор'), r('Телефон', P.phone), r('Факс', ''), r('Email', P.email) ]),
+      card('Банковские реквизиты', [ r('Название банка', P.bank, '2'), r('ИИК', P.iik), r('БИК', P.bik), r('КБе', P.kbe) ]),
+      card('Данные о доверенности', [ r('№ доверенности', '45'), r('Дата выдачи', '10.01.2026'), r('Срок действия', '10.01.2028'), f('Доверенность', 'Доверенность_45.pdf', 210) ]) ] };
+    if(knf) return [
+      { id:'svc', title:'Данные услуги', open:true, cards:[ card('', [ r('Категория', 'Лекарственные средства (ЛС)'), r('Тип услуги', SVC.knf.name, 'full') ]) ] },
+      applicant,
+      { id:'drug', title:'Заявление', cards:[
+        card('', [ r('Торговое наименование', sc.trade), r('Международное непатентованное наименование', 'Эналаприл', '2'), r('Лекарственная форма', 'Таблетки'),
+          r('Состав ЛС (действующие и вспомогательные вещества)', 'Действующее вещество: эналаприла малеат 10 мг. Вспомогательные вещества: лактозы моногидрат, крахмал кукурузный, натрия гидрокарбонат, магния стеарат.', 'full') ]),
+        { title:'Сведения о государственной регистрации ЛС в Республике Казахстан', groups:[
+          { head:'Рег. номер 1', rows:[ r('Регистрационный номер', 'РК-ЛС-5№026233'), r('Производитель / Страна', 'Украина'), r('Дата регистрации', '14.03.2022'), r('Дата истечения', 'Бессрочно'), r('Дозировка', '10 мг'), r('Количество во вторичной (потребительской) упаковке', '20') ] } ] },
+        card('Фармакологические сведения', [ r('Фармакологическая группа', 'Ингибиторы АПФ'), r('АТХ код', 'C09AA02'),
+          r('Фармакологическое действие', 'Ингибитор ангиотензинпревращающего фермента. Снижает общее периферическое сосудистое сопротивление, артериальное давление и пред- и постнагрузку на миокард.', 'full'),
+          r('Показания к применению', 'Артериальная гипертензия, хроническая сердечная недостаточность, профилактика клинически выраженной сердечной недостаточности у пациентов с бессимптомной дисфункцией левого желудочка.', 'full'),
+          r('Способ применения', 'Внутрь, независимо от приёма пищи. Начальная доза — 5 мг один раз в сутки, поддерживающая — 10–20 мг в сутки.', 'full') ]) ] },
+      { id:'dos', title:'Досье', cards:[ card('', [
+        f('1. Регистрационный статус в странах ICH и ОЭСР', 'Досье_раздел_1.pdf', 2140), f('2. Преквалификация ВОЗ', 'Досье_раздел_2.pdf', 860), f('3. Клинические исследования', 'Досье_раздел_3.zip', 18400),
+        f('4. Наличие в списках и формулярах', 'Досье_раздел_4.pdf', 640), f('5. Клинические протоколы и руководства', 'Досье_раздел_5.pdf', 1320), f('6. Необходимость для системы здравоохранения', 'Досье_раздел_6.pdf', 980) ]) ] },
+    ];
+    return [
+      { id:'svc', title:'Данные услуги', open:true, cards:[ card('', [ r('Тип процедуры', 'Регистрация'), r('Номер заявки на платеж', mi ? 'ЗП-МИ-2026-01184' : 'ЗП-ЛС-2026-02317'), r('Номер договора', mi ? 'Договор_МИ_01012025_1' : 'Договор_ЛС_01012025_1'), r('Дата заключения договора', '01.01.2025'),
+        r('Наличие регистрационного удостоверения', 'Да'), r('Номер регистрационного удостоверения', mi ? 'РК-МИ-5-№021457' : 'ЛП-№004512-РГ-КЗ'), r('Категория', mi ? 'Медицинские изделия (МИ)' : 'Лекарственные средства (ЛС)'),
+        r(mi ? 'Тип заявления' : 'Тип цены', mi ? 'МИ (ИМН) ввозимого на территорию Республики Казахстан' : 'Иностранного производителя', '2'), r('Тип услуги', SVC[sc.svc].name, 'full') ]) ] },
+      applicant,
+      mi ? { id:'prod', title:'Данные о МИ', cards:[ card('', [ r('Торговое наименование', sc.trade, '2'), r('Вид медицинского изделия', 'Шприцы инъекционные'), r('Модель (модификации)', 'Трёхкомпонентный, с иглой 0,6 × 25 мм', '2'),
+          r('Класс безопасности', '2а'), r('Единица измерения', 'Штука'), r('Количество в потребительской упаковке', '100'), r('Медицинское изделие является', 'Импортным') ]) ] }
+        : { id:'prod', title:'Данные о ЛС', cards:[ card('', [ r('Торговое наименование', sc.trade), r('МНН', 'Амоксициллин + клавулановая кислота', '2'), r('АТХ код', 'J01CR02'),
+          r('Лекарственная форма', 'Таблетки, покрытые плёночной оболочкой', '2'), r('Способ введения', 'Внутрь'), r('Дозировка', '875 мг + 125 мг'), r('Количество во вторичной (потребительской) упаковке', '14'), r('Лекарственное средство является', 'Оригинальным') ]) ] },
+      { id:'price', title: mi ? 'Данные о расходах' : 'Сведения о цене и контрактах', cards:[ card('', [ r('Валюта', 'Евро'), r(mi ? 'Заявленная цена за единицу измерения' : 'Цена за потребительскую упаковку', mi ? '0,18' : '6,40'),
+        r('Средний курс НБ РК за месяц', '548,12'), r('Общая стоимость в тенге', mi ? '98,66' : '3 507,97') ]) ] },
+      { id:'supply', title:'Данные о поставке и реализации', cards:[ card('', [ r('Ранее поставлялось на территорию РК', 'Да'), r('Зарегистрированная цена производителя, в тенге', mi ? '' : '3 379,12'),
+        f('Копия договора', 'Договор_поставки.pdf', 820), f('Заявка на платеж', 'Заявка_на_платеж.pdf', 96), f('Платёжный ордер', 'Платёжный_ордер.pdf', 104) ]) ] },
+    ];
+  }
+
+  renderVals(){
+    const s = this.state, ED = window.mpEd;
+    const T0 = s.toast;
+    const base = { hasToast: !!T0, toastTitle: T0 ? T0.title : '', hasToastText: !!(T0 && T0.text), toastText: T0 ? T0.text : '', closeToast: () => this.setState({ toast:null }) };
+    const sc = s.ready && ED ? this.scenario() : null;
+    if(!sc) return { ...base, ok:false, hasEmpty: !!(s.ready && ED), past:[], stepDocs:[], ppGroups:[], cur:{ dot:'', icon:'', title:'', date:'' }, note:{ list:[], paras:[] } };
+
+    const now = s.now, V = SVC[sc.svc], knf = sc.svc === 'knf', final = sc.turn === 'final', mine = sc.turn === 'applicant';
+    const badge = ED.badge(sc.status, null);
+    const STG = knf ? KNF_STAGES : RU_STAGES;
+
+    // ── этапы ──
+    const stages = STG.map((label, i) => {
+      const state = i < sc.stage ? 'done' : i === sc.stage ? (final ? sc.result : mine ? 'act' : 'cur') : final ? 'skip' : 'todo';
+      const sub = { done: knf ? 'Пройдена' : 'Пройден', cur:'Сейчас', act:'Сейчас', todo:'Впереди', skip: knf ? 'Не проводилась' : 'Не проводился',
+        win: knf ? (i === 3 ? 'Решение: включить' : 'Пройдена') : 'Цена зарегистрирована', fail: knf ? 'Завершена отказом' : 'Отказано', stop: knf ? 'Прекращена' : 'Завершено' }[state];
+      return { label, sub, state };
+    });
+
+    // ── «Сейчас у» · что сделать ──
+    let nowM;
+    if(mine){
+      const what = sc.act === 'pay' ? 'Оплатите счёт 20 % — ' + sc.amount + ' и прикрепите платёжное поручение' : 'Устраните замечания НЦЭЛС и отправьте ответ';
+      nowM = { tone:'act', who:{ name:'вас', icon:'ri-user-line' }, what, acts:[ { label: sc.act === 'pay' ? 'Прикрепить платёжное поручение' : 'Ответить на замечания', kind:'p', onClick: () => this.goAction() } ] };
+    } else if(!final){
+      nowM = { tone:'wait', who:{ name:V.org, icon:V.orgIcon }, what:'От вас действий не требуется' };
+    } else {
+      const docs = sc.steps[0].files;
+      const acts = [];
+      if(docs.length && sc.result !== 'fail') acts.push({ label:'Скачать решение', kind:'s', icon:'ri-download-2-line', tip:docs[0][0], onClick: () => this.dl(docs[0][1]) });
+      if(sc.again) acts.push({ label:'Подать новую заявку', kind:'p', href:V.passport });
+      nowM = { tone: sc.result, who:{ label:'', name:sc.title, icon: sc.result === 'win' ? 'ri-award-line' : sc.result === 'fail' ? 'ri-close-circle-line' : 'ri-forbid-line' },
+        what: sc.reason || (sc.mail ? 'Итоговый документ отправлен на ' + ED.PROFILE.email : ''), acts };
+    }
+
+    // ── таймеры (КНФ) и срок ──
+    let timers = [], due = null;
+    const tcell = (label, owner, x) => {
+      const o = { label, owner, state:x.state, value:'', sub:'', tip:'' };
+      if(x.state === 'run'){
+        const st = T(x.start), dl = x.deadlineTs || END(x.deadline);
+        const left = ED.workLeft({ start:st, deadline:dl }, now);
+        if(left <= 0){ o.state = 'over'; o.sub = fD(dl); o.tip = 'Срок истёк ' + fDT(dl); }
+        else { o.value = ED.fmtRemain(left); o.sub = 'до ' + fD(dl); o.tip = 'Срок — ' + fDT(dl) + ', ' + x.wd + ' ' + ED.wdWord(x.wd); }
+      }
+      else if(x.state === 'pause') o.tip = owner === 'applicant' ? 'Срок заявителя идёт, только пока заявка у вас' : 'Срок ННЦРЗ стоит, пока заявка у вас';
+      else if(x.state === 'idle') o.tip = 'Срок ННЦРЗ на этом шаге не установлен';
+      return o;
+    };
+    if(knf){
+      if(!final && sc.timers) timers = [ tcell('Таймер заявителя', 'applicant', sc.timers.applicant), tcell('Таймер эксперта ННЦРЗ', 'nncrz', sc.timers.org) ];
+      const D = sc.due || { hist:[] };
+      const hist = (D.hist || []).map(h => ({ at:h[0], from:h[1], to:h[2], reason:h[3] }));
+      const lh = hist.length ? hist[hist.length - 1] : null;
+      const shift = lh ? Math.round((T(lh.to) - T(lh.from)) / 864e5) : 0;
+      due = { label: final ? 'Дата завершения' : 'Срок завершения', value: final ? sc.doneAt : D.value || fD(D.valueTs),
+        tip: final ? '' : 'Плановая дата завершения с учётом времени, когда заявка была у вас', hist, base: D.base || (hist[0] && hist[0].from) || '', baseAt: sc.sent, shift: shift ? '+' + shift + ' дн.' : '' };
+    } else {
+      // регистрация цены: один срок — рассмотрения (у НЦЭЛС) или ответа (у заявителя)
+      const dl = sc.deadlineTs || (sc.deadline ? END(sc.deadline) : null);
+      const wdl = dl ? Math.max(0, Math.ceil(ED.workLeft({ start:now - 1, deadline:dl }, now) / 864e5)) : 0;
+      due = final ? { label:'Дата решения', value:sc.doneAt }
+        : { label: mine ? 'Срок ответа' : 'Срок рассмотрения', value: fD(dl), sub: wdl ? 'осталось ' + wdl + ' ' + ED.wdWord(wdl) : 'срок истекает сегодня', tip:'Срок — ' + fDT(dl) };
+    }
+
+    // ── вкладка «Шаги» ──
+    const chip = (f) => { const b = this.extBadge(f[1], 24); return { title:f[0], tip:f[1] + ' · ' + this.kb(f[2]), ext:b.ext, badge:b.badge, dlLabel:'Скачать: ' + f[0], onDl: () => this.dl(f[1]) }; };
+    const dotOf = (tone) => { const t = ED.TONE[tone] || ED.TONE.gray; return `position:relative;z-index:1;width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:${t.bg};color:${t.dot};box-shadow:0 0 0 1px ${t.bd};`; };
+    const curS = sc.steps[0];
+    const curTone = final ? (sc.result === 'win' ? 'green' : sc.result === 'fail' ? 'red' : 'gray') : mine ? 'orange' : 'blue';
+    const past = s.tab === 'steps' ? sc.steps.slice(1).map(x => { const b = ED.badge(x.st, null), files = x.files.map(chip);
+      return { title:x.title, date:x.at, icon:ICON[x.kind] || 'ri-checkbox-blank-circle-line', dot:dotOf(b.tone), bStyle:b.style, bDot:b.dot, bLabel:b.label,
+        notes:x.notes.map(n => ({ label:n[0], text:n[1] })), files, hasFiles: files.length > 0 }; }) : [];
+    const docRow = (f, view) => ({ title:f[0], meta:this.tail(f[0], f[1]) + ' · ' + this.kb(f[2]), ...this.extBadge(f[1]), hasView:view, viewLabel:'Просмотреть: ' + f[0], dlLabel:'Скачать: ' + f[0],
+      onView: () => this.toast('Документ открыт для просмотра', f[1]), onDl: () => this.dl(f[1]) });
+    const stepDocs = curS.files.map(f => docRow(f, final));
+    const N = final ? null : mine && sc.act === 'remarks' ? { tone:'orange', icon:'ri-error-warning-line', title:'Что исправить', list:sc.remarks, paras:[] }
+      : mine ? null : sc.note ? { list:[], paras:[], ...sc.note } : null;
+    const TN = { blue:['#EEF2FF','#C6D0FF','#4D42E9'], teal:['#EBFAFF','#C2EFFF','#35B9E9'], orange:['#FEF3EB','#FFDAC2','#F17B2C'], gray:['#F6F8FA','#E2E4E9','#525866'] }[N ? N.tone : 'gray'] || ['#F6F8FA','#E2E4E9','#525866'];
+    const hasForm = mine && s.tab === 'steps';
+    const hasInfo = !!(N || stepDocs.length);
+    const pick = () => { const el = document.getElementById('act-file'); if(el){ el.value = ''; el.click(); } };
+
+    // ── документы: реестр всех файлов ──
+    const all = [];
+    sc.steps.forEach(x => x.files.forEach(f => all.push({ f, x })));
+    const isRes = (x) => x.kind === 'done' || x.kind === 'refuse';
+    const isMine = (f) => /^(Заявление|Платёжное поручение|Ответ на замечания|Инструкция)/.test(f[0]);
+    const metaOf = (f, x) => this.tail(f[0], f[1]) + ' · ' + this.kb(f[2]) + ' · ' + x.at.slice(0, 10);
+    const G = (id, title, items, empty) => ({ id, title, items: items.map(({ f, x }) => ({ title:f[0], meta:metaOf(f, x), ...this.extBadge(f[1]), onView: isRes(x) ? () => this.toast('Документ открыт для просмотра', f[1]) : null, onDl: () => this.dl(f[1]) })), empty, emptyIcon: final ? 'ri-information-line' : 'ri-time-line' });
+    const res = all.filter(a => isRes(a.x)), sent = all.filter(a => !isRes(a.x) && isMine(a.f)), org = all.filter(a => !isRes(a.x) && !isMine(a.f));
+    const docs = [ G('res', 'Результаты услуги', res, final ? 'Итоговый документ не сформирован' : 'Появится после решения'), G('sent', 'Поданные документы', sent, 'Документы не прикладывались') ];
+    if(org.length) docs.push(G('org', 'Документы ' + V.org, org, ''));
+
+    window.mpCard = {
+      mode:'applicant',
+      crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html' }, { label:'Заявка № ' + sc.num } ],
+      title:'Заявка № ' + sc.num, badge,
+      meta:[ { text:V.short, tip:V.name }, { text:V.cat, tip:V.catLong }, { text:sc.trade || '—', strong:true }, { text:'Подана ' + sc.sent } ],
+      stages, now:nowM, timers, due, final,
+      tabs: TABS.map(([id, label, icon]) => ({ id, label, icon, count: id === 'docs' ? all.length : 0 })), tab:s.tab, onTab: (id) => this.setState({ tab:id }), panelId:'cd-panel',
+      data: s.tab === 'data' ? this.dataOf(sc) : [], docs: s.tab === 'docs' ? docs : [],
+    };
+    Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-card')));
+
+    // ── панель «Прототип» ──
+    const ppGroups = DEMOS.map(([title, list]) => ({ title, items: list.map(([n, label]) => ({ label, href:'Карточка заявки.dc.html?n=' + n, cur: n === sc.num ? 'page' : 'false',
+      style: n === sc.num ? 'height:26px;background:#EEF2FF;border-color:#C6D0FF;color:#312D86;' : 'height:26px;' })) }));
+    if(sc.wiz){
+      const opts = sc.wiz === 'knf' ? [ [ 'pending', 'Проверка' ], [ 'invoice', 'Счёт 20 %' ], [ 'done', 'Решение' ] ] : [ [ 'pending', 'Экспертиза' ], [ 'ok', 'Положительное' ], [ 'no', 'Отказ' ] ];
+      ppGroups.unshift({ title:'Состояние заявки № ' + sc.num, items: opts.map(([v, label]) => ({ label, href:'#' + v, cur: v === sc.wizV ? 'page' : 'false',
+        style: (v === sc.wizV ? 'height:26px;background:#EEF2FF;border-color:#C6D0FF;color:#312D86;' : 'height:26px;') })) });
+    }
+
+    return {
+      ...base, ok:true, hasEmpty:false, isKnf:knf,
+      panelBy:'acx-tab-' + s.tab, isSteps: s.tab === 'steps', isData: s.tab === 'data', isDocs: s.tab === 'docs',
+      curCls:'acx-step acx-step-cur' + (mine ? ' acx-o' : ''), cur:{ dot:dotOf(curTone), icon:ICON[curS.kind] || 'ri-checkbox-blank-circle-line', title:curS.title, date:curS.at },
+      hasNowLabel: !final, nowLabel: mine ? 'Ваш ход' : 'Текущий шаг', nowCls:'acx-step-now' + (mine ? ' acx-o' : ''),
+      hasBody: hasInfo || hasForm, bodyCls:'cd-body' + (hasInfo && hasForm ? ' cd-split' : ''), hasInfo,
+      hasNote: !!N, note: N || { list:[], paras:[], title:'', icon:'', tip:'' }, hasNoteTip: !!(N && N.tip), hasNoteList: !!(N && N.list && N.list.length),
+      noteBox:`display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid ${TN[1]};border-radius:12px;background:${TN[0]};`, noteIconStyle:`font-size:22px;color:${TN[2]};flex:0 0 auto;`,
+      hasDocs: stepDocs.length > 0, stepDocs, hasDocsTitle: final || (mine && sc.act === 'remarks'), docsTitle: final ? 'Итоговые документы' : 'Документы НЦЭЛС',
+      hasForm, formText: sc.act === 'remarks', ansText:s.ansText, onAnsText: (e) => this.setState({ ansText:e.target.value }),
+      upLabel: sc.act === 'pay' ? 'Платёжное поручение' : 'Исправленные документы',
+      noFile: !s.file, hasFile: !!s.file, file: s.file ? { name:s.file.name, size:ED.fileSize(s.file.size), ...this.extBadge(s.file.name) } : { name:'', size:'', ext:'', badge:'' },
+      pick, pickKey: (e) => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); pick(); } }, unpick: () => this.setState({ file:null }),
+      onFile: (e) => this.takeFile(e.target.files),
+      zone:`display:flex;align-items:center;gap:14px;padding:16px;border:1px dashed ${s.fileErr ? '#DF1C41' : '#CDD0D5'};border-radius:12px;background:#fff;`,
+      hasFileErr: !!s.fileErr, fileErr:s.fileErr,
+      sendLabel: sc.act === 'pay' ? 'Отправить документ' : 'Отправить ответ', send: () => this.sendAct(sc),
+      past,
+      ppOpen:s.ppOpen, ppToggle: () => this.setState({ ppOpen: !s.ppOpen }), ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
+      ppBox:`width:${s.ppOpen ? '320px' : 'max-content'};max-width:calc(100vw - 32px);background:#fff;border:1px solid #E2E4E9;border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;`,
+      ppGroups,
+    };
+  }
+}
+</script>
+</body>
+</html>
