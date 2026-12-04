@@ -37,6 +37,9 @@
   Закреплённый блок: при прокрутке полоса этапов уходит под шапку портала, под ней остаётся строка «Сейчас у · таймеры ·
   срок» (sticky с отрицательным отступом — высота не меняется, контент не прыгает). Высота шапки — prop top (73).
 
+  Полоса этапов — сетка: колонка по длине названия (короткие не переносятся). «Данные заявки»: последняя ячейка ряда
+  дотягивается до края (без пустых ячеек). Телефон: шаги «Шагов» во всю ширину без значков шкалы, вкладки без значков.
+
   Перенос срока (п. 14) — три варианта аналитика, выбор в панели «Прототип» (localStorage['mp-card-due']):
     chip  (по умолчанию) — маркер «+N дн.» у даты: подсказка «было → стало, причина», по нажатию — окно с историей;
     note  — пояснение под датой «перенесён с …» и ссылка «История»;
@@ -114,6 +117,8 @@
   .acx-st{background:#fff;border:1px solid #E2E4E9;border-radius:16px;container-type:inline-size;transition:box-shadow .15s;}
   .acx-stages{list-style:none;margin:0;padding:12px 20px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #E2E4E9;min-width:0;}
   .acx-stage{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;}
+  /* полоса этапов карточки: ширина колонок — по длине названий (короткие не переносятся, длинные делят остаток поровну) */
+  .acx-st:not(.acx-st-only) > .acx-stages{display:grid;grid-auto-flow:column;grid-auto-columns:auto;}
   .acx-stage-line{flex:0 0 20px;height:2px;border-radius:2px;background:#E2E4E9;}
   .acx-stage-dot{width:24px;height:24px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;box-sizing:border-box;}
   .acx-stage-tx{min-width:0;display:flex;flex-direction:column;}
@@ -158,6 +163,7 @@
   }
   @container (max-width:760px){
     .acx-stages{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px;}
+    .acx-st:not(.acx-st-only) > .acx-stages{display:flex;}
     .acx-stage-line{display:none;}
     .acx-now{padding:12px 16px;}
     .acx-cells{flex-wrap:wrap;}
@@ -182,7 +188,7 @@
   .acx-tab[aria-selected="true"],.acx-tab[aria-selected="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
   .acx-cnt{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#F6F8FA;color:#525866;font-size:12px;line-height:20px;font-weight:600;text-align:center;box-sizing:border-box;}
   .acx-tab[aria-selected="true"] .acx-cnt{background:#4D42E9;color:#fff;}
-  @media (max-width:640px){ .acx-tab{flex:0 0 auto;padding:0 12px;} .acx-sticky{position:static;} }
+  @media (max-width:640px){ .acx-tab{flex:1 1 auto;min-width:0;padding:0 8px;gap:6px;font-size:13px;line-height:16px;white-space:normal;text-align:center;} .acx-tab i{display:none;} .acx-sticky{position:static;} }
 
   /* ── «История изменения сроков»: таблица (окно и раскрывающийся блок) ── */
   .acx-tbl{width:100%;border-collapse:collapse;font-size:14px;line-height:20px;}
@@ -263,6 +269,16 @@
   .acx-step-cur.acx-o > .acx-step-body{border-color:#FFDAC2;}
   .acx-step-note{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:20px;color:#0A0D14;}
   .acx-step-note > span:first-child{font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  /* телефон: шаг во всю ширину — без значков шкалы, шаги разделены линией, зона загрузки файла в две строки (значок + текст, кнопка ниже) */
+  @media (max-width:640px){
+    .acx-step{display:block;padding-bottom:16px;}
+    .acx-step > :not(.acx-step-body){display:none !important;}
+    .acx-step + .acx-step:not(.acx-step-cur){padding-top:16px;border-top:1px solid #E2E4E9;}
+    .acx-step-cur > .acx-step-body{margin:0;padding:12px 12px 14px;}
+    .acx-steps .drop{flex-wrap:wrap !important;}
+    .acx-steps .drop > span:not(.btn){flex:1 1 calc(100% - 40px) !important;min-width:0 !important;}
+    .acx-steps .drop > .btn{margin-left:38px;}
+  }
 
   /* ── мастер подачи (этап 3): та же шапка и полоса этапов, разделы — сегментом как вкладки карточки, подвал закреплён ── */
   .acx-btn-g{border:none;background:transparent;color:#525866;}
@@ -625,6 +641,27 @@ const DUE_OPTS = [ ['chip', 'Значок', 'Маркер у даты: прич�
   ['note', 'Пояснение', 'Пояснение под датой и ссылка на историю'], ['block', 'Блок', 'Раскрывающийся блок «История изменения сроков» над вкладками'] ];
 const readDue = () => { try { const v = localStorage.getItem(DUE_KEY); return DUE_OPTS.some(o => o[0] === v) ? v : 'chip'; } catch(e){ return 'chip'; } };
 let uid = 0;
+// Сетка «Данные заявки»: последняя ячейка ряда дотягивается до правого края, чтобы в строке не оставалось пустой
+// ячейки (короткая группа, поле на всю ширину следом). Колонки зависят от ширины (container query) — пересчёт при resize.
+const fillKv = (root) => {
+  if(!root) return;
+  root.querySelectorAll('.acx-kv-g').forEach((g) => {
+    const cells = Array.from(g.children);
+    cells.forEach((c) => { if(c.dataset.acxFill){ c.style.gridColumn = ''; delete c.dataset.acxFill; } });
+    const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length;
+    if(cols < 2) return;
+    const gr = g.getBoundingClientRect(); if(!gr.width) return;
+    const colW = gr.width / cols;
+    const rects = cells.map((c) => c.getBoundingClientRect());
+    cells.forEach((c, i) => {
+      const r = rects[i], nx = rects[i + 1];
+      const rowEnd = !nx || nx.top > r.top + 1;
+      if(rowEnd && r.right < gr.right - colW / 2){
+        c.style.gridColumn = (Math.round((r.left - gr.left) / colW) + 1) + ' / -1'; c.dataset.acxFill = '1';
+      }
+    });
+  });
+};
 // Подсказки data-tip: тот же механизм и флаг, что в BusinessNav (кабинет бизнеса). В АРМ своего механизма нет —
 // карточка ставит его сама; страница со своими подсказками (АРМ НЦЭЛС, флаг __ncTips) успевает раньше: установка отложена.
 const installTips = () => {
@@ -701,6 +738,7 @@ class Component extends DCLogic {
     window.addEventListener('mp-card-acc', this._onAcc);
     this._key = (e) => { if(e.key === 'Escape' && this.state.histOpen){ e.preventDefault(); this.closeHist(); } };
     window.addEventListener('keydown', this._key);
+    this._kvr = () => this._kv(); window.addEventListener('resize', this._kvr); setTimeout(this._kvr, 0);
     if((this.props || {}).part === 'status'){
       // закреплённый блок: полоса этапов уходит под шапку портала, строка «Сейчас у · таймеры · срок» остаётся
       this._fit = () => {
@@ -720,10 +758,12 @@ class Component extends DCLogic {
       setTimeout(this._fit, 0);
     }
   }
-  componentDidUpdate(){ if(this._fit) this._fit(); }
+  componentDidUpdate(){ if(this._fit) this._fit(); this._kv(); }
+  _kv(){ const root = document.getElementById(this._id); if(!root) return; fillKv(root);
+    if(!this._ro && window.ResizeObserver){ this._ro = new ResizeObserver(() => fillKv(document.getElementById(this._id))); this._ro.observe(root); } }
   componentWillUnmount(){
     window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock); window.removeEventListener('mp-card-acc', this._onAcc);
-    window.removeEventListener('keydown', this._key);
+    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect();
     if(this._fit){ window.removeEventListener('scroll', this._fit); window.removeEventListener('resize', this._fit); }
     document.body.removeAttribute('data-mp-modal');
   }
