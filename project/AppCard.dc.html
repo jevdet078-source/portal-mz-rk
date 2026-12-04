@@ -50,7 +50,7 @@
     stages:[{label, sub, state: done|cur|act|todo|skip|win|fail|stop|block, tip}]
     now:{ tone: act|wait|win|fail|stop, who:{label, name, icon, initials, post}, what, acts:[{label, icon, kind: p|s|w, onClick|href, tip, noArrow}] }
     timers:[{label, state: run|over|pause|idle|off, value, sub, tip}]
-    due:{ label, value, tip, hist:[{at, from, to, reason}], base, shift }
+    due:{ label, value, sub, over, tip, hist:[{at, from, to, reason}], base, shift }   ← over — срок просрочен (красным)
     tabs:[{id, label, icon, count, countTone: ''|'o'|'g', countTip}], tab, onTab(id)
     data:[{id, title, open, count, countTone: 'o'|'g', countTip, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}],
            anchor, rem, remTone: 'o'|'g', fix, act:{icon, label, on, onClick}}]}]}]}]   ← rem / fix / act — замечания эксперта к полю (АРМ)
@@ -145,7 +145,7 @@
   .acx-cell.acx-run-o{background:#FEF3EB;}
   .acx-cell.acx-run-o .acx-cell-l,.acx-cell.acx-run-o .acx-cell-v{color:#6E330C;}
   .acx-cell.acx-mute .acx-cell-v{color:#525866;font-weight:500;}
-  .acx-cell.acx-over .acx-cell-v{color:#AF1D38;}
+  .acx-cell.acx-over .acx-cell-v,.acx-cell.acx-over .acx-cell-s{color:#AF1D38;}
   .acx-cell:last-child{border-radius:0 0 15px 0;}
   .acx-live{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
   .acx-chip{display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px 0 5px;border:1px solid #FFDAC2;border-radius:999px;background:#FEF3EB;color:#6E330C;font-family:inherit;font-size:12px;line-height:16px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s;}
@@ -155,15 +155,17 @@
   .acx-link:hover{color:#362DA6;text-decoration-color:currentColor;}
   /* узкая рабочая область: ячейки таймеров — отдельной строкой под «Сейчас у» */
   @container (max-width:1060px){
-    .acx-row{flex-wrap:wrap;}
-    .acx-now{flex:1 1 100%;border-radius:0;}
-    .acx-cells{flex:1 1 100%;border-top:1px solid #E2E4E9;}
-    .acx-cell{flex:1 1 0;min-width:0;}
-    .acx-cell:first-child{border-left:none;border-radius:0 0 0 15px;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)){flex-wrap:wrap;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-now{flex:1 1 100%;border-radius:0;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cells{flex:1 1 100%;border-top:1px solid #E2E4E9;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cell{flex:1 1 0;min-width:0;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cell:first-child{border-left:none;border-radius:0 0 0 15px;}
   }
   @container (max-width:760px){
     .acx-stages{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px;}
     .acx-st:not(.acx-st-only) > .acx-stages{display:flex;}
+    .acx-row{flex-wrap:wrap;} .acx-now{flex:1 1 100%;border-radius:0;} .acx-cells{flex:1 1 100%;border-top:1px solid #E2E4E9;}
+    .acx-cell:first-child{border-left:none;border-radius:0 0 0 15px;}
     .acx-stage-line{display:none;}
     .acx-now{padding:12px 16px;}
     .acx-cells{flex-wrap:wrap;}
@@ -425,7 +427,7 @@
               </div>
             </sc-for>
             <sc-if value="{{ hasDue }}" hint-placeholder-val="{{ true }}">
-              <div class="acx-cell" data-tip="{{ dueTip }}">
+              <div class="{{ dueCls }}" data-tip="{{ dueTip }}">
                 <span class="acx-cell-l">{{ dueLabel }}</span>
                 <span class="acx-cell-v">{{ dueValue }}<sc-if value="{{ dueChip }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-chip" onClick="{{ openHist }}" data-tip="{{ chipTip }}" aria-label="{{ chipAria }}"><i class="ri-history-line" aria-hidden="true"></i>{{ shift }}</button></sc-if></span>
                 <span class="acx-cell-s"><sc-if value="{{ dueNote }}" hint-placeholder-val="{{ false }}">{{ noteText }} · <button type="button" class="acx-link" onClick="{{ openHist }}">История</button></sc-if><sc-if value="{{ dueSubOn }}" hint-placeholder-val="{{ false }}">{{ dueSub }}</sc-if></span>
@@ -860,7 +862,7 @@ class Component extends DCLogic {
       hasWhat: !!N.what, what: N.what || '', whatStyle: tn.what,
       acts, hasActs: acts.length > 0,
       timers, hasDue: !!D, hasCells: timers.length > 0 || !!D,
-      dueLabel: D ? D.label || 'Срок завершения' : '', dueValue: D ? D.value : '', dueTip: D && !changed ? D.tip || '' : '',
+      dueCls: 'acx-cell' + (D && D.over ? ' acx-over' : ''), dueLabel: D ? D.label || 'Срок завершения' : '', dueValue: D ? D.value : '', dueTip: D && !changed ? D.tip || '' : '',
       dueChip: changed && ui !== 'note', shift: D ? D.shift || '' : '',
       chipTip: lastH ? 'Перенесён ' + lastH.at + ': ' + lastH.from + ' → ' + lastH.to + '. Причина: ' + String(lastH.reason).toLowerCase() + (ui === 'chip' ? '. Вся история — по нажатию' : '') : '',
       chipAria: lastH ? 'Срок перенесён ' + lastH.at + ' с ' + lastH.from + ' на ' + lastH.to + ', причина: ' + lastH.reason + '. Открыть историю изменения срока' : '',
