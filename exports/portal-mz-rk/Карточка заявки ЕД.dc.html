@@ -17,11 +17,11 @@
   отказ / акт / второй круг, счёт 80 %, проф. экспертиза — АВР, ФК), UC01.14.2.3.x (АЛО);
   UC01.13.2.2 — уведомление по заявке отмечается прочитанным при открытии карточки.
 
-  Единый шаблон карточки композитной услуги (доработки по итогам демо министру, п. 2 и 7.1–7.4;
-  классы bzc-* — в BusinessNav): шапка (крошки, H1 + статус, мета) → полоса этапов (что происходит) →
-  блок над вкладками: «Требуется действие» (todo, срок, одна кнопка; без права подписи — кто подписывает
-  и «Передать на подпись») / «Заявка рассматривается» / итог (результат с документами или причина и что дальше) →
-  вкладки «Обзор» (последний шаг и его форма) · «Данные заявки» · «Документы» · «История».
+  Единый шаблон карточки композитной услуги — общий компонент AppCard (доработки 04.12.2026, п. 3–14;
+  docs/tz/2026-12-04-edinyy-stil.md): шапка (крошки, H1 + статус, мета) → закреплённый блок: этапы → «Сейчас у» +
+  что сделать + кнопка · «Таймер заявителя» · «Таймер эксперта ННЦРЗ» · «Срок завершения» (перенос — значок с историей) →
+  вкладки «Шаги» (текущий шаг с формой действия + пройденные шаги) · «Данные заявки» · «Документы».
+  Модель для AppCard страница публикует в window.mpCard (событие mp-card).
 
   Панель «Прототип» слева внизу — ссылки «Открыть в АРМ ННЦРЗ» / «Открыть в АРМ ФК» (решения принимают
   сотрудники в АРМ экспертов), «Истечь срок» для таймеров заявителя, техсбой и внутренний этап / статус ННЦРЗ.
@@ -106,12 +106,14 @@
   .cd-main .bzc-call .bzc-files{grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));}
   .cd-main .bzc-grid{grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));}
   .cd-tipped{border-radius:4px;cursor:help;text-decoration:underline dotted #CDD0D5;text-decoration-thickness:1px;text-underline-offset:4px;}
-  .cd-anchor{scroll-margin-top:96px;}
+  .cd-anchor{scroll-margin-top:200px;}
+  .cd-fix{display:flex;flex-direction:column;gap:16px;}
+  .cd-body + .cd-fix{border-top:1px solid var(--stroke);padding-top:16px;}
   .cd-sec{display:flex;flex-direction:column;gap:12px;}
   .cd-sec + .cd-sec{border-top:1px solid var(--stroke);padding-top:20px;}
   .cd-h4{margin:0;font-size:15px;line-height:22px;font-weight:600;color:var(--n900);}
   .cd-ftitle{font-size:14px;line-height:20px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
-  .cd-mail{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid var(--stroke);font-size:13px;line-height:18px;color:var(--n600);cursor:help;}
+  .cd-mail{display:inline-flex;align-self:flex-start;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid var(--stroke);font-size:13px;line-height:18px;color:var(--n600);cursor:help;}
   .cd-hfile{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 4px 4px 6px;border:1px solid var(--stroke);border-radius:10px;background:#fff;font-size:13px;line-height:18px;}
   .cd-acc-b{padding:4px 24px 24px;display:flex;flex-direction:column;gap:20px;}
   .cd-group{border:1px solid var(--stroke);border-radius:12px;overflow:hidden;}
@@ -168,103 +170,27 @@
 
       <sc-if value="{{ ok }}" hint-placeholder-val="{{ true }}">
         <div class="bzc" style="animation:mp-slidein .2s ease;">
-          <!-- Шапка: крошки → H1 + статус → мета -->
-          <header class="bzc-head">
-            <nav class="bzc-crumbs" aria-label="Навигация">
-              <a href="Мои заявки.dc.html">Мои заявки</a>
-              <i class="ri-arrow-right-s-line" aria-hidden="true" style="font-size:16px;color:var(--n400);"></i>
-              <span aria-current="page" style="color:#0A0D14;">Заявка № {{ num }}</span>
-            </nav>
-            <div class="bzc-title">
-              <h1 class="bz-h1">Заявка № {{ num }}</h1>
-              <span style="{{ badge.style }}"><span style="{{ badge.dot }}"></span>{{ badge.label }}</span>
-            </div>
-            <div class="bzc-sub">
-              <span class="cd-tipped" tabIndex="0" data-tip="{{ svcName }}" aria-label="{{ svcName }}">{{ svcShort }}</span>
-              <span aria-hidden="true">·</span>
-              <span class="cd-tipped" tabIndex="0" data-tip="{{ catLong }}" aria-label="{{ catLong }}">{{ catShort }}</span>
-              <span aria-hidden="true">·</span>
-              <b>{{ trade }}</b>
-              <span aria-hidden="true">·</span>
-              <span class="tnum">Подана {{ sent }}</span>
-            </div>
-          </header>
-
-          <!-- Полоса этапов: что происходит -->
-          <ol class="bzc-stages" aria-label="Этапы рассмотрения">
-            <sc-for list="{{ stages }}" as="sg" hint-placeholder-count="4">
-              <li class="bzc-stage" aria-current="{{ sg.cur }}">
-                <span class="bzc-stage-dot" style="{{ sg.dot }}"><i class="{{ sg.icon }}" style="font-size:16px;"></i>{{ sg.n }}</span>
-                <span style="flex:1;min-width:0;display:flex;flex-direction:column;">
-                  <span class="bzc-stage-t" style="{{ sg.tStyle }}">{{ sg.label }}</span>
-                  <span class="bzc-stage-s" style="{{ sg.sStyle }}">{{ sg.sub }}</span>
-                  <span class="bzc-stage-bar" aria-hidden="true" style="{{ sg.bar }}"></span>
-                </span>
-              </li>
-            </sc-for>
-          </ol>
-
-          <!-- Блок над вкладками: действие / рассматривается / итог -->
-          <section class="bzc-call" aria-labelledby="cd-call-t" style="{{ call.box }}">
-            <span class="bzc-call-ic" aria-hidden="true" style="{{ call.icBox }}"><i class="{{ call.icon }}"></i></span>
-            <div class="bzc-call-body">
-              <h2 id="cd-call-t" class="bz-h3">{{ call.title }}</h2>
-              <sc-if value="{{ call.hasText }}" hint-placeholder-val="{{ true }}"><p class="bz-body" style="margin:0;">{{ call.text }}</p></sc-if>
-              <sc-if value="{{ call.hasDue }}" hint-placeholder-val="{{ true }}">
-                <div class="bz-meta tnum" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:2px;">
-                  <span style="display:inline-flex;align-items:center;gap:6px;"><i class="{{ call.dueIcon }}" style="font-size:16px;"></i><span data-tip="{{ call.dueTip }}">{{ call.due }}</span></span>
-                  <sc-if value="{{ call.hasRemain }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span style="{{ call.remStyle }}">осталось {{ call.remain }}</span></sc-if>
-                </div>
-              </sc-if>
-              <sc-if value="{{ call.hasSigner }}" hint-placeholder-val="{{ false }}">
-                <div class="bz-meta" style="display:flex;align-items:center;gap:6px;"><i class="ri-quill-pen-line" style="font-size:16px;"></i>{{ call.signer }}</div>
-              </sc-if>
-              <sc-if value="{{ call.hasReason }}" hint-placeholder-val="{{ false }}">
-                <dl style="margin:4px 0 0;display:flex;flex-direction:column;gap:8px;">
-                  <div style="display:flex;flex-direction:column;gap:2px;"><dt class="bz-lbl">Причина</dt><dd class="bz-body" style="margin:0;">{{ call.reason }}</dd></div>
-                  <sc-if value="{{ call.hasNext }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:2px;"><dt class="bz-lbl">Что дальше</dt><dd class="bz-body" style="margin:0;">{{ call.next }}</dd></div></sc-if>
-                </dl>
-              </sc-if>
-              <sc-if value="{{ call.hasDocs }}" hint-placeholder-val="{{ false }}">
-                <div class="bzc-files" style="margin-top:8px;">
-                  <sc-for list="{{ call.docs }}" as="d" hint-placeholder-count="1">
-                    <div class="bzc-file">
-                      <span class="bzc-ext" style="{{ d.badge }}">{{ d.ext }}</span>
-                      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="cd-ftitle">{{ d.title }}<sc-if value="{{ d.hasTip }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line cd-info" tabIndex="0" role="img" aria-label="{{ d.tip }}" data-tip="{{ d.tip }}"></i></sc-if></span><span class="bz-meta cd-fname">{{ d.meta }}</span></span>
-                      <button type="button" class="ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button>
-                      <button type="button" class="ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
-                    </div>
-                  </sc-for>
-                </div>
-              </sc-if>
-            </div>
-            <sc-if value="{{ call.hasActs }}" hint-placeholder-val="{{ true }}">
-              <div class="bzc-call-acts">
-                <sc-if value="{{ call.hasSecond }}" hint-placeholder-val="{{ false }}"><button type="button" class="btn btn-s" onClick="{{ call.onSecond }}"><i class="ri-user-shared-line" style="font-size:18px;"></i>Передать на подпись</button></sc-if>
-                <sc-if value="{{ call.hasGo }}" hint-placeholder-val="{{ true }}"><button type="button" class="btn btn-p" onClick="{{ call.onGo }}">{{ call.goLabel }}<i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button></sc-if>
-                <sc-if value="{{ call.hasLink }}" hint-placeholder-val="{{ false }}"><a class="btn btn-s" href="{{ call.linkHref }}" data-tip="{{ call.linkTip }}"><i class="ri-add-line" style="font-size:18px;"></i>{{ call.linkLabel }}</a></sc-if>
-              </div>
-            </sc-if>
-          </section>
-
-          <!-- Вкладки: какие сведения смотрю -->
-          <div class="bzc-tabs" role="tablist" aria-label="Сведения о заявке">
-            <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
-              <button type="button" role="tab" id="{{ t.id }}" class="bzc-tab" aria-selected="{{ t.sel }}" aria-controls="cd-panel" tabIndex="{{ t.ti }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}">{{ t.label }}<sc-if value="{{ t.hasCount }}" hint-placeholder-val="{{ false }}"><span class="bzc-cnt">{{ t.count }}</span></sc-if></button>
-            </sc-for>
-          </div>
+          <!-- Единый шаблон карточки (AppCard): шапка → закреплённый блок «этапы · сейчас у · таймеры · срок» → вкладки -->
+          <dc-import name="AppCard" part="head" hint-size="100%,92px"></dc-import>
+          <div class="acx-sticky"><dc-import name="AppCard" part="status" hint-size="100%,132px"></dc-import></div>
+          <dc-import name="AppCard" part="tabs" hint-size="100%,50px"></dc-import>
 
           <div id="cd-panel" role="tabpanel" aria-labelledby="{{ panelBy }}" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
 
-            <!-- ═════ Обзор: последний шаг ═════ -->
-            <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
-              <section class="bzc-card" aria-labelledby="cd-step-t">
-                <div class="bzc-card-h">
-                  <h2 id="cd-step-t" class="bz-h2">{{ stepTitle }}</h2>
-                  <span style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 12px;">
-                    <sc-if value="{{ hasStepTimer }}" hint-placeholder-val="{{ false }}"><span class="bz-meta tnum" style="{{ stepTimerStyle }}" data-tip="{{ stepTimerTip }}"><i class="ri-timer-line" style="font-size:16px;"></i>{{ stepTimer }}</span></sc-if>
-                    <sc-if value="{{ hasStepDate }}" hint-placeholder-val="{{ true }}"><span class="bz-meta tnum" data-tip="{{ stepDateTip }}">{{ stepDate }}</span></sc-if>
-                  </span>
+            <!-- ═════ Шаги (п. 11: «Обзор» + «История»): текущий шаг сверху — со сведениями и формой действия,
+                 ниже — пройденные шаги в оформлении прежней «Истории» ═════ -->
+            <sc-if value="{{ isSteps }}" hint-placeholder-val="{{ true }}">
+             <section class="bzc-card" aria-label="Шаги рассмотрения заявки">
+              <div class="bzc-card-b">
+              <ol class="acx-steps">
+               <li class="{{ curCls }}">
+                <span class="acx-step-rail" aria-hidden="true"></span>
+                <span aria-hidden="true" style="{{ curDot }}"><i class="{{ curIcon }}" style="font-size:15px;"></i></span>
+                <div class="acx-step-body">
+                <div class="acx-step-h">
+                  <h2 id="cd-step-t" class="acx-step-t">{{ stepTitle }}</h2>
+                  <sc-if value="{{ hasNowLabel }}" hint-placeholder-val="{{ true }}"><span class="{{ nowCls }}">{{ nowLabel }}</span></sc-if>
+                  <sc-if value="{{ hasStepDate }}" hint-placeholder-val="{{ true }}"><span class="acx-step-d" data-tip="{{ stepDateTip }}">{{ stepDate }}</span></sc-if>
                 </div>
                 <sc-if value="{{ hasStepBody }}" hint-placeholder-val="{{ true }}">
                   <div class="{{ stepBodyCls }}">
@@ -339,6 +265,7 @@
                             <div class="bzc-file">
                               <span class="bzc-ext" style="{{ d.badge }}">{{ d.ext }}</span>
                               <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="cd-ftitle">{{ d.title }}</span><span class="bz-meta cd-fname">{{ d.meta }}</span></span>
+                              <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
                               <button type="button" class="ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
                             </div>
                           </sc-for>
@@ -431,23 +358,22 @@
                     </sc-if>
                   </div>
                 </sc-if>
-              </section>
 
               <!-- АЛО: исправление полей по замечаниям эксперта (UC01.14.2.3.3, табл. 1, п. 2.3) -->
               <sc-if value="{{ hasFix }}" hint-placeholder-val="{{ false }}">
-                <section id="cd-action" class="bzc-card cd-anchor" aria-labelledby="cd-fix-t" style="overflow:visible;">
-                  <div class="bzc-card-h">
-                    <h2 id="cd-fix-t" class="bz-h2">{{ fixTitle }}</h2>
+                <div id="cd-action" class="cd-anchor cd-fix" role="group" aria-labelledby="cd-fix-t">
+                  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;">
+                    <h3 id="cd-fix-t" class="bz-h3">{{ fixTitle }}</h3>
                     <span class="tnum" style="{{ fixCountStyle }}"><i class="{{ fixCountIcon }}" style="font-size:16px;"></i>{{ fixCount }}</span>
                   </div>
-                  <div class="bzc-card-b" style="display:flex;flex-direction:column;gap:20px;">
+                  <div style="display:flex;flex-direction:column;gap:20px;">
                     <sc-for list="{{ fixGroups }}" as="g" hint-placeholder-count="1">
                       <div style="display:flex;flex-direction:column;gap:10px;">
                         <div class="bz-cap">{{ g.title }}</div>
                         <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2">
                           <div id="{{ r.boxId }}" style="{{ r.box }}">
-                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
-                              <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                            <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 12px;">
+                              <div style="flex:1 1 200px;display:flex;flex-direction:column;gap:2px;min-width:0;">
                                 <span class="bz-meta">{{ r.section }}</span>
                                 <label for="{{ r.id }}" style="font-size:15px;line-height:22px;font-weight:500;color:var(--n900);">{{ r.label }}</label>
                               </div>
@@ -501,127 +427,53 @@
                     </sc-for>
                   </div>
                   <sc-if value="{{ fixEditable }}" hint-placeholder-val="{{ true }}">
-                    <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:16px 24px;border-top:1px solid var(--stroke);flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:1px solid var(--stroke);flex-wrap:wrap;">
                       <span class="bz-meta" style="flex:1;min-width:200px;display:flex;align-items:center;gap:6px;"><i class="ri-quill-pen-line" style="font-size:16px;"></i>Заявка подписывается ЭЦП</span>
                       <span style="display:inline-flex;" data-tip="{{ fixSendTip }}">
                         <button type="button" class="btn btn-p" onClick="{{ fixSend }}" disabled="{{ fixSendOff }}">Подписать и отправить<i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button>
                       </span>
                     </div>
                   </sc-if>
-                </section>
+                </div>
               </sc-if>
-            </sc-if>
+                </div>
+               </li>
 
-            <!-- ═════ Данные заявки: аккордеоны ═════ -->
-            <sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}">
-              <sc-for list="{{ accs }}" as="a" hint-placeholder-count="4">
-                <section class="bzc-acc">
-                  <h2 style="margin:0;">
-                    <button type="button" id="{{ a.hid }}" class="bzc-acc-h" aria-expanded="{{ a.open }}" aria-controls="{{ a.bid }}" onClick="{{ a.toggle }}">
-                      <span class="bz-h3" style="flex:1;min-width:0;">{{ a.title }}</span>
-                      <i class="ri-arrow-down-s-line chev" aria-hidden="true"></i>
-                    </button>
-                  </h2>
-                  <sc-if value="{{ a.open }}" hint-placeholder-val="{{ true }}">
-                    <div id="{{ a.bid }}" role="region" aria-labelledby="{{ a.hid }}" class="cd-acc-b">
-                      <sc-for list="{{ a.cards }}" as="c" hint-placeholder-count="1">
-                        <div style="display:flex;flex-direction:column;gap:12px;">
-                          <sc-if value="{{ c.hasTitle }}" hint-placeholder-val="{{ true }}"><h3 class="cd-h4">{{ c.title }}<sc-if value="{{ c.hasDesc }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line cd-info" tabIndex="0" role="img" aria-label="{{ c.desc }}" data-tip="{{ c.desc }}"></i></sc-if></h3></sc-if>
-                          <sc-for list="{{ c.groups }}" as="g" hint-placeholder-count="1">
-                            <div class="{{ g.cls }}">
-                              <sc-if value="{{ g.hasHead }}" hint-placeholder-val="{{ false }}"><div class="cd-group-h">{{ g.head }}</div></sc-if>
-                              <dl class="bzc-grid">
-                                <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
-                                  <div class="{{ r.wrap }}">
-                                    <dt class="bz-lbl">{{ r.label }}</dt>
-                                    <sc-if value="{{ r.isText }}" hint-placeholder-val="{{ true }}"><dd class="bz-val pre" style="{{ r.style }}">{{ r.value }}</dd></sc-if>
-                                    <sc-if value="{{ r.isFile }}" hint-placeholder-val="{{ false }}">
-                                      <dd style="display:flex;flex-direction:column;gap:6px;">
-                                        <sc-for list="{{ r.files }}" as="fl" hint-placeholder-count="1">
-                                          <span class="cd-hfile" style="align-self:flex-start;">
-                                            <span style="{{ fl.badge }}">{{ fl.ext }}</span><span class="cd-fname" style="font-weight:500;min-width:0;">{{ fl.name }}</span><span class="bz-meta" style="white-space:nowrap;">{{ fl.size }}</span>
-                                            <button type="button" class="ib" onClick="{{ fl.onDl }}" aria-label="Скачать файл" data-tip="Скачать" style="width:28px;height:28px;font-size:16px;"><i class="ri-download-2-line"></i></button>
-                                          </span>
-                                        </sc-for>
-                                      </dd>
-                                    </sc-if>
-                                  </div>
-                                </sc-for>
-                              </dl>
-                            </div>
-                          </sc-for>
-                        </div>
-                      </sc-for>
+               <!-- пройденные шаги: новые сверху -->
+               <sc-for list="{{ hist }}" as="h" hint-placeholder-count="3">
+                <li class="acx-step">
+                  <span class="acx-step-rail" aria-hidden="true"></span>
+                  <span aria-hidden="true" style="{{ h.dot }}"><i class="{{ h.icon }}" style="font-size:15px;"></i></span>
+                  <div class="acx-step-body">
+                    <div class="acx-step-h">
+                      <h3 class="acx-step-t">{{ h.title }}</h3>
+                      <span style="{{ h.bStyle }}"><span style="{{ h.bDot }}"></span>{{ h.bLabel }}</span>
+                      <span class="acx-step-d">{{ h.date }}</span>
                     </div>
-                  </sc-if>
-                </section>
-              </sc-for>
-            </sc-if>
-
-            <!-- ═════ Документы ═════ -->
-            <sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}">
-              <sc-for list="{{ docGroups }}" as="g" hint-placeholder-count="3">
-                <section class="bzc-card" aria-labelledby="{{ g.hid }}">
-                  <div class="bzc-card-h" style="justify-content:flex-start;">
-                    <h2 id="{{ g.hid }}" class="bz-h2">{{ g.title }}</h2>
-                    <sc-if value="{{ g.hasCount }}" hint-placeholder-val="{{ true }}"><span class="bzc-cnt">{{ g.count }}</span></sc-if>
-                  </div>
-                  <div class="bzc-card-b">
-                    <sc-if value="{{ g.hasItems }}" hint-placeholder-val="{{ true }}">
-                      <div class="bzc-files">
-                        <sc-for list="{{ g.items }}" as="d" hint-placeholder-count="2">
-                          <div class="bzc-file">
-                            <span class="bzc-ext" style="{{ d.badge }}">{{ d.ext }}</span>
-                            <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="cd-ftitle">{{ d.title }}<sc-if value="{{ d.hasTip }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line cd-info" tabIndex="0" role="img" aria-label="{{ d.tip }}" data-tip="{{ d.tip }}"></i></sc-if></span><span class="bz-meta cd-fname">{{ d.meta }}</span></span>
-                            <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
-                            <button type="button" class="ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
-                          </div>
+                    <sc-for list="{{ h.notes }}" as="n" hint-placeholder-count="1">
+                      <div class="acx-step-note"><span>{{ n.label }}</span><span class="pre">{{ n.text }}</span></div>
+                    </sc-for>
+                    <sc-if value="{{ h.hasFiles }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                        <sc-for list="{{ h.files }}" as="fl" hint-placeholder-count="2">
+                          <span class="cd-hfile">
+                            <span style="{{ fl.badge }}">{{ fl.ext }}</span><span class="cd-fname" style="font-weight:500;min-width:0;" data-tip="{{ fl.tip }}">{{ fl.title }}</span>
+                            <button type="button" class="ib" onClick="{{ fl.onDl }}" aria-label="{{ fl.dlLabel }}" data-tip="Скачать" style="width:28px;height:28px;font-size:16px;"><i class="ri-download-2-line"></i></button>
+                          </span>
                         </sc-for>
                       </div>
                     </sc-if>
-                    <sc-if value="{{ g.hasEmpty }}" hint-placeholder-val="{{ false }}">
-                      <p class="bz-body" style="margin:0;display:flex;align-items:flex-start;gap:8px;color:var(--n500);"><i class="{{ g.emptyIcon }}" style="font-size:18px;margin-top:3px;flex:0 0 auto;"></i><span>{{ g.empty }}</span></p>
-                    </sc-if>
                   </div>
-                </section>
-              </sc-for>
+                </li>
+               </sc-for>
+              </ol>
+              </div>
+             </section>
             </sc-if>
 
-            <!-- ═════ История: новые сверху ═════ -->
-            <sc-if value="{{ isHist }}" hint-placeholder-val="{{ false }}">
-              <section class="bzc-card" aria-label="История заявки">
-                <div class="bzc-card-b">
-                  <ol class="bzc-hist">
-                    <sc-for list="{{ hist }}" as="h" hint-placeholder-count="3">
-                      <li>
-                        <span class="bzc-hist-rail" aria-hidden="true"></span>
-                        <span aria-hidden="true" style="{{ h.dot }}"><i class="{{ h.icon }}" style="font-size:15px;"></i></span>
-                        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:2px;">
-                          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;">
-                            <h3 class="cd-h4">{{ h.title }}</h3>
-                            <span style="{{ h.bStyle }}"><span style="{{ h.bDot }}"></span>{{ h.bLabel }}</span>
-                            <span class="bz-meta tnum" style="margin-left:auto;">{{ h.date }}</span>
-                          </div>
-                          <sc-for list="{{ h.notes }}" as="n" hint-placeholder-count="1">
-                            <div class="bz-body" style="display:flex;flex-direction:column;gap:2px;"><span class="bz-lbl">{{ n.label }}</span><span class="pre">{{ n.text }}</span></div>
-                          </sc-for>
-                          <sc-if value="{{ h.hasFiles }}" hint-placeholder-val="{{ true }}">
-                            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                              <sc-for list="{{ h.files }}" as="fl" hint-placeholder-count="2">
-                                <span class="cd-hfile">
-                                  <span style="{{ fl.badge }}">{{ fl.ext }}</span><span class="cd-fname" style="font-weight:500;min-width:0;" data-tip="{{ fl.tip }}">{{ fl.title }}</span>
-                                  <button type="button" class="ib" onClick="{{ fl.onDl }}" aria-label="{{ fl.dlLabel }}" data-tip="Скачать" style="width:28px;height:28px;font-size:16px;"><i class="ri-download-2-line"></i></button>
-                                </span>
-                              </sc-for>
-                            </div>
-                          </sc-if>
-                        </div>
-                      </li>
-                    </sc-for>
-                  </ol>
-                </div>
-              </section>
-            </sc-if>
+            <!-- ═════ Данные заявки и Документы — части общего шаблона ═════ -->
+            <sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="data" hint-size="100%,480px"></dc-import></sc-if>
+            <sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="docs" hint-size="100%,480px"></dc-import></sc-if>
           </div>
         </div>
       </sc-if>
@@ -636,7 +488,14 @@
           </button>
           <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ true }}">
             <div style="padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--stroke);">
-              <div style="font-size:12px;line-height:16px;color:var(--n500);">Внутри ННЦРЗ (заявитель не видит):<br><b style="color:var(--n900);font-weight:500;">{{ ppStage }}</b> · <b style="color:var(--n900);font-weight:500;">{{ ppStatus }}</b></div>
+              <dc-import name="AppCard" part="ppdue" hint-size="100%,46px"></dc-import>
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <span style="font-size:12px;line-height:16px;color:var(--n500);">Примеры</span>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                  <sc-for list="{{ ppDemos }}" as="x" hint-placeholder-count="4"><a class="pp-btn" href="{{ x.href }}" aria-current="{{ x.cur }}" style="{{ x.style }}">{{ x.label }}</a></sc-for>
+                </div>
+              </div>
+              <div style="font-size:12px;line-height:16px;color:var(--n500);padding-top:6px;border-top:1px solid var(--stroke);">Внутри ННЦРЗ (заявитель не видит):<br><b style="color:var(--n900);font-weight:500;">{{ ppStage }}</b> · <b style="color:var(--n900);font-weight:500;">{{ ppStatus }}</b></div>
               <a class="pp-btn" href="{{ ppArmHref }}" style="text-decoration:none;"><i class="ri-hospital-line" style="font-size:15px;color:#4D42E9;flex:0 0 auto;"></i>Открыть в АРМ ННЦРЗ</a>
               <sc-if value="{{ ppHasFk }}" hint-placeholder-val="{{ false }}"><a class="pp-btn" href="{{ ppFkHref }}" style="text-decoration:none;"><i class="ri-team-line" style="font-size:15px;color:#6E3FF3;flex:0 0 auto;"></i>Открыть в АРМ ФК</a></sc-if>
               <sc-for list="{{ ppEvents }}" as="e" hint-placeholder-count="2">
@@ -667,7 +526,18 @@
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script>
-const TABS = [ ['overview', 'Обзор'], ['data', 'Данные заявки'], ['docs', 'Документы'], ['hist', 'История'] ];
+const TABS = [ ['steps', 'Шаги', 'ri-route-line'], ['data', 'Данные заявки', 'ri-file-list-3-line'], ['docs', 'Документы', 'ri-folder-3-line'] ];
+// примеры состояний для панели «Прототип»: первая подходящая заявка организации
+const DEMOS = [
+  ['Ваш ход · оплата', (a, x) => x.action && /^pay/.test(x.L.kind)],
+  ['Ваш ход · замечания', (a, x) => x.action && x.L.kind === 'remarks'],
+  ['Ваш ход · акт', (a, x) => x.action && (x.L.kind === 'avr' || x.L.kind === 'refuse')],
+  ['Ход ННЦРЗ', (a, x) => !x.final && !x.action && x.L.kind !== 'fk'],
+  ['Срок перенесён', (a, x) => !x.final && x.plan && x.plan.hist.length > 1],
+  ['Формулярная комиссия', (a, x) => !x.final && x.L.kind === 'fk'],
+  ['Решение принято', (a, x) => x.final && x.tone === 'green'],
+  ['Отказ', (a, x) => x.final && x.tone === 'red'],
+];
 // аккордеоны «Данных заявки» → разделы dataView()
 const ACCS = [ ['svc', 'Услуга', 'd0'], ['org', 'Заявитель', 'd1'], ['prod', 'Продукция (заявление)', 'd2'], ['dos', 'Досье', 'd3'] ];
 // «Ержанова Дана Болатовна» → «Ержанова Д. Б.»
@@ -676,7 +546,7 @@ const nb = (s) => String(s == null ? '' : s).replace(/№\s+/g, '№ ');
 const initials = (fio) => { const p = String(fio || '').trim().split(/\s+/); return p.length < 2 ? p[0] || '' : p[0] + ' ' + p.slice(1).map(x => x[0] + '.').join(' '); };
 
 class Component extends DCLogic {
-  state = { ready:false, missing:false, denied:false, app:null, tab:'overview', acc:{ svc:true }, now:Date.now(), choice:null, file:null, fileErr:'', choiceErr:false, ansText:'', drag:false, toast:null, ppOpen:false,
+  state = { ready:false, missing:false, denied:false, app:null, tab:'steps', acc:{ svc:true }, now:Date.now(), choice:null, file:null, fileErr:'', choiceErr:false, ansText:'', drag:false, toast:null, ppOpen:false,
     fix:{}, fixErr:{}, fixPop:null };
 
   componentDidMount(){
@@ -1091,9 +961,9 @@ class Component extends DCLogic {
       onDl: () => this.dl(f.name), onView: () => this.toast('ok', 'Документ открыт для просмотра', f.name) };
   }
 
-  // ── переход к форме действия: вкладка «Обзор» и прокрутка ──
+  // ── переход к форме действия: вкладка «Шаги» и прокрутка ──
   goAction(){
-    this.setState({ tab:'overview' });
+    this.setState({ tab:'steps' });
     setTimeout(() => {
       const el = document.getElementById('cd-action'); if(!el) return;
       el.scrollIntoView({ block:'start' });
@@ -1222,85 +1092,93 @@ class Component extends DCLogic {
         emptyIcon: s.denied ? 'ri-lock-2-line' : 'ri-file-search-line',
         emptyTitle: s.denied ? 'Нет доступа к заявке' : 'Заявка не найдена',
         emptyText: s.denied ? 'Заявка подана другой организацией. Чтобы открыть её, выберите эту организацию в шапке кабинета.' : 'Проверьте номер заявки или найдите её в списке.',
-        stages:[], tabs:[], call:{ docs:[] }, docs:[], accs:[], docGroups:[], hist:[], ppEvents:[] };
+        docs:[], hist:[], ppEvents:[], ppDemos:[] };
     }
 
-    const app = s.app, now = s.now;
+    const app = s.app, now0 = s.now;
     const sm = ED.summary(app), S = ED.svcOf(app), P = ED.profileOf(app), me = ED.me();
     const L = ED.last(app);
     const st = ED.statusOf(app.status, app);
-    const V = this.stepView(app, L, now);
-    const at = ED.activeTimer(app, now);
+    const V = this.stepView(app, L, now0);
+    const at = ED.activeTimer(app, now0);
     // «осталось N рабочих дней» в блоке сверху: целые рабочие дни таймера (как «Nд» в «дд:чч:мм:сс»), последний день — 1
     const atT = at && at.step && at.step.timer;
-    const wdLeft = at && atT && !at.overdue ? Math.max(1, Math.floor(ED.workLeft(atT, now) / 864e5)) : 0;
+    const wdLeft = at && atT && !at.overdue ? Math.max(1, Math.floor(ED.workLeft(atT, now0) / 864e5)) : 0;
     const formOpen = !!(V.act || (V.fix && V.fix.editable));
     const actionNow = st.action && !!at && at.owner === 'applicant' && !at.frozen && !at.overdue && formOpen;
     const fv = st.final ? this.finalView(app, V, L, st) : null;
 
-    // ── полоса этапов ──
+    // ── закреплённый блок AppCard: этапы ──
     const cur = ED.stage(app);
     const stages = ED.STAGES.map((label, i) => {
-      const kind = i < cur ? 'done'
-        : i === cur ? (st.final ? (sm.tone === 'green' ? 'win' : app.status === 'Рассмотрение заблокировано' ? 'block' : (sm.tone === 'red' && ED.UNPAID.indexOf(app.status) === -1) ? 'fail' : 'stop') : 'cur')
+      const state = i < cur ? 'done'
+        : i === cur ? (st.final ? (sm.tone === 'green' ? 'win' : app.status === 'Рассмотрение заблокировано' ? 'block' : (sm.tone === 'red' && ED.UNPAID.indexOf(app.status) === -1) ? 'fail' : 'stop') : actionNow ? 'act' : 'cur')
         : (st.final ? 'skip' : 'todo');
       // подпись состояния — о самом этапе (экспертиза, комиссия): женский род
-      const sub = { done:'Пройдена', cur: actionNow ? 'Сейчас · нужно ваше действие' : 'Сейчас', fail: i === 3 ? 'Решение: не включать' : 'Завершена отказом', block:'Заблокирована',
-        win: i === 3 ? 'Решение: включить' : S.id === 'alo' ? 'Пройдена · аналог в перечне' : 'Пройдена · соответствует п. 7', stop:'Прекращена', skip:'Не проводилась', todo:'Впереди' }[kind];
-      const C = { done:['#38C793','#fff','ri-check-line','#38C793','#525866'], cur:['#4D42E9','#fff','', actionNow ? '#F17B2C' : '#4D42E9', actionNow ? '#C2540A' : '#4D42E9'],
-        fail:['#DF1C41','#fff','ri-close-line','#DF1C41','#AF1D38'], block:['#DF1C41','#fff','ri-lock-2-line','#DF1C41','#AF1D38'], win:['#38C793','#fff','ri-award-line','#38C793','#176448'],
-        stop:['#525866','#fff','ri-forbid-line','#868C98','#525866'], skip:['#fff','#525866','','#E2E4E9','#525866'], todo:['#fff','#525866','','#E2E4E9','#525866'] }[kind];
-      return { label, sub, n: C[2] ? '' : String(i + 1), icon: C[2], cur: i === cur && !st.final ? 'step' : 'false',
-        dot:`background:${C[0]};color:${C[1]};${kind === 'todo' || kind === 'skip' ? 'border:1px solid #CDD0D5;' : ''}${kind === 'cur' ? 'animation:mp-pulse 2s ease infinite;' : ''}`,
-        tStyle: kind === 'todo' || kind === 'skip' ? 'color:#525866;' : '',
-        sStyle:`color:${C[4]};${kind === 'cur' || kind === 'win' || kind === 'fail' || kind === 'block' ? 'font-weight:500;' : ''}`,
-        bar:`background:${C[3]};` };
+      const sub = { done:'Пройдена', cur:'Сейчас', act:'Сейчас', fail: i === 3 ? 'Решение: не включать' : 'Завершена отказом', block:'Заблокирована',
+        win: i === 3 ? 'Решение: включить' : S.id === 'alo' ? 'Пройдена · аналог в перечне' : 'Пройдена · соответствует п. 7', stop:'Прекращена', skip:'Не проводилась', todo:'Впереди' }[state];
+      return { label, sub, state };
     });
 
-    // ── блок над вкладками ──
-    const call = { box:'', icBox:'', icon:'', title:'', hasText:false, text:'', hasDue:false, due:'', dueTip:'', dueIcon:'ri-calendar-event-line', hasRemain:false, remain:'', remStyle:'',
-      hasSigner:false, signer:'', hasReason:false, reason:'', hasNext:false, next:'', hasDocs:false, docs:[], hasActs:false, hasGo:false, goLabel:'', onGo:null, hasSecond:false, onSecond:null,
-      hasLink:false, linkHref:'', linkLabel:'', linkTip:'' };
-    const tone = (bg, bd, ic) => ({ box:`background:${bg};border-color:${bd};`, icBox:`color:${ic};` });
+    // ── «Сейчас у» · что сделать · кнопка ──
+    let now;
     if(actionNow){
       const k = L.kind, F = V.fix;
       const pct = k === 'pay80' ? 80 : 20;
-      const text = k === 'pay20' || k === 'pay80'
-        ? (L.reject ? 'ННЦРЗ не подтвердил поступление оплаты — оплатите счёт и прикрепите платёжное поручение повторно.'
-          : S.price ? 'Счёт на ' + ED.money(S.price * pct / 100) + ' — оплатите его и прикрепите платёжное поручение.' : 'Оплатите счёт и прикрепите платёжное поручение.')
-        : k === 'remarks' ? (F ? 'Эксперт ННЦРЗ отметил поля с замечаниями: ' + F.total + '. Исправьте их и отправьте заявку повторно.' : 'Ответьте на замечания эксперта и приложите исправленные документы.')
-        : L.round === 2 ? (k === 'avr' ? 'ННЦРЗ повторно направил заключение и акт — прикрепите подписанный документ.' : 'ННЦРЗ повторно отказал в проведении экспертизы — прикрепите подписанный документ.')
-        : k === 'avr' ? 'Ознакомьтесь с заключением профессиональной экспертизы. Согласны — подпишите акт выполненных работ, не согласны — направьте мотивированный отказ.'
-        : 'ННЦРЗ отказал в проведении профессиональной экспертизы. Согласны — подпишите акт, не согласны — направьте мотивированный отказ.';
+      const what = k === 'pay20' || k === 'pay80'
+        ? (L.reject ? 'ННЦРЗ не подтвердил оплату ' + pct + ' % — оплатите счёт и прикрепите платёжное поручение повторно'
+          : S.price ? 'Оплатите счёт ' + pct + ' % — ' + ED.money(S.price * pct / 100) + ' и прикрепите платёжное поручение' : 'Оплатите счёт и прикрепите платёжное поручение')
+        : k === 'remarks' ? (F ? 'Исправьте поля с замечаниями эксперта: ' + F.total : 'Ответьте на замечания эксперта и приложите исправленные документы')
+        : L.round === 2 ? 'Прикрепите подписанный документ — ННЦРЗ направил его повторно'
+        : k === 'avr' ? 'Подпишите акт выполненных работ или направьте мотивированный отказ'
+        : 'ННЦРЗ отказал в проведении экспертизы: подпишите акт или направьте мотивированный отказ';
       const goLabel = k === 'pay20' || k === 'pay80' ? 'Прикрепить платёжное поручение' : k === 'remarks' ? (F ? 'Исправить поля' : 'Ответить на замечания') : L.round === 2 ? 'Прикрепить документ' : 'Выбрать решение';
-      const tn = at.step && at.step.timer && at.step.timer.note;
-      Object.assign(call, tone('#FEF3EB', '#FFDAC2', '#F17B2C'), { icon:'ri-error-warning-line', title: st.todo || 'Требуется ваше действие', hasText:true, text,
-        hasDue:true, due:'до ' + ED.fmtD(at.deadline), dueTip:'Срок — ' + ED.fmtDT(at.deadline) + ', ' + at.wd + ' ' + ED.wdWord(at.wd) + (tn ? ' (' + tn + ')' : ''),
-        hasRemain:true, remain:wdLeft + ' ' + ED.wdWord(wdLeft), remStyle:`font-weight:600;color:${wdLeft <= 3 ? '#AF1D38' : '#6E330C'};`,
-        hasActs:true, hasGo:true, goLabel, onGo: () => this.goAction() });
+      const acts = [ { label:goLabel, kind:'p', onClick: () => this.goAction() } ];
       if(me.sign === false && me.signer){
         const who = initials(me.signer);
-        Object.assign(call, { hasSigner:true, signer:'Подписать может ' + who + ', ' + String(me.signerPost || '').toLowerCase(), hasSecond:true,
-          onSecond: () => this.toast('ok', 'Передано на подпись: ' + who, '') });
+        acts.push({ label:'Передать на подпись', kind:'s', icon:'ri-quill-pen-line', tip:'Подписать может ' + who + ', ' + String(me.signerPost || '').toLowerCase(), onClick: () => this.toast('ok', 'Передано на подпись: ' + who, '') });
       }
+      now = { tone:'act', who:{ name:'вас', icon:'ri-user-line' }, what, acts };
     } else if(!st.final){
       const fk = L.kind === 'fk';
-      Object.assign(call, { box:'background:#fff;border-color:#E2E4E9;', icBox:'background:#EEF2FF;color:#4D42E9;', icon: fk ? 'ri-team-line' : 'ri-search-eye-line',
-        title:'Заявка рассматривается', hasText:true, text: fk ? 'Рассматривает Формулярная комиссия МЗ РК' : ED.STAGES[cur] + ' · рассматривает ННЦРЗ' });
-      if(at && at.frozen) Object.assign(call, { hasDue:true, dueIcon:'ri-pause-circle-line', due:'Срок ответа приостановлен до решения ННЦРЗ', dueTip:'' });
-      else if(at && !at.overdue) Object.assign(call, { hasDue:true, due:'Срок — до ' + ED.fmtD(at.deadline), dueTip: ED.fmtDT(at.deadline) + ', ' + at.wd + ' ' + ED.wdWord(at.wd), hasRemain:true, remain:wdLeft + ' ' + ED.wdWord(wdLeft), remStyle:`font-weight:500;color:${wdLeft <= 3 ? '#AF1D38' : '#0A0D14'};` });
-      else if(at && at.overdue) Object.assign(call, { hasDue:true, dueIcon:'ri-time-line', due:(at.owner === 'applicant' ? 'Срок ответа истёк ' : 'Срок рассмотрения истёк ') + ED.fmtD(at.deadline), dueTip: ED.fmtDT(at.deadline) });
-    } else if(fv.ok || fv.decision){
-      Object.assign(call, fv.ok ? tone('#EFFAF6', '#CBF5E5', '#38C793') : tone('#FDEDF0', '#F8C9D2', '#DF1C41'), { icon: fv.ok ? 'ri-award-line' : 'ri-close-circle-line', title: fv.title,
-        hasDocs: fv.docs.length > 0, docs: fv.docs });
+      now = { tone:'wait', who:{ name: fk ? 'Формулярной комиссии' : 'ННЦРЗ', icon: fk ? 'ri-team-line' : 'ri-hospital-line' },
+        what: fk ? 'Комиссия рассматривает заключение экспертизы' : 'От вас действий не требуется' };
     } else {
-      const red = st.tone === 'red', newApp = /^Подать новую заявку/.test(fv.next);
-      Object.assign(call, red ? tone('#FDEDF0', '#F8C9D2', '#DF1C41') : tone('#F6F8FA', '#E2E4E9', '#525866'), {
-        icon: fv.variant === 'blocked' ? 'ri-lock-2-line' : red ? 'ri-close-circle-line' : 'ri-forbid-line', title: fv.title,
-        hasReason: !!fv.reason, reason: fv.reason, hasNext: !!fv.next && !newApp, next: fv.next,
-        hasActs: newApp, hasLink: newApp, linkLabel:'Подать новую заявку', linkTip: fv.next !== 'Подать новую заявку' ? fv.next : '',
-        linkHref: (S.id === 'alo' ? 'Паспорт услуги АЛО.dc.html' : 'Паспорт услуги ЕД.dc.html') + (sm.cat === 'mi' ? '?cat=mi' : '') });
+      const red = st.tone === 'red', newApp = /^Подать новую заявку/.test(fv.next || '');
+      const tone = fv.ok ? 'win' : fv.decision ? 'fail' : red ? 'fail' : 'stop';
+      const icon = fv.ok ? 'ri-award-line' : fv.variant === 'blocked' ? 'ri-lock-2-line' : red || fv.decision ? 'ri-close-circle-line' : 'ri-forbid-line';
+      const acts = [];
+      const main = fv.docs[0];
+      if(main) acts.push({ label:'Скачать решение', kind:'s', icon:'ri-download-2-line', tip: main.title, onClick: main.onDl });
+      if(newApp) acts.push({ label:'Подать новую заявку', kind:'p', tip: fv.next !== 'Подать новую заявку' ? fv.next : '',
+        href:(S.id === 'alo' ? 'Паспорт услуги АЛО.dc.html' : 'Паспорт услуги ЕД.dc.html') + (sm.cat === 'mi' ? '?cat=mi' : '') });
+      const what = fv.reason || (fv.ok || fv.decision ? 'Итоговый документ отправлен на ' + P.email : '') || (fv.next && !newApp ? fv.next : '');
+      now = { tone, who:{ label:'', name: fv.title, icon }, what, acts };
     }
+
+    // ── таймеры (КНФ / ЕД / АЛО): активный выделен, неактивный — на паузе ──
+    const CK = ED.clocks(app, now0);
+    const tcell = (label, owner, x) => {
+      const out = { label, owner, state:x.state, value:'', sub:'', tip:'' };
+      if(CK.fk){ out.state = 'off'; out.tip = 'На этапе Формулярной комиссии сроки ННЦРЗ и заявителя не идут'; return out; }
+      if(x.state === 'run'){ out.value = x.value; out.sub = 'до ' + ED.fmtD(x.deadline); out.tip = 'Срок — ' + ED.fmtDT(x.deadline) + ', ' + x.wd + ' ' + ED.wdWord(x.wd) + (x.note ? ' (' + x.note + ')' : ''); }
+      else if(x.state === 'over'){ out.sub = ED.fmtD(x.deadline); out.tip = 'Срок истёк ' + ED.fmtDT(x.deadline); }
+      else if(x.state === 'pause'){ out.value = x.value || ''; out.sub = x.value ? 'на паузе' : ''; out.tip = owner === 'applicant' ? 'Срок заявителя идёт, только пока заявка у вас' : 'Срок ННЦРЗ стоит, пока заявка у вас'; }
+      else if(x.state === 'idle') out.tip = 'Срок ННЦРЗ на этом шаге не установлен';
+      return out;
+    };
+    const timers = [ tcell('Таймер заявителя', 'applicant', CK.applicant), tcell('Таймер эксперта ННЦРЗ', 'nncrz', CK.nncrz) ];
+
+    // ── срок завершения и история пересчётов (п. 13–14) ──
+    const PL = ED.planOf(app);
+    const dHist = PL ? PL.hist.map(h => ({ at:ED.fmtD(h.at), from:ED.fmtD(h.from), to:ED.fmtD(h.to), reason:h.reason })) : [];
+    const lastH = PL && PL.hist.length ? PL.hist[PL.hist.length - 1] : null;
+    const shiftDays = lastH ? Math.round((new Date(lastH.to).setHours(0, 0, 0, 0) - new Date(lastH.from).setHours(0, 0, 0, 0)) / 864e5) : 0;
+    const due = !PL ? null : {
+      label: st.final ? 'Дата завершения' : 'Срок завершения',
+      value: st.final ? ED.fmtD(PL.doneAt) : PL.fk ? 'По итогам ФК' : ED.fmtD(PL.due),
+      tip: st.final ? '' : PL.fk ? 'Дата зависит от заседания Формулярной комиссии' : 'Плановая дата завершения: ' + (15 + S.profWD) + ' рабочих дней с подачи и время ответа заявителя',
+      hist: dHist, base: ED.fmtD(PL.base), baseAt: ED.fmtD(app.sentAt), shift: shiftDays ? '+' + shiftDays + ' дн.' : '' };
 
     // ── Обзор: последний шаг ──
     const final = st.final;
@@ -1308,18 +1186,17 @@ class Component extends DCLogic {
     const TONES = { blue:['#EEF2FF','#C6D0FF','#4D42E9'], teal:['#EBFAFF','#C2EFFF','#35B9E9'], green:['#EFFAF6','#CBF5E5','#38C793'], red:['#FDEDF0','#F8C9D2','#DF1C41'], orange:['#FEF3EB','#FFDAC2','#F17B2C'], purple:['#EEEBFF','#CAC2FF','#6E3FF3'], gray:['#F6F8FA','#E2E4E9','#525866'] };
     const nt = N ? TONES[N.tone] || TONES.gray : TONES.gray;
     const A = final ? null : V.act, F = final ? null : V.fix, Cn = final ? null : V.concl;
-    const stepDocs = final ? (fv.ovDocs || []) : (V.docs || []);
+    const stepDocs = final ? fv.docs.concat(fv.ovDocs || []) : (V.docs || []);
     const stepReply = final ? null : V.reply;
     const stepSessions = final ? null : V.sessions;
     const ovParas = final ? fv.paras : [];
-    const ovMail = !!(final && fv.mail && (fv.ok || fv.decision));
+    // письмо с итоговым документом — в строке «Сейчас у» закреплённого блока (п. 9: без повтора в шаге)
+    const ovMail = false;
     const mailRec = ovMail ? ED.mailOf(app.num, fv.ok ? 'ok' : 'no') : null;
     const noteMail = N && N.mail ? N.mail : null, conclMail = Cn && Cn.mail ? Cn.mail : null;
     const hasStepBody = !!(N || ovParas.length || ovMail || Cn || (stepSessions && stepSessions.length) || stepDocs.length || stepReply || A);
     const again = L.round === 2 && !(S.splitUnpaid && (L.kind === 'pay20' || L.kind === 'pay80'));
     const stepAt = L.issued || L.at;
-    // тикающий срок «дд:чч:мм:сс» (UC) — только в карточке шага на «Обзоре»; в блоке сверху — рабочие дни
-    const stepTimerOn = !!(!final && at && !at.frozen && !at.overdue && at.step === L);
     // сведения шага слева, форма действия справа (на широком экране); без формы — одна колонка
     const hasInfo = !!(N || ovParas.length || ovMail || Cn || (stepSessions && stepSessions.length) || stepDocs.length || stepReply);
 
@@ -1334,40 +1211,47 @@ class Component extends DCLogic {
 
     // ── вкладки ──
     const DV = this.docsView(app, actionNow && (L.kind === 'refuse' || L.kind === 'avr'), st, fv);
-    const n = TABS.length;
-    const goTab = (id, focus) => { this.setState({ tab:id }); if(focus) setTimeout(() => { const el = document.getElementById('cd-tab-' + id); if(el) el.focus(); }, 0); };
-    const tabs = TABS.map(([id, label], i) => ({ id:'cd-tab-' + id, label, sel: s.tab === id, ti: s.tab === id ? 0 : -1,
-      hasCount: id === 'docs' && DV.total > 0, count: DV.total,
-      onClick: () => goTab(id),
-      onKey: (e) => { let j = -1; if(e.key === 'ArrowRight') j = (i + 1) % n; else if(e.key === 'ArrowLeft') j = (i - 1 + n) % n; else if(e.key === 'Home') j = 0; else if(e.key === 'End') j = n - 1;
-        if(j < 0) return; e.preventDefault(); goTab(TABS[j][0], true); } }));
-    const accs = s.tab === 'data' ? ACCS.map(([id, title, key]) => {
-      const open = !!s.acc[id];
-      return { hid:'cd-acc-' + id, bid:'cd-accb-' + id, title, open, cards: open ? this.dataView(app, key) : [],
-        toggle: () => this.setState({ acc:{ ...s.acc, [id]: !open } }) };
-    }) : [];
+    const W = (wrap) => /cd-full/.test(wrap) ? 'full' : /cd-span2/.test(wrap) ? '2' : '';
+    const data = s.tab === 'data' ? ACCS.map(([id, title, key]) => ({ id, title, open: id === 'svc',
+      cards: this.dataView(app, key).map(c => ({ title: c.hasTitle ? c.title : '', tip: c.desc,
+        groups: c.groups.map(g => ({ head: g.head, rows: g.rows.map(r => r.isFile ? { label:r.label, files:r.files, w:W(r.wrap) } : { label:r.label, value: r.value === '—' ? '' : r.value, w:W(r.wrap) }) })) })) })) : [];
+    const docs = s.tab === 'docs' ? DV.groups.map(g => ({ id: g.hid.replace('cd-dg-', ''), title:g.title, empty:g.empty, emptyIcon:g.emptyIcon,
+      items: g.items.map(d => ({ ...d, onView: d.hasView ? d.onView : null })) })) : [];
+    const HV = s.tab === 'steps' ? this.histView(app) : [];
+    const curH = HV[0] || null;
+    const tabs = TABS.map(([id, label, icon]) => ({ id, label, icon, count: id === 'docs' ? DV.total : 0 }));
+
+    // модель общего шаблона: шапка · закреплённый блок · вкладки · данные · документы
+    window.mpCard = {
+      mode:'applicant',
+      crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html' }, { label:'Заявка № ' + app.num } ],
+      title:'Заявка № ' + app.num, badge: ED.badge(app.status, app),
+      meta:[ { text: ED.SVC_SHORT[sm.svc] || sm.svcShort, tip: sm.svcName }, { text: sm.catShort, tip: sm.catLong }, { text: sm.trade || '—', strong:true }, { text:'Подана ' + ED.fmtD(app.sentAt) } ],
+      stages, now, timers, due, final: st.final,
+      tabs, tab: s.tab, onTab: (id) => this.setState({ tab:id }), panelId:'cd-panel',
+      data, docs,
+    };
+    Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-card')));
 
     // ── панель прототипа ──
     const evIcon = { ok:['ri-checkbox-circle-line','#2D9F75'], bad:['ri-close-circle-line','#DF1C41'], warn:['ri-timer-flash-line','#C2540A'], neutral:['ri-arrow-right-circle-line','#4D42E9'] };
     const ppEvents = ED.events(app).map(e => ({ label:e.label, icon:evIcon[e.tone][0], iconStyle:`font-size:15px;color:${evIcon[e.tone][1]};flex:0 0 auto;`,
       onClick: () => { if(e.ev === 'expire'){ ED.expireSoon(app.num); this.toast('ok', 'Срок истечёт через 3 секунды', ''); return; } ED.apply(app.num, e.ev); } }));
     const failOn = ED.fail();
+    const pool = ED.list().map(a => { const x = ED.statusOf(a.status, a); const La = ED.last(a); return { a, x:{ L:La || {}, final:x.final, tone:x.tone, plan:ED.planOf(a), action: !!(x.action && La && La.timer && La.timer.owner === 'applicant' && !La.expired) } }; }).filter(p => p.x.L && p.x.L.kind);
+    const ppDemos = DEMOS.map(([label, ok]) => { const p = pool.find(q => ok(q.a, q.x)); return p ? { label, num:p.a.num } : null; }).filter(Boolean)
+      .map(d => ({ label:d.label, href:'Карточка заявки ЕД.dc.html?n=' + d.num, cur: d.num === app.num ? 'page' : 'false',
+        style: d.num === app.num ? 'height:26px;background:#EEF2FF;border-color:#C6D0FF;color:#312D86;' : 'height:26px;' }));
 
     return {
       ...base, loading:false, hasEmpty:false, ok:true,
-      num: app.num, badge: ED.badge(app.status, app),
-      svcShort: ED.SVC_SHORT[sm.svc] || sm.svcShort, svcName: sm.svcName,
-      catShort: sm.catShort, catLong: sm.catLong,
-      trade: sm.trade || '—', sent: ED.fmtD(app.sentAt),
-      stages, call,
+      panelBy:'acx-tab-' + s.tab,
+      isSteps: s.tab === 'steps', isData: s.tab === 'data', isDocs: s.tab === 'docs',
 
-      tabs, panelBy:'cd-tab-' + s.tab,
-      isOverview: s.tab === 'overview', isData: s.tab === 'data', isDocs: s.tab === 'docs', isHist: s.tab === 'hist',
-
-      // Обзор
+      // Шаги: текущий шаг
+      curCls: 'acx-step acx-step-cur' + (actionNow ? ' acx-o' : ''), curDot: curH ? curH.dot : '', curIcon: curH ? curH.icon : '',
+      hasNowLabel: !final, nowLabel: actionNow ? 'Ваш ход' : 'Текущий шаг', nowCls: 'acx-step-now' + (actionNow ? ' acx-o' : ''),
       stepTitle: this.titleOf(app, L) + (again ? ' · повторно' : ''), hasStepDate: !!stepAt, stepDate: stepAt ? ED.fmtDT(stepAt) : '', stepDateTip:'Дата и время шага',
-      hasStepTimer: stepTimerOn, stepTimer: stepTimerOn ? 'Осталось ' + at.text : '', stepTimerTip: stepTimerOn ? 'Срок — ' + ED.fmtDT(at.deadline) + ', ' + at.wd + ' ' + ED.wdWord(at.wd) : '',
-      stepTimerStyle:`display:inline-flex;align-items:center;gap:6px;font-weight:500;color:${wdLeft <= 3 ? '#AF1D38' : '#0A0D14'};`,
       hasNoteTip: !!(N && N.tip), noteTip: N && N.tip ? N.tip : '',
       hasStepBody,
       hasNote: !!N, noteTitle: N ? N.title : '', noteParas: N ? N.paras : [], noteIcon: N ? N.icon : '',
@@ -1379,8 +1263,8 @@ class Component extends DCLogic {
       hasConcl: !!Cn, conclNum: Cn ? Cn.num : '', conclDate: Cn ? Cn.date : '', conclText: Cn ? Cn.text : '', conclDocs: Cn ? Cn.docs : [],
       hasConclMail: !!conclMail, conclMail: conclMail ? 'Уведомление отправлено на ' + conclMail.email : '', conclMailTip: conclMail ? 'Текст письма: ' + conclMail.text : '', conclMailAria: conclMail ? 'Уведомление отправлено на ' + conclMail.email + '. ' + conclMail.text : '',
       hasSessions: !!(stepSessions && stepSessions.length), sessions: stepSessions || [],
-      hasInfo, stepBodyCls: 'bzc-card-b cd-body' + (hasInfo && A ? ' cd-split' : ''),
-      hasDocs: stepDocs.length > 0, docs: stepDocs, docsTitle: final ? 'Документы ННЦРЗ' : V.docsTitle, hasDocsTitle: !!(final || V.docsTitle),
+      hasInfo, stepBodyCls: 'cd-body' + (hasInfo && A ? ' cd-split' : ''),
+      hasDocs: stepDocs.length > 0, docs: stepDocs, docsTitle: final ? (fv.docs.length ? 'Итоговые документы' : 'Документы ННЦРЗ') : V.docsTitle, hasDocsTitle: !!(final || V.docsTitle),
       hasReply: !!stepReply, replyTitle: stepReply ? stepReply.title : '', replyFiles: stepReply ? stepReply.files || [] : [],
       hasReplyText: !!(stepReply && stepReply.text), replyText: stepReply ? stepReply.text || '' : '',
       hasReplyChip: !!(stepReply && stepReply.chip), replyChipLabel: stepReply && stepReply.chip ? stepReply.chip[0] : '',
@@ -1409,10 +1293,9 @@ class Component extends DCLogic {
       fixSend: () => this.fixSend(app, L),
       closeFixPop: () => this.setState({ fixPop:null }),
 
-      // Данные заявки · Документы · История
-      accs,
-      docGroups: s.tab === 'docs' ? DV.groups : [],
-      hist: s.tab === 'hist' ? this.histView(app) : [],
+      // Шаги: пройденные шаги, новые сверху
+      hist: HV.slice(1),
+      ppDemos,
 
       ppOpen: s.ppOpen, ppToggle: () => this.setState({ ppOpen:!s.ppOpen }), ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
       ppBox:`width:${s.ppOpen ? '300px' : 'max-content'};max-width:calc(100vw - 32px);background:#fff;border:1px solid #E2E4E9;border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;`,

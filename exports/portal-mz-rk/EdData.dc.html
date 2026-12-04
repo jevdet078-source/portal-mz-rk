@@ -481,6 +481,81 @@ const ED = (() => {
     return { step:src, owner:t.owner, wd:t.wd, deadline:t.deadline, remaining, frozen: t.frozen != null, overdue: remaining <= 0 && t.frozen == null, text: fmtRemain(remaining > 0 ? workLeft(t, now) : 0) };
   };
 
+  // ── Два таймера карточки (доработки 04.12.2026, п. 13): заявителя и эксперта ННЦРЗ ──
+  // state: run — идёт (ход этой стороны) · over — истёк · pause — на паузе (value — замороженный остаток, если есть) ·
+  // idle — ещё не запущен (ход ННЦРЗ без срока: подтверждение оплаты, рассмотрение возражения) · off — не идёт (ФК, итог)
+  const clocks = (app, now) => {
+    now = now || Date.now();
+    const out = { applicant:{ state:'off' }, nncrz:{ state:'off' }, owner:'', fk:false };
+    if(!app || !app.steps.length || app.status === 'Черновик') return out;
+    const L = last(app);
+    const st = statusOf(app.status, app);
+    if(st.final) return out;
+    if(L.kind === 'fk'){ out.owner = 'fk'; out.fk = true; return out; }
+    const val = (t) => fmtRemain(Math.max(0, workLeft(t, now)));
+    const run = (t) => { const r = remainOf(t, now); return r > 0 ? { state:'run', value:val(t), deadline:t.deadline, wd:t.wd, note:t.note || '' } : { state:'over', value:fmtRemain(0), deadline:t.deadline, wd:t.wd }; };
+    const frozen = (t) => t && t.frozen != null ? { state:'pause', value:fmtRemain(t.frozen) } : { state:'pause' };
+    const t = L.timer;
+    if(t && t.owner === 'applicant'){
+      out.owner = 'applicant';
+      out.applicant = run(t);
+      const src = L.resumeFrom ? app.steps.find(x => x.id === L.resumeFrom) : null;
+      out.nncrz = frozen(src && src.timer);
+    } else if(t){
+      out.owner = 'nncrz';
+      out.nncrz = run(t);
+      out.applicant = { state:'pause' };
+    } else {
+      // ход ННЦРЗ без собственного срока; у возражения — замороженный остаток срока заявителя
+      out.owner = 'nncrz';
+      const f = L.frozenFrom ? app.steps.find(x => x.id === L.frozenFrom) : null;
+      out.applicant = frozen(f && f.timer);
+      out.nncrz = { state:'idle' };
+    }
+    return out;
+  };
+
+  // ── Плановая дата завершения и история пересчётов (п. 13–14) ──
+  // Норматив: нулевая (5) + первичная (5) + профессиональная (profWD) + подготовка документов (5) рабочих дней с подачи.
+  // Время, пока заявка у заявителя (оплата, доработка, ответ по акту), сдвигает плановую дату на столько же рабочих дней —
+  // запись в истории появляется в день ответа заявителя. Итог — фактическая дата завершения.
+  const PLAN_WHY = { pay20:'Ожидание оплаты', pay80:'Ожидание оплаты', remarks:'Доработка заявки', refuse:'Ожидание ответа по акту', avr:'Ожидание ответа по акту' };
+  const wdBetween = (from, to) => { let n = 0; const d = new Date(from); d.setHours(0, 0, 0, 0); const end = new Date(to); end.setHours(0, 0, 0, 0); while(d.getTime() < end.getTime()){ d.setDate(d.getDate() + 1); if(isWork(d)) n++; } return n; };
+  const planOf = (app) => {
+    if(!app || !app.sentAt) return null;
+    const S = svcOf(app);
+    const build = (b) => {
+      let due = b;
+      const hist = [];
+      app.steps.forEach(s => {
+        if(!s.timer || s.timer.owner !== 'applicant' || !PLAN_WHY[s.kind] || s.expired) return;
+        const end = s.timer.frozen != null ? null : s.timer.stopped;
+        const from = s.issued || (s.timer && s.timer.start);
+        if(end == null || from == null) return;
+        const n = wdBetween(from, end);
+        if(n <= 0) return;
+        const to = endWD(due, n);
+        hist.push({ at:end, from:due, to, reason:PLAN_WHY[s.kind], days:n });
+        due = to;
+      });
+      return { due, hist };
+    };
+    let base = endWD(app.sentAt, 5 + 5 + S.profWD + 5);
+    let r = build(base);
+    const st = statusOf(app.status, app);
+    const L = last(app);
+    // плановая дата не раньше идущего срока ННЦРЗ + оставшиеся этапы (норматив считается от фактического хода)
+    const t = L && L.timer;
+    if(!st.final && t && t.owner === 'nncrz' && t.stopped == null && t.deadline){
+      const rest = L.kind === 'wait' && L.phase === 'prof' ? 5 : L.kind === 'wait' ? S.profWD + 5 : 5 + S.profWD + 5;
+      const cand = endWD(t.deadline, rest);
+      if(cand > r.due){ base = endWD(base, wdBetween(r.due, cand)); r = build(base); }
+    }
+    const due = r.due, hist = r.hist;
+    const doneAt = st.final ? (L && (L.at || L.issued)) || app.updated : null;
+    return { base, due, hist, final: st.final, doneAt, fk: !!(L && L.kind === 'fk' && !st.final) };
+  };
+
   // Макроэтап для шкалы в карточке: 0 нулевая · 1 первичная · 2 профессиональная · 3 ФК
   const stage = (app) => {
     let st = 0;
@@ -1144,7 +1219,7 @@ const ED = (() => {
     KEY, NKEY, SERVICE, SERVICE_TYPE, PRICE, PROVIDER, PROFILE, DICT, SCHEMA, FILTER, TONE, ST, EXT, LIMIT, FAIL_MSG,
     dossier, list, listAll, meta, get, put, remove, newApp, newReg, blankForm, validate, stepDone, apply, mutate, mutateAll, events, expireSoon, tick,
     ORGS, orgOf, logPush, endWD, addWDEnd: endWD, fast: fastNow, setFast, FAST_MS, isWork,
-    activeTimer, stage, badge, toneOf, summary, last, lastOf, markRead, readN, writeN, notifs:readN, NOTIF, mailOf,
+    activeTimer, clocks, planOf, stage, badge, toneOf, summary, last, lastOf, markRead, readN, writeN, notifs:readN, NOTIF, mailOf,
     fmtD, fmtT, fmtDT, parseD, addWD, wdWord, fmtRemain, workLeft, money, fileSize, ext, checkFile, phoneOk,
     session, fail, setFail, reset, emit, invalidate,
   };

@@ -41,7 +41,7 @@ async function open(file, { hash = '', w = 1440, h = 900 } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid)\.dc\.html$/;
 let ok = 0;
 for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);
@@ -130,9 +130,9 @@ await scenario('Кабинет бизнеса: главная → «Мои за�
   if (/Мои процессы/.test(list)) throw new Error('в «Моих заявках» осталось «Мои процессы»');
   errs.push(...errors); await page.close();
   ({ page, errors } = await open('Карточка заявки ЕД.dc.html?n=0000129')); await wait(3000);
-  need(await bodyText(page), ['Обзор', 'Данные заявки', 'Документы', 'История', 'Нулевая экспертиза'], 'карточка 0000129'); errs.push(...errors); await page.close();
+  need(await bodyText(page), ['Шаги', 'Данные заявки', 'Документы', 'Таймер заявителя', 'Нулевая экспертиза'], 'карточка 0000129'); errs.push(...errors); await page.close();
   ({ page, errors } = await open('Процесс.dc.html', { hash: '#ls' })); await wait(3000);
-  need(await bodyText(page), ['Обзор', 'Документы', 'История', '7040547'], 'Процесс'); errs.push(...errors); await page.close();
+  need(await bodyText(page), ['Шаги', 'Документы', '7040547'], 'Процесс'); errs.push(...errors); await page.close();
   ({ page, errors } = await open('Мои процессы.dc.html')); await wait(3000);
   const to = decodeURIComponent(page.url()); errs.push(...errors); await page.close();
   if (!/Мои заявки\.dc\.html/.test(to)) throw new Error('«Мои процессы» не перенаправили: ' + to);
