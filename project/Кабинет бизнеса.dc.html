@@ -13,6 +13,7 @@
       все — «Мои заявки» → вкладка «Требуют действия». Нет задач — короткое пустое состояние.
     • «Услуги» — карточками: короткое название, одна строка пояснения, переход в паспорт услуги
       (полное официальное название — в паспорте). «Единое окно» открывает окно выбора вида услуги (ServiceKinds).
+      Карточки — общий компонент TileGrid (доработки 04.12.2026: тот же вид, что в перечнях услуг кабинетов).
     • Незавершённая подача с портала (mp-pending-service) — плашка «Продолжить подачу».
     • «Помощь» (Figma 5787:107798) — документы и видеоинструкции.
   Данные задач — EdData (ЕД / АЛО, демо КНФ и цен, композитные услуги) текущей организации (mp-biz-org).
@@ -54,15 +55,7 @@
   .tk > i{font-size:20px;color:var(--n500);flex:0 0 auto;}
   .hm-none{display:flex;align-items:center;gap:10px;padding:16px 20px;background:#fff;border:1px solid var(--stroke);border-radius:16px;font-size:15px;line-height:22px;color:var(--n900);}
 
-  /* услуги */
-  .hm-svcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;}
-  .sv{display:flex;flex-direction:column;gap:4px;padding:16px 20px;min-height:96px;background:#fff;border:1px solid var(--stroke);border-radius:16px;text-decoration:none;color:inherit;text-align:left;font-family:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s;}
-  .sv:hover{border-color:var(--primary-light);box-shadow:0 4px 12px rgba(10,13,20,.04);}
-  .sv-t{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;color:var(--n900);}
-  .sv-t i{font-size:18px;line-height:24px;color:var(--n500);flex:0 0 auto;transition:color .15s,transform .15s;}
-  .sv:hover .sv-t i{color:var(--primary);transform:translateX(2px);}
-
-  .tk:focus-visible,.sv:focus-visible,.hm-link:focus-visible,.hm-tab:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .tk:focus-visible,.hm-link:focus-visible,.hm-tab:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
   .hm-tab{transition:color .15s;}
   .hm-tab:hover{color:#0A0D14 !important;}
   @media (max-width:1023px){ .hm-main{padding:20px 24px 64px;} }
@@ -127,23 +120,8 @@
         </sc-if>
       </section>
 
-      <!-- Услуги -->
-      <section class="hm-sec" aria-labelledby="hm-svc-h">
-        <div class="hm-sec-h">
-          <h2 id="hm-svc-h" class="bz-h2">Услуги</h2>
-          <a class="hm-link" href="Услуги.dc.html?cat=pharma">Все услуги<i class="ri-arrow-right-s-line"></i></a>
-        </div>
-        <div class="hm-svcs">
-          <sc-for list="{{ svcs }}" as="v" hint-placeholder-count="6">
-            <sc-if value="{{ v.isLink }}" hint-placeholder-val="{{ true }}">
-              <a class="sv" href="{{ v.href }}"><span class="sv-t">{{ v.title }}<i class="ri-arrow-right-line" aria-hidden="true"></i></span><span class="bz-meta">{{ v.text }}</span></a>
-            </sc-if>
-            <sc-if value="{{ v.isBtn }}" hint-placeholder-val="{{ false }}">
-              <button type="button" class="sv" onClick="{{ v.onClick }}" aria-haspopup="dialog"><span class="sv-t" style="width:100%;">{{ v.title }}<i class="ri-arrow-right-line" aria-hidden="true"></i></span><span class="bz-meta">{{ v.text }}</span></button>
-            </sc-if>
-          </sc-for>
-        </div>
-      </section>
+      <!-- Услуги — карточки общего TileGrid (те же, что в перечнях услуг кабинетов) -->
+      <dc-import name="TileGrid" bus="mpBizHome" hint-size="100%,330px"></dc-import>
 
       <!-- Помощь -->
       <section class="hm-sec" aria-labelledby="hm-help-h">
@@ -214,6 +192,11 @@ class Component extends DCLogic {
     try { const p = localStorage.getItem('mp-pending-service'); if(p) this.setState({ pending:p }); } catch(e){}
     this._up = () => this.setState({ v: this.state.v + 1 });
     ['mp-ed-ready', 'mp-ed-change', 'mp-biz-org-change'].forEach(n => window.addEventListener(n, this._up));
+    window.mpBizHome = { title:'Услуги', level:2, search:false, link:{ label:'Все услуги', href:'Услуги.dc.html?cat=pharma' }, min:300,
+      items: SVCS.map(v => v.kinds
+        ? { title:v.title, desc:v.text, dialog:true, onClick:(e) => window.dispatchEvent(new CustomEvent('mp-svc-kinds-open', { detail:{ opener: e && e.currentTarget } })) }
+        : { title:v.title, desc:v.text, href:v.href }) };
+    window.dispatchEvent(new CustomEvent('mp-tiles'));
   }
   componentWillUnmount(){ ['mp-ed-ready', 'mp-ed-change', 'mp-biz-org-change'].forEach(n => window.removeEventListener(n, this._up)); }
 
@@ -259,8 +242,6 @@ class Component extends DCLogic {
         dueStyle: soon || (t.due != null && t.due < now) ? 'color:#AF1D38;font-weight:500;' : '' };
     });
 
-    const svcs = SVCS.map(v => ({ title:v.title, text:v.text, href:v.href || '', isLink: !v.kinds, isBtn: !!v.kinds,
-      onClick: (e) => { window.dispatchEvent(new CustomEvent('mp-svc-kinds-open', { detail:{ opener: e && e.currentTarget } })); } }));
 
     const helpTabs = [ { id:'docs', label:'Скачать документы' }, { id:'videos', label:'Видео-инструкции' } ].map(t => {
       const on = s.helpTab === t.id;
@@ -277,7 +258,7 @@ class Component extends DCLogic {
       allHref: all.length ? 'Мои заявки.dc.html?tab=action' : 'Мои заявки.dc.html',
       allLabel: all.length > MAX_TASKS ? 'Показать все' : 'Мои заявки',
 
-      svcs, helpTabs,
+      helpTabs,
       docs: [1,2,3].map(() => ({ name:'Руководство пользователя.pdf', onClick:noop })),
       videos: [1,2,3,4].map(() => ({ title:'Инструкция по работе с системой', onClick:noop })),
       isDocs: s.helpTab === 'docs', isVideos: s.helpTab === 'videos',
