@@ -193,7 +193,7 @@ const GROUPS = [
     'АРМ ННЦРЗ', 'АРМ НЦЭЛС', 'Карточка заявки ННЦРЗ', 'АРМ ФК', 'Создание комиссии', 'Комиссия ФК' ] },
   { title: 'Кабинеты гражданина и врача', desc: '', icon: 'ri-user-heart-line', pages: [ 'Личный кабинет', 'Личная медицинская карта', 'Просмотр ЭПЗ', 'Эпикриз', 'Управление доступами к ЭПЗ', 'Профиль гражданина', 'Моя семья', 'ЭПЗ ребёнка', 'Услуги гражданина', 'Паспорт услуги прикрепления', 'Прикрепление к поликлинике', 'Мои заявки гражданина', 'Заявка на прикрепление', 'Уведомления гражданина', 'Журнал сессий', 'Профиль врача', 'Кабинет врача' ] },
   { title: 'Компоненты', desc: 'Общие блоки и витрины компонентов дизайн-системы', icon: 'ri-shapes-line', pages: [
-    'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'ChildEpzData', 'AttachData', 'CitizenBell',
+    'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'TileGrid', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'ChildEpzData', 'AttachData', 'CitizenBell',
     'HomeData', 'PortalHeader', 'PortalFooter', 'SearchBox', 'AiPanel', 'HomeFaq', 'HomeNews', 'Splash', 'ThemeKit', 'HomeArt', 'HomeBanners', 'HomeAssist',
     'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'UserProfile' ] },
 ];
