@@ -140,7 +140,7 @@
                         <div style="font-size:14px;line-height:20px;font-weight:500;">{{ b.label }}<span style="color:var(--red);">{{ b.star }}</span></div>
                         <div style="display:flex;gap:16px;flex-wrap:wrap;">
                           <sc-for list="{{ b.options }}" as="o" hint-placeholder-count="2">
-                            <button class="rad-{{ o.cls }}" onClick="{{ o.onClick }}" style="display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);cursor:pointer;"><span style="{{ o.dotStyle }}"></span>{{ o.label }}</button>
+                            <button class="{{ o.radCls }}" onClick="{{ o.onClick }}" style="display:flex;align-items:center;gap:8px;padding:0;border:none;background:none;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);cursor:pointer;"><span style="{{ o.dotStyle }}"></span>{{ o.label }}</button>
                           </sc-for>
                         </div>
                       </div>
@@ -228,6 +228,29 @@
   </div>
 
   <!-- Отправка после подписи ЭЦП (окно подписи — общий EdSign) -->
+  <!-- Выход без сохранения — как в мастере ЕД (общая оболочка мастеров, этап 3) -->
+  <sc-if value="{{ leave }}" hint-placeholder-val="{{ false }}">
+    <div onKeyDown="{{ leaveKey }}" style="position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;">
+      <div onClick="{{ stay }}" style="position:absolute;inset:0;background:rgba(10,13,20,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:mp-fade .15s ease;"></div>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="lv-title" aria-describedby="lv-text" style="position:relative;width:420px;max-width:100%;background:#fff;border-radius:20px;box-shadow:0 16px 40px -8px rgba(10,13,20,.16);padding:20px;display:flex;flex-direction:column;gap:16px;animation:mp-slidein .18s ease;">
+        <div style="display:flex;gap:14px;align-items:flex-start;">
+          <div style="width:40px;height:40px;border-radius:50%;background:#FEF3EB;display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-error-warning-line" style="font-size:20px;color:#F17B2C;"></i></div>
+          <div style="display:flex;flex-direction:column;gap:4px;padding-top:2px;">
+            <div id="lv-title" style="font-size:16px;line-height:24px;font-weight:500;letter-spacing:-.011em;">Выйти без сохранения?</div>
+            <div id="lv-text" style="font-size:14px;line-height:20px;color:#525866;">Изменения в заявке не сохранены и будут потеряны.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button type="button" class="acx-btn acx-btn-p" onClick="{{ saveAndLeave }}" style="width:100%;justify-content:center;"><i class="ri-save-3-line" style="font-size:18px;"></i>Сохранить черновик и выйти</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="acx-btn acx-btn-s" onClick="{{ stay }}" autoFocus="{{ true }}" style="flex:1;justify-content:center;">Продолжить заполнение</button>
+            <button type="button" class="acx-btn acx-btn-g" onClick="{{ leaveNow }}" style="flex:1;justify-content:center;color:#DF1C41;">Выйти</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
   <sc-if value="{{ sending }}" hint-placeholder-val="{{ false }}">
     <div role="status" style="position:fixed;inset:0;z-index:130;background:rgba(10,13,20,.32);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:mp-fade .15s ease;">
       <span style="width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;animation:mp-spin .8s linear infinite;"></span>
@@ -250,15 +273,17 @@ const PAY = {
   mi: [ ['IFR-223456781', ''], ['IFR-223456782', '6640547'], ['IFR-223456783', ''], ['IFR-223456784', '6640548'] ],
 };
 const NUM = '000001';
-const SVC = { ls:{ trade:'Хилак форте', short:'Регистрация цены производителя ЛС', name:'Регистрация цены производителя лекарственного средства', cat:'ЛС', catLong:'Лекарственные средства' },
-              mi:{ short:'Регистрация цены производителя МИ', name:'Регистрация цены производителя медицинского изделия', cat:'МИ', catLong:'Медицинские изделия' } };
+const SVC = { ls:{ trade:'Хилак форте', short:'Регистрация цены производителя', name:'Регистрация цены производителя лекарственного средства', cat:'ЛС', catLong:'Лекарственные средства' },
+              mi:{ short:'Регистрация цены производителя', name:'Регистрация цены производителя медицинского изделия', cat:'МИ', catLong:'Медицинские изделия' } };
 // этапы — как в карточке заявки на цену (Карточка заявки, RU_STAGES): первый этап «Подача заявки» идёт сейчас
 const STAGES = [ 'Экспертиза цены', 'Решение' ];
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    this.state = { id:'ls', step:0, maxStep:0, tried:false, payReq:false, payNum:'', payOpen:false, ru:null, ptype:null, toast:null, draftAt:'', sending:false };
+    this.state = { id:'ls', step:0, maxStep:0, tried:false, payReq:false, payNum:'', payOpen:false, ru:null, ptype:null, toast:null, draftAt:'', sending:false, leave:false, leaveTo:'' };
+    this.state.savedSig = this.sig(this.state);
   }
+  sig(s){ return [ s.payNum, s.ru, s.ptype ].join('|'); }
   componentDidMount(){
     this._esc = (e) => { if(e.key === 'Escape' && this.state.payOpen) this.setState({ payOpen:false }); };
     window.addEventListener('keydown', this._esc);
@@ -283,8 +308,18 @@ class Component extends DCLogic {
     try { if(localStorage.getItem('mp-pending-service') === 'price-' + id) localStorage.removeItem('mp-pending-service'); } catch(e){}
     // старые адреса отправленной заявки (#ls-result / #mi-result) — единая карточка заявки (AppCard, доработки 04.12.2026)
     if(/-result$/.test(h)){ location.replace('Карточка заявки.dc.html?n=' + NUM + '&cat=' + id); return; }
-    this.setState({ id, step:0, maxStep:0, tried:false, payReq:false, payNum:'', payOpen:false, ru:null, ptype:null, draftAt:'' });
+    this.setState({ id, step:0, maxStep:0, tried:false, payReq:false, payNum:'', payOpen:false, ru:null, ptype:null, draftAt:'', leave:false, savedSig:this.sig({ payNum:'', ru:null, ptype:null }) });
     window.scrollTo(0, 0);
+  }
+  // уход из мастера: при несохранённых изменениях — то же окно, что в ЕД
+  isDirty(){ return this.sig(this.state) !== this.state.savedSig; }
+  requestLeave(to){ if(this.isDirty()) this.setState({ leave:true, leaveTo:to }); else location.href = to; }
+  leaveVals(){
+    const s = this.state, to = s.leaveTo || 'Мои заявки.dc.html';
+    return { leave: !!s.leave, stay: () => this.setState({ leave:false }),
+      leaveKey: (e) => { if(e.key === 'Escape') this.setState({ leave:false }); },
+      leaveNow: () => { location.href = to; },
+      saveAndLeave: () => { this.setState({ leave:false, savedSig:this.sig(s), draftAt:this.now() }); location.href = to; } };
   }
   toast(kind, title, text){
     clearTimeout(this._t2);
@@ -498,8 +533,8 @@ class Component extends DCLogic {
         alertTextStyle: b.title ? 'color:#525866;' : 'color:#0A0D14;',
         gridStyle:`display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;${b.alignEnd ? 'align-items:end;' : ''}`,
         fields:(b.fields || []).map(fv),
-        optsStyle:`display:flex;gap:12px;${b.stack ? 'flex-direction:column;align-items:flex-start;' : 'flex-wrap:wrap;'}`,
-        options:(b.options || []).map(o => ({ label:o.label, cls: o.onClick && !o.disabled ? 'opt' : '', selAttr: o.sel ? '1' : '0', onClick:o.onClick || noop, showTick: b.kind === 'check' && !!o.sel,
+        optsStyle:`display:flex;gap:12px;${b.stack ? 'flex-direction:column;align-items:stretch;' : 'flex-wrap:wrap;'}`,
+        options:(b.options || []).map(o => ({ label:o.label, cls: o.onClick && !o.disabled ? 'opt' : '', radCls: o.onClick && !o.disabled ? 'rad-opt' : '', selAttr: o.sel ? '1' : '0', onClick:o.onClick || noop, showTick: b.kind === 'check' && !!o.sel,
           dotStyle: b.kind === 'check' ? dotCheck(o) : dotRadio(o),
           cardStyle:`display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:12px;background:#fff;border:1px solid ${b.err ? '#DF1C41' : o.sel && !o.disabled ? '#4D42E9' : '#E2E4E9'};font-family:inherit;text-align:left;cursor:${o.onClick ? 'pointer' : 'default'};box-shadow:0 1px 1px rgba(10,13,20,.03);`,
           textStyle:`font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.006em;color:${o.disabled ? '#525866' : '#0A0D14'};` })),
@@ -526,19 +561,19 @@ class Component extends DCLogic {
       state: i === 0 && bad0 ? 'bad' : i > s.maxStep ? 'lock' : i !== s.step && (i > 0 || s.ptype) ? 'done' : 'todo' }));
     window.mpCard = {
       mode:'applicant',
-      crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html' }, { label:'Заявка № ' + NUM } ],
+      crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html', onClick: (e) => { if(this.isDirty()){ if(e && e.preventDefault) e.preventDefault(); this.requestLeave('Мои заявки.dc.html'); } } }, { label:'Заявка № ' + NUM } ],
       title:'Заявка № ' + NUM, badge:{ label:'Черновик', tone:'gray' },
-      meta:[ { text:V.short, tip:V.name }, { text:V.cat, tip:V.catLong } ].concat(V.trade ? [ { text:V.trade } ] : []),
-      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.setState({ draftAt:this.now() }); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
+      meta:[ { text:V.short, tip:V.name }, { text:V.cat, tip:V.catLong } ].concat(V.trade ? [ { text:V.trade, strong:true } ] : []),
+      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.setState({ draftAt:this.now(), savedSig:this.sig(s) }); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
       stages:[ { label:'Подача заявки', state:'fill' }, ...STAGES.map(label => ({ label, state:'next' })) ],
       wiz:{ cur:s.step, steps:wsteps,
-        onGo: (i) => this.go(i), onBack: () => this.go(s.step - 1), onNext: () => this.next(), onCancel: () => { location.href = 'Мои заявки.dc.html'; },
-        note: s.draftAt ? { text:'Черновик сохранён ' + s.draftAt } : null },
+        onGo: (i) => this.go(i), onBack: () => this.go(s.step - 1), onNext: () => this.next(), onCancel: () => this.requestLeave('Мои заявки.dc.html'),
+        note: this.isDirty() ? { text:'Есть несохранённые изменения', tone:'o' } : s.draftAt ? { text:'Черновик сохранён ' + s.draftAt } : null },
     };
     Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-card')));
 
     const T = s.toast;
-    return {
+    return { ...this.leaveVals(),
       cards: this.cardsView(steps[s.step][1]),
       sending: s.sending, sendingText:'Отправляем заявку в НЦЭЛС…',
       hasToast: !!T, toastTitle: T ? T.title : '', toastText: T ? T.text : '', hasToastText: !!(T && T.text),
