@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  AppCard — ЕДИНЫЙ ШАБЛОН КАРТОЧКИ ЗАЯВКИ КОМПОЗИТНОЙ УСЛУГИ (доработки аналитика 04.12.2026, п. 3–14;
+  план и решения — docs/tz/2026-12-04-edinyy-stil.md). Один компонент на все карточки: ЕД, АЛО, КНФ, РУ (цена),
+  «Процесс» «Единого окна» — кабинет заявителя; этап 2 — тот же компонент в АРМ госорганов (mode: 'gov').
+
+  Подключение — несколько частей (prop part), данные — одна модель страницы:
+    window.mpCard = { …модель… }; window.dispatchEvent(new CustomEvent('mp-card'));
+    <dc-import name="AppCard" part="head">                                  крошки · H1 + статус · мета · действия справа
+    <div class="acx-sticky"><dc-import name="AppCard" part="status"></div>  закреплённый блок: этапы → «Сейчас у» + что
+                                                                             сделать + кнопка · таймеры · срок завершения
+    <dc-import name="AppCard" part="tabs">                                  сегментные вкладки (рис. 5) + блок «История
+                                                                             изменения сроков» (вариант «Блок»)
+    <dc-import name="AppCard" part="data">                                  вкладка «Данные заявки»: пары «название — значение»
+    <dc-import name="AppCard" part="docs">                                  вкладка «Документы»: реестр всех файлов заявки
+    <dc-import name="AppCard" part="ppdue">                                 переключатель варианта показа переноса срока
+                                                                             (в панель «Прототип» страницы)
+  Вкладку «Шаги» страница рисует сама (там формы действий), классами acx-steps / acx-step — они объявлены здесь.
+
+  МАСТЕР ПОДАЧИ (этап 3, п. 6, 05.12.2026) — та же шапка, что у поданной заявки, поэтому черновик и карточка выглядят
+  одним документом. Используют Заявка ЕД (ЕД / АЛО), Заявление КНФ, Заявка на регистрацию цены:
+    <main class="acx-wz">                                                   колонка мастера на всю ширину (подвал — внизу экрана)
+      <dc-import name="AppCard" part="head">                                статус «Черновик», справа «Сохранить черновик»
+      <dc-import name="AppCard" part="stages">                              маршрут: «Подача заявки» (сейчас) → этапы рассмотрения
+      <dc-import name="AppCard" part="wsteps">                              разделы сегментом: галочка / ошибка / замок / текущий
+      …форма текущего раздела…
+      <div class="acx-wbar"><dc-import name="AppCard" part="wbar"></div>    закреплённый подвал: Отмена · статус черновика ·
+                                                                             Назад · «Далее: <следующий раздел>» / submit
+
+  Закреплённый блок: при прокрутке полоса этапов уходит под шапку портала, под ней остаётся строка «Сейчас у · таймеры ·
+  срок» (sticky с отрицательным отступом — высота не меняется, контент не прыгает). Высота шапки — prop top (73).
+
+  Полоса этапов — сетка: колонка по длине названия (короткие не переносятся). «Данные заявки»: последняя ячейка ряда
+  дотягивается до края (без пустых ячеек). Телефон: шаги «Шагов» во всю ширину без значков шкалы, вкладки без значков.
+
+  Перенос срока (п. 14) — три варианта аналитика, выбор в панели «Прототип» (localStorage['mp-card-due']):
+    chip  (по умолчанию) — маркер «+N дн.» у даты: подсказка «было → стало, причина», по нажатию — окно с историей;
+    note  — пояснение под датой «перенесён с …» и ссылка «История»;
+    block — раскрывающийся блок «История изменения сроков» с таблицей над вкладками.
+
+  Модель (все даты — готовыми строками):
+    mode, crumbs:[{label, href}], title, badge:{label, style, dot}, meta:[{text, tip, strong}], headActs:[{label, icon, href|onClick}]
+    stages:[{label, sub, state: done|cur|act|todo|skip|win|fail|stop|block, tip}]
+    now:{ tone: act|wait|win|fail|stop, who:{label, name, icon, initials, post}, what, acts:[{label, icon, kind: p|s|w, onClick|href, tip, noArrow}] }
+    timers:[{label, state: run|over|pause|idle|off, value, sub, tip}]
+    due:{ label, value, sub, over, tip, hist:[{at, from, to, reason}], base, shift }   ← over — срок просрочен (красным)
+    tabs:[{id, label, icon, count, countTone: ''|'o'|'g', countTip}], tab, onTab(id)
+    data:[{id, title, open, count, countTone: 'o'|'g', countTip, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}],
+           anchor, rem, remTone: 'o'|'g', fix, act:{icon, label, on, onClick}}]}]}]}]   ← rem / fix / act — замечания эксперта к полю (АРМ)
+    docs:[{id, title, items:[{title, meta, ext, badge, tip, onView, onDl}], empty, emptyIcon}]
+  Раздел «Данных» раскрывается извне событием window 'mp-card-acc' (detail: { id }).
+  Мастер: stages:[{label, state: fill|next|…}] — fill «Подача заявки» с карандашом, next — этап после подачи (без номера);
+    wiz:{ cur, steps:[{label, state: done|bad|todo|lock, tip}], onGo(i), onBack(), onNext(), onCancel(), submit, note:{text, tone: ''|'o'}, off }
+    кнопка «Далее» подписывается названием следующего раздела сама; на последнем — submit («Подписать и отправить»).
+-->
+<x-dc>
+<helmet>
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n900:#0A0D14;
+    --green:#38C793;--green-dark:#2D9F75;--green-l:#CBF5E5;--green-ll:#EFFAF6;--green-d:#176448;
+    --orange:#F17B2C;--orange-dk:#C2540A;--orange-l:#FFDAC2;--orange-ll:#FEF3EB;--orange-d:#6E330C;
+    --red:#DF1C41;--red-dk:#AF1D38;--red-l:#F8C9D2;--red-ll:#FDEDF0;--red-d:#710E21;
+    --stroke:#E2E4E9;
+  }
+  @keyframes acx-pulse{0%,100%{box-shadow:0 0 0 0 rgba(77,66,233,.35)}50%{box-shadow:0 0 0 5px rgba(77,66,233,0)}}
+  @keyframes acx-pulse-o{0%,100%{box-shadow:0 0 0 0 rgba(241,123,44,.4)}50%{box-shadow:0 0 0 5px rgba(241,123,44,0)}}
+  @keyframes acx-fade{from{opacity:0}to{opacity:1}}
+  @keyframes acx-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .acx{font-family:'Inter',sans-serif;color:#0A0D14;-webkit-font-smoothing:antialiased;}
+  .acx-btn{height:40px;padding:0 16px;border-radius:10px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s;box-sizing:border-box;}
+  .acx-btn-p{border:none;background:#4D42E9;color:#fff;box-shadow:0 1px 2px rgba(77,66,233,.08);}
+  .acx-btn-p:hover{background:#362DA6;}
+  .acx-btn-s{border:1px solid #E2E4E9;background:#fff;color:#31353F;box-shadow:0 1px 2px rgba(10,13,20,.03);}
+  .acx-btn-s:hover{background:#FBFCFD;border-color:#CDD0D5;color:#0A0D14;}
+  .acx-btn-w{border-color:#FFDAC2;color:#C2540A;}
+  .acx-btn-w:hover{background:#FEF3EB;border-color:#F17B2C;color:#C2540A;}
+  .acx-btn:focus-visible,.acx-ib:focus-visible,.acx-chip:focus-visible,.acx-link:focus-visible,.acx-tab:focus-visible,.acx-acc-h:focus-visible,.acx-tipped:focus-visible,.acx-seg button:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-ib{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:#525866;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:18px;transition:background .15s,color .15s;}
+  .acx-ib:hover{background:#F6F8FA;color:#0A0D14;}
+  .acx-tnum{font-variant-numeric:tabular-nums;}
+  .acx-tipped{border-radius:4px;cursor:help;text-decoration:underline dotted #CDD0D5;text-decoration-thickness:1px;text-underline-offset:4px;}
+
+  /* ── шапка ── */
+  .acx-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;}
+  .acx-head-l{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1 1 420px;}
+  .acx-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;line-height:18px;font-weight:500;color:#525866;}
+  .acx-crumbs a{color:#525866;text-decoration:none;border-radius:4px;}
+  .acx-crumbs a:hover{color:#0A0D14;text-decoration:underline;text-underline-offset:3px;}
+  .acx-crumbs a:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;}
+  .acx-h1{margin:0;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:#0A0D14;}
+  .acx-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:14px;line-height:20px;color:#525866;}
+  .acx-meta b{font-weight:500;color:#0A0D14;}
+  /* разделитель «·» держится за предыдущим значением: при переносе строка не начинается с точки */
+  .acx-mi{min-width:0;}
+  .acx-mi [aria-hidden="true"]{margin-left:4px;}
+  .acx-head-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+
+  /* ── закреплённый блок ── */
+  .acx-sticky{position:sticky;top:0;z-index:20;transition:filter .15s;}
+  .acx-sticky.acx-modal-on{z-index:130;}
+  .acx-sticky.acx-stuck .acx-st{box-shadow:0 12px 24px -16px rgba(10,13,20,.28);}
+  /* окно поверх закреплённого блока: полоса этапов, ушедшая под шапку кабинета, не вылезает поверх шапки */
+  .acx-sticky.acx-modal-on.acx-stuck .acx-st{clip-path:inset(var(--acx-stg-h, 0px) -48px -48px -48px);}
+  .acx-st{background:#fff;border:1px solid #E2E4E9;border-radius:16px;container-type:inline-size;transition:box-shadow .15s;}
+  .acx-stages{list-style:none;margin:0;padding:12px 20px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #E2E4E9;min-width:0;}
+  .acx-stage{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;}
+  /* полоса этапов карточки: ширина колонок — по длине названий (короткие не переносятся, длинные делят остаток поровну) */
+  .acx-st:not(.acx-st-only) > .acx-stages{display:grid;grid-auto-flow:column;grid-auto-columns:auto;}
+  .acx-stage-line{flex:0 0 20px;height:2px;border-radius:2px;background:#E2E4E9;}
+  .acx-stage-dot{width:24px;height:24px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;box-sizing:border-box;}
+  .acx-stage-tx{min-width:0;display:flex;flex-direction:column;}
+  .acx-stage-t{font-size:14px;line-height:18px;font-weight:500;color:#0A0D14;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .acx-stage-s{font-size:12px;line-height:16px;color:#525866;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+  .acx-row{display:flex;align-items:stretch;min-width:0;}
+  .acx-now{flex:1 1 auto;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 20px;border-radius:0 0 0 15px;}
+  .acx-now-main{flex:1 1 240px;min-width:0;display:flex;align-items:center;gap:12px;}
+  .acx-who-ic{width:36px;height:36px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;}
+  .acx-who{font-size:13px;line-height:18px;color:#525866;}
+  .acx-who b{font-size:15px;line-height:22px;font-weight:600;color:#0A0D14;}
+  .acx-who-post{font-size:13px;line-height:18px;color:#525866;}
+  .acx-what{font-size:14px;line-height:20px;color:#0A0D14;}
+  .acx-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 0 auto;}
+  .acx-cells{display:flex;flex:0 0 auto;}
+  .acx-cell{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:150px;padding:10px 18px;border-left:1px solid #E2E4E9;box-sizing:border-box;}
+  .acx-cell-l{font-size:12px;line-height:16px;font-weight:500;color:#525866;white-space:nowrap;}
+  .acx-cell-v{display:flex;align-items:center;gap:6px;font-size:15px;line-height:22px;font-weight:600;color:#0A0D14;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .acx-cell-s{font-size:12px;line-height:16px;color:#525866;white-space:nowrap;font-variant-numeric:tabular-nums;min-height:16px;}
+  .acx-cell.acx-run{background:#EEF2FF;}
+  .acx-cell.acx-run .acx-cell-l{color:#312D86;}
+  .acx-cell.acx-run .acx-cell-v{color:#312D86;}
+  .acx-cell.acx-run-o{background:#FEF3EB;}
+  .acx-cell.acx-run-o .acx-cell-l,.acx-cell.acx-run-o .acx-cell-v{color:#6E330C;}
+  .acx-cell.acx-mute .acx-cell-v{color:#525866;font-weight:500;}
+  .acx-cell.acx-over .acx-cell-v,.acx-cell.acx-over .acx-cell-s{color:#AF1D38;}
+  .acx-cell:last-child{border-radius:0 0 15px 0;}
+  .acx-live{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
+  .acx-chip{display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px 0 5px;border:1px solid #FFDAC2;border-radius:999px;background:#FEF3EB;color:#6E330C;font-family:inherit;font-size:12px;line-height:16px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s;}
+  .acx-chip:hover{background:#FFDAC2;}
+  .acx-chip i{font-size:14px;}
+  .acx-link{border:none;background:none;padding:0;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:#4D42E9;cursor:pointer;border-radius:4px;text-decoration:underline;text-underline-offset:2px;text-decoration-color:#C6D0FF;}
+  .acx-link:hover{color:#362DA6;text-decoration-color:currentColor;}
+  /* узкая рабочая область: ячейки таймеров — отдельной строкой под «Сейчас у» */
+  @container (max-width:1060px){
+    :where(.acx-row:has(.acx-cell + .acx-cell)){flex-wrap:wrap;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-now{flex:1 1 100%;border-radius:0;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cells{flex:1 1 100%;border-top:1px solid #E2E4E9;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cell{flex:1 1 0;min-width:0;}
+    :where(.acx-row:has(.acx-cell + .acx-cell)) .acx-cell:first-child{border-left:none;border-radius:0 0 0 15px;}
+  }
+  @container (max-width:760px){
+    .acx-stages{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px;}
+    .acx-st:not(.acx-st-only) > .acx-stages{display:flex;}
+    .acx-row{flex-wrap:wrap;} .acx-now{flex:1 1 100%;border-radius:0;} .acx-cells{flex:1 1 100%;border-top:1px solid #E2E4E9;}
+    .acx-cell:first-child{border-left:none;border-radius:0 0 0 15px;}
+    .acx-stage-line{display:none;}
+    .acx-now{padding:12px 16px;}
+    .acx-cells{flex-wrap:wrap;}
+    .acx-cell{flex:1 1 50%;border-left:none;border-top:1px solid #E2E4E9;padding:10px 16px;}
+    .acx-cell:first-child{border-top:none;}
+    .acx-cell:nth-child(2){border-top:none;border-left:1px solid #E2E4E9;}
+    .acx-cell-l,.acx-cell-v,.acx-cell-s{white-space:normal;}
+    .acx-acts{flex:1 1 100%;}
+    .acx-acts .acx-btn{flex:1 1 auto;white-space:normal;height:auto;min-height:40px;padding:8px 14px;text-align:center;}
+  }
+  @container (max-width:400px){
+    .acx-cell{flex:1 1 100%;}
+    .acx-cell:nth-child(2){border-top:1px solid #E2E4E9;border-left:none;}
+  }
+
+  /* ── вкладки: сегмент с рамкой и синим выделением (как во вкладках профиля врача, рис. 5) ── */
+  .acx-tabs{display:flex;gap:4px;padding:4px;background:#fff;border:1px solid #E2E4E9;border-radius:12px;box-shadow:0 1px 2px rgba(10,13,20,.03);overflow-x:auto;scrollbar-width:none;}
+  .acx-tabs::-webkit-scrollbar{display:none;}
+  .acx-tab{flex:1 1 0;min-width:max-content;height:40px;padding:0 16px;border:none;border-radius:9px;background:transparent;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:#525866;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:background .15s,color .15s;}
+  .acx-tab i{font-size:18px;}
+  .acx-tab:hover{background:#F6F8FA;color:#0A0D14;}
+  .acx-tab[aria-selected="true"],.acx-tab[aria-selected="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
+  .acx-cnt{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#F6F8FA;color:#525866;font-size:12px;line-height:20px;font-weight:600;text-align:center;box-sizing:border-box;}
+  .acx-tab[aria-selected="true"] .acx-cnt{background:#4D42E9;color:#fff;}
+  @media (max-width:640px){ .acx-tab{flex:1 1 auto;min-width:0;padding:0 8px;gap:6px;font-size:13px;line-height:16px;white-space:normal;text-align:center;} .acx-tab i{display:none;} .acx-sticky{position:static;} }
+
+  /* ── «История изменения сроков»: таблица (окно и раскрывающийся блок) ── */
+  .acx-tbl{width:100%;border-collapse:collapse;font-size:14px;line-height:20px;}
+  .acx-tbl th{padding:10px 14px;text-align:left;font-size:13px;line-height:18px;font-weight:500;color:#525866;background:#FBFCFD;border-bottom:1px solid #E2E4E9;white-space:nowrap;}
+  .acx-tbl td{padding:12px 14px;border-bottom:1px solid #E2E4E9;vertical-align:top;color:#0A0D14;}
+  .acx-tbl tr:last-child td{border-bottom:none;}
+  .acx-tbl .acx-was{color:#525866;text-decoration:line-through;text-decoration-color:#CDD0D5;}
+  .acx-tbl-wrap{border:1px solid #E2E4E9;border-radius:12px;overflow:hidden;overflow-x:auto;}
+  .acx-hb{background:#fff;border:1px solid #E2E4E9;border-radius:16px;overflow:hidden;}
+  .acx-hb-h{width:100%;display:flex;align-items:center;gap:10px;padding:12px 20px;border:none;background:#fff;font-family:inherit;text-align:left;cursor:pointer;transition:background .15s;}
+  .acx-hb-h:hover{background:#FBFCFD;}
+  .acx-hb-h:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #C6D0FF;}
+  .acx-hb-b{padding:0 20px 16px;}
+  .acx-modal-bg{position:fixed;inset:0;z-index:120;background:rgba(10,13,20,.24);display:flex;align-items:center;justify-content:center;padding:16px;animation:acx-fade .15s ease;}
+  .acx-modal{width:720px;max-width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border-radius:20px;box-shadow:0 24px 48px -12px rgba(10,13,20,.24);overflow:hidden;animation:acx-up .18s ease;}
+  .acx-modal-h{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid #E2E4E9;}
+  .acx-modal-b{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:14px;}
+
+  /* ── «Данные заявки»: каждая пара «название — значение» — ячейка листа с тонкой границей (п. 7) ── */
+  .acx-acc{background:#fff;border:1px solid #E2E4E9;border-radius:16px;overflow:hidden;}
+  .acx-acc-h{width:100%;display:flex;align-items:center;gap:12px;padding:16px 24px;border:none;background:#fff;font-family:inherit;text-align:left;cursor:pointer;transition:background .15s;}
+  .acx-acc-h:hover{background:#FBFCFD;}
+  .acx-acc-h .chev{font-size:20px;color:#525866;transition:transform .18s;}
+  .acx-acc-h[aria-expanded="true"] .chev{transform:rotate(180deg);}
+  .acx-acc-b{padding:0 24px 24px;display:flex;flex-direction:column;gap:20px;}
+  .acx-h2{margin:0;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;color:#0A0D14;}
+  .acx-h3{margin:0;font-size:14px;line-height:20px;font-weight:600;color:#0A0D14;display:flex;align-items:center;gap:6px;}
+  .acx-info{font-size:16px;line-height:1;color:#525866;cursor:help;border-radius:4px;}
+  .acx-info:hover{color:#0A0D14;}
+  .acx-card-blk{display:flex;flex-direction:column;gap:10px;}
+  .acx-kv{border:1px solid #E2E4E9;border-radius:12px;overflow:hidden;container-type:inline-size;background:#fff;}
+  .acx-kv-gh{padding:8px 16px;background:#FBFCFD;border-bottom:1px solid #E2E4E9;font-size:13px;line-height:18px;font-weight:600;color:#0A0D14;}
+  .acx-kv-g{margin:0 -1px -1px 0;display:grid;grid-template-columns:minmax(0,1fr);background:#FBFCFD;}
+  .acx-kv-c{margin:0;background:#fff;display:flex;flex-direction:column;gap:2px;padding:10px 16px 11px;border-right:1px solid #E2E4E9;border-bottom:1px solid #E2E4E9;min-width:0;}
+  .acx-kv-c dt{font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  .acx-kv-c dd{margin:0;font-size:14px;line-height:20px;font-weight:500;color:#0A0D14;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;hyphens:manual;}
+  .acx-kv-c dd.acx-empty{color:#868C98;font-weight:400;}
+  @container (min-width:520px){ .acx-kv-g{grid-template-columns:repeat(2,minmax(0,1fr));} .acx-w2,.acx-wf{grid-column:1 / -1;} }
+  @container (min-width:820px){ .acx-kv-g{grid-template-columns:repeat(3,minmax(0,1fr));} .acx-w2{grid-column:span 2;} }
+  @container (min-width:1120px){ .acx-kv-g{grid-template-columns:repeat(4,minmax(0,1fr));} }
+  /* замечание эксперта к полю (АРМ): кнопка у подписи, текст замечания и отметка исправления под значением */
+  .acx-kv-c dt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:16px;}
+  .acx-rm{width:28px;height:28px;margin:-6px -8px -6px 0;border:none;border-radius:7px;background:transparent;color:#868C98;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:16px;transition:background .15s,color .15s;}
+  .acx-rm:hover{background:#FEF3EB;color:#6E330C;}
+  .acx-rm[aria-pressed="true"]{color:#F17B2C;}
+  .acx-rm:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-kv-c.acx-has-rem{background:#FFFBF7;}
+  .acx-kv-c.acx-has-fix{background:#F7FDFA;}
+  .acx-kv-note{display:flex;gap:6px;align-items:flex-start;margin-top:6px;padding:6px 8px;border-radius:8px;font-size:13px;line-height:18px;white-space:pre-wrap;overflow-wrap:break-word;}
+  .acx-kv-note i{font-size:15px;flex:0 0 auto;margin-top:1px;}
+  .acx-kv-note.acx-o{background:#FEF3EB;color:#6E330C;} .acx-kv-note.acx-o i{color:#F17B2C;}
+  .acx-kv-note.acx-g{background:#EFFAF6;color:#176448;} .acx-kv-note.acx-g i{color:#38C793;}
+  .acx-kv-c{scroll-margin-top:220px;}
+  .acx-fchip{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:3px 4px 3px 6px;border:1px solid #E2E4E9;border-radius:10px;background:#fff;font-size:13px;line-height:18px;font-weight:500;align-self:flex-start;}
+
+  /* ── «Документы» ── */
+  .acx-dcard{background:#fff;border:1px solid #E2E4E9;border-radius:16px;}
+  .acx-dcard-h{display:flex;align-items:center;gap:8px 12px;padding:14px 24px;border-bottom:1px solid #E2E4E9;}
+  .acx-dcard-b{padding:16px 24px 20px;}
+  .acx-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:10px;}
+  .acx-file{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border:1px solid #E2E4E9;border-radius:12px;min-width:0;background:#fff;}
+  .acx-ftitle{font-size:14px;line-height:20px;font-weight:500;color:#0A0D14;overflow-wrap:anywhere;}
+  .acx-fmeta{font-size:13px;line-height:18px;color:#525866;overflow-wrap:anywhere;}
+
+  /* ── вкладка «Шаги» (разметку рисует страница): ход рассмотрения в оформлении прежней «Истории» ── */
+  .acx-steps{list-style:none;margin:0;padding:0;}
+  .acx-step{position:relative;display:flex;gap:16px;padding:0 0 24px;}
+  .acx-step:last-child{padding-bottom:0;}
+  .acx-step-rail{position:absolute;left:13px;top:32px;bottom:4px;width:2px;border-radius:2px;background:#E2E4E9;}
+  .acx-step:last-child .acx-step-rail{display:none;}
+  .acx-step-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding-top:3px;}
+  .acx-step-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;}
+  .acx-step-t{margin:0;font-size:15px;line-height:22px;font-weight:600;color:#0A0D14;}
+  .acx-step-d{margin-left:auto;font-size:13px;line-height:18px;color:#525866;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .acx-step-now{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;background:#EEF2FF;color:#312D86;font-size:12px;line-height:16px;font-weight:600;}
+  .acx-step-now.acx-o{background:#FEF3EB;color:#6E330C;}
+  .acx-step-cur > .acx-step-body{padding:14px 16px 16px;margin:-6px 0 0;border:1px solid #C6D0FF;border-radius:14px;background:#fff;gap:14px;}
+  .acx-step-cur.acx-o > .acx-step-body{border-color:#FFDAC2;}
+  .acx-step-note{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:20px;color:#0A0D14;}
+  .acx-step-note > span:first-child{font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  /* телефон: шаг во всю ширину — без значков шкалы, шаги разделены линией, зона загрузки файла в две строки (значок + текст, кнопка ниже) */
+  @media (max-width:640px){
+    .acx-step{display:block;padding-bottom:16px;}
+    .acx-step > :not(.acx-step-body){display:none !important;}
+    .acx-step + .acx-step:not(.acx-step-cur){padding-top:16px;border-top:1px solid #E2E4E9;}
+    .acx-step-cur > .acx-step-body{margin:0;padding:12px 12px 14px;}
+    .acx-steps .drop{flex-wrap:wrap !important;}
+    .acx-steps .drop > span:not(.btn){flex:1 1 calc(100% - 40px) !important;min-width:0 !important;}
+    .acx-steps .drop > .btn{margin-left:38px;}
+  }
+
+  /* ── мастер подачи (этап 3): та же шапка и полоса этапов, разделы — сегментом как вкладки карточки, подвал закреплён ── */
+  .acx-btn-g{border:none;background:transparent;color:#525866;}
+  .acx-btn-g:hover{background:#F6F8FA;color:#0A0D14;}
+  .acx-btn:disabled,.acx-btn:disabled:hover{background:#F6F8FA;border-color:#F6F8FA;color:#CDD0D5;box-shadow:none;cursor:not-allowed;}
+  .acx-st-only .acx-stages{border-bottom:none;}
+  /* маршрут после подачи: подписи по содержимому, линии между этапами тянутся */
+  .acx-st-only .acx-stage{flex:1 1 auto;}
+  .acx-st-only .acx-stage:first-child{flex:0 0 auto;}
+  .acx-st-only .acx-stage-line{flex:1 1 16px;min-width:16px;}
+  @container (min-width:1000px){ .acx-st-only .acx-stage-t{white-space:nowrap;} }
+  .acx-wz{flex:1;min-width:0;padding:24px 32px 0;min-height:calc(100vh - 73px);display:flex;flex-direction:column;gap:20px;}
+  .acx-wbar{position:sticky;bottom:0;z-index:25;margin:auto -32px 0;padding:12px 32px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid #E2E4E9;}
+  .acx-ws-w{container-type:inline-size;}
+  .acx-ws{list-style:none;margin:0;display:flex;gap:4px;padding:4px;background:#fff;border:1px solid #E2E4E9;border-radius:12px;box-shadow:0 1px 2px rgba(10,13,20,.03);}
+  .acx-ws > li{flex:1 1 auto;min-width:0;display:flex;}
+  .acx-ws > li.acx-ws-cur{flex-shrink:0;min-width:max-content;}
+  .acx-wstep{width:100%;min-width:0;height:44px;padding:0 14px;border:none;border-radius:9px;background:transparent;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:#525866;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:background .15s,color .15s;}
+  .acx-wstep:hover{background:#F6F8FA;color:#0A0D14;}
+  .acx-wstep:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-wl{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  .acx-wn{width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px solid #CDD0D5;background:#fff;color:#525866;font-size:12px;line-height:12px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .acx-wn i{font-size:14px;}
+  .acx-w-done{color:#0A0D14;}
+  .acx-w-done .acx-wn{background:#38C793;border-color:#38C793;color:#fff;}
+  .acx-w-bad{color:#AF1D38;}
+  .acx-w-bad .acx-wn{background:#DF1C41;border-color:#DF1C41;color:#fff;}
+  .acx-w-lock,.acx-w-lock:hover{color:#868C98;background:transparent;cursor:not-allowed;}
+  .acx-w-lock .acx-wn{border-color:#E2E4E9;color:#868C98;}
+  .acx-wstep[aria-current="step"],.acx-wstep[aria-current="step"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;cursor:default;}
+  .acx-wstep[aria-current="step"] .acx-wn{background:#4D42E9;border-color:#4D42E9;color:#fff;}
+  .acx-wstep.acx-w-bad[aria-current="step"]{color:#AF1D38;background:#FDEDF0;}
+  .acx-wstep.acx-w-bad[aria-current="step"] .acx-wn{background:#DF1C41;border-color:#DF1C41;}
+  /* узкая область: у разделов, кроме текущего, — только номер / отметка */
+  @container (max-width:880px){
+    .acx-ws > li{flex:0 0 auto;min-width:0;}
+    .acx-ws > li.acx-ws-cur{flex:1 1 auto;min-width:0;}
+    .acx-ws > li:not(.acx-ws-cur) .acx-wl{display:none;}
+    .acx-wstep{padding:0 11px;}
+    .acx-ws > li.acx-ws-cur .acx-wl{overflow:hidden;text-overflow:ellipsis;}
+  }
+  .acx-wb{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+  .acx-wb-sp{flex:1 1 auto;}
+  .acx-wb-note{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:#525866;white-space:nowrap;}
+  .acx-wb-note i{font-size:16px;}
+  .acx-wb-note.acx-o{color:#C2540A;}
+  @media (max-width:1023px){ .acx-wz{padding:20px 24px 0;} .acx-wbar{margin:auto -24px 0;padding:12px 24px;} }
+  @media (max-width:640px){
+    .acx-wz{padding:16px 16px 0;}
+    .acx-wbar{margin:auto -16px 0;padding:10px 16px;}
+    .acx-wb-note{display:none;}
+    .acx-wb-next{order:-1;flex:1 1 100%;white-space:normal;height:auto;min-height:40px;padding:8px 14px;text-align:center;}
+    .acx-wb-sp{display:none;}
+    .acx-wb > .acx-btn:not(.acx-wb-next){flex:1 1 0;}
+  }
+
+  /* ── переключатель в панели «Прототип» ── */
+  .acx-seg{display:flex;background:#F6F8FA;border-radius:8px;padding:2px;gap:2px;}
+  .acx-seg button{flex:1;height:26px;padding:0 8px;border:none;border-radius:6px;background:transparent;font-family:inherit;font-size:12px;font-weight:500;color:#525866;cursor:pointer;white-space:nowrap;}
+  .acx-seg button[aria-pressed="true"]{background:#fff;color:#4D42E9;box-shadow:0 1px 2px rgba(10,13,20,.08);}
+  @media (prefers-reduced-motion:reduce){ .acx-stage-dot,.acx-live{animation:none !important;} }
+</style>
+</helmet>
+
+<div class="acx" data-acx="{{ part }}" id="{{ rootId }}">
+
+  <!-- ═════ Шапка: крошки → H1 + статус → мета · действия справа ═════ -->
+  <sc-if value="{{ isHead }}" hint-placeholder-val="{{ true }}">
+    <header class="acx-head">
+      <div class="acx-head-l">
+        <nav class="acx-crumbs" aria-label="Навигация">
+          <sc-for list="{{ crumbs }}" as="c" hint-placeholder-count="2">
+            <sc-if value="{{ c.isLink }}" hint-placeholder-val="{{ true }}"><a href="{{ c.href }}" onClick="{{ c.onClick }}">{{ c.label }}</a><i class="ri-arrow-right-s-line" aria-hidden="true" style="font-size:16px;color:#868C98;"></i></sc-if>
+            <sc-if value="{{ c.isCur }}" hint-placeholder-val="{{ false }}"><span aria-current="page" style="color:#0A0D14;">{{ c.label }}</span></sc-if>
+          </sc-for>
+        </nav>
+        <div class="acx-title">
+          <h1 class="acx-h1">{{ title }}</h1>
+          <sc-if value="{{ hasBadge }}" hint-placeholder-val="{{ true }}"><span style="{{ badge.style }}"><span style="{{ badge.dot }}"></span>{{ badge.label }}</span></sc-if>
+        </div>
+        <div class="acx-meta">
+          <sc-for list="{{ meta }}" as="m" hint-placeholder-count="3">
+           <span class="acx-mi">
+            <sc-if value="{{ m.isTip }}" hint-placeholder-val="{{ false }}"><span class="acx-tipped" tabIndex="0" data-tip="{{ m.tip }}" aria-label="{{ m.tip }}">{{ m.text }}</span></sc-if>
+            <sc-if value="{{ m.isStrong }}" hint-placeholder-val="{{ false }}"><b>{{ m.text }}</b></sc-if>
+            <sc-if value="{{ m.isText }}" hint-placeholder-val="{{ true }}"><span class="acx-tnum">{{ m.text }}</span></sc-if>
+            <sc-if value="{{ m.sep }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true">·</span></sc-if>
+           </span>
+          </sc-for>
+        </div>
+      </div>
+      <sc-if value="{{ hasHeadActs }}" hint-placeholder-val="{{ false }}">
+        <div class="acx-head-r">
+          <sc-for list="{{ headActs }}" as="a" hint-placeholder-count="1">
+            <sc-if value="{{ a.isHref }}" hint-placeholder-val="{{ false }}"><a class="acx-btn acx-btn-s" href="{{ a.href }}"><i class="{{ a.icon }}" style="font-size:18px;"></i>{{ a.label }}</a></sc-if>
+            <sc-if value="{{ a.isBtn }}" hint-placeholder-val="{{ true }}"><button type="button" class="acx-btn acx-btn-s" onClick="{{ a.onClick }}"><i class="{{ a.icon }}" style="font-size:18px;"></i>{{ a.label }}</button></sc-if>
+          </sc-for>
+        </div>
+      </sc-if>
+    </header>
+  </sc-if>
+
+  <!-- ═════ Закреплённый блок: этапы → «Сейчас у» · что сделать · таймеры · срок завершения ═════ -->
+  <sc-if value="{{ isStatus }}" hint-placeholder-val="{{ false }}">
+    <section class="acx-st" aria-label="Ход рассмотрения заявки">
+      <ol class="acx-stages" id="{{ stagesId }}" aria-label="Этапы рассмотрения">
+        <sc-for list="{{ stages }}" as="sg" hint-placeholder-count="4">
+          <li class="acx-stage" aria-current="{{ sg.cur }}">
+            <sc-if value="{{ sg.hasLine }}" hint-placeholder-val="{{ false }}"><span class="acx-stage-line" aria-hidden="true" style="{{ sg.line }}"></span></sc-if>
+            <span class="acx-stage-dot" style="{{ sg.dot }}"><sc-if value="{{ sg.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ sg.icon }}" style="font-size:14px;"></i></sc-if>{{ sg.n }}</span>
+            <span class="acx-stage-tx" data-tip="{{ sg.tip }}">
+              <span class="acx-stage-t" style="{{ sg.tStyle }}">{{ sg.label }}</span>
+              <span class="acx-stage-s" style="{{ sg.sStyle }}">{{ sg.sub }}</span>
+            </span>
+          </li>
+        </sc-for>
+      </ol>
+      <div class="acx-row">
+        <div class="acx-now" style="{{ nowBox }}">
+          <div class="acx-now-main">
+            <span class="acx-who-ic" aria-hidden="true" style="{{ whoIc }}"><sc-if value="{{ whoHasIcon }}" hint-placeholder-val="{{ true }}"><i class="{{ whoIcon }}"></i></sc-if>{{ whoInitials }}</span>
+            <div style="min-width:0;display:flex;flex-direction:column;">
+              <div class="acx-who">{{ whoLabel }} <b>{{ whoName }}</b></div>
+              <sc-if value="{{ hasWhoPost }}" hint-placeholder-val="{{ false }}"><div class="acx-who-post">{{ whoPost }}</div></sc-if>
+              <sc-if value="{{ hasWhat }}" hint-placeholder-val="{{ true }}"><div class="acx-what" style="{{ whatStyle }}">{{ what }}</div></sc-if>
+            </div>
+          </div>
+          <sc-if value="{{ hasActs }}" hint-placeholder-val="{{ false }}">
+            <div class="acx-acts">
+              <sc-for list="{{ acts }}" as="a" hint-placeholder-count="1">
+                <sc-if value="{{ a.isHref }}" hint-placeholder-val="{{ false }}"><a class="{{ a.cls }}" href="{{ a.href }}" data-tip="{{ a.tip }}"><sc-if value="{{ a.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ a.icon }}" style="font-size:18px;"></i></sc-if>{{ a.label }}</a></sc-if>
+                <sc-if value="{{ a.isBtn }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ a.cls }}" onClick="{{ a.onClick }}" data-tip="{{ a.tip }}"><sc-if value="{{ a.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ a.icon }}" style="font-size:18px;"></i></sc-if>{{ a.label }}<sc-if value="{{ a.arrow }}" hint-placeholder-val="{{ true }}"><i class="ri-arrow-right-s-line" style="font-size:20px;margin-right:-6px;"></i></sc-if></button></sc-if>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        <sc-if value="{{ hasCells }}" hint-placeholder-val="{{ true }}">
+          <div class="acx-cells">
+            <sc-for list="{{ timers }}" as="t" hint-placeholder-count="2">
+              <div class="{{ t.cls }}" data-tip="{{ t.tip }}">
+                <span class="acx-cell-l">{{ t.label }}</span>
+                <span class="acx-cell-v"><sc-if value="{{ t.live }}" hint-placeholder-val="{{ false }}"><span class="acx-live" aria-hidden="true" style="{{ t.liveStyle }}"></span></sc-if><sc-if value="{{ t.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ t.icon }}" style="font-size:16px;"></i></sc-if>{{ t.value }}</span>
+                <span class="acx-cell-s">{{ t.sub }}</span>
+              </div>
+            </sc-for>
+            <sc-if value="{{ hasDue }}" hint-placeholder-val="{{ true }}">
+              <div class="{{ dueCls }}" data-tip="{{ dueTip }}">
+                <span class="acx-cell-l">{{ dueLabel }}</span>
+                <span class="acx-cell-v">{{ dueValue }}<sc-if value="{{ dueChip }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-chip" onClick="{{ openHist }}" data-tip="{{ chipTip }}" aria-label="{{ chipAria }}"><i class="ri-history-line" aria-hidden="true"></i>{{ shift }}</button></sc-if></span>
+                <span class="acx-cell-s"><sc-if value="{{ dueNote }}" hint-placeholder-val="{{ false }}">{{ noteText }} · <button type="button" class="acx-link" onClick="{{ openHist }}">История</button></sc-if><sc-if value="{{ dueSubOn }}" hint-placeholder-val="{{ false }}">{{ dueSub }}</sc-if></span>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </section>
+
+    <!-- окно: полная история пересчётов срока -->
+    <sc-if value="{{ histOpen }}" hint-placeholder-val="{{ false }}">
+      <div class="acx-modal-bg" onClick="{{ closeHist }}">
+        <div class="acx-modal" role="dialog" aria-modal="true" aria-labelledby="acx-hist-t" onClick="{{ stop }}">
+          <div class="acx-modal-h">
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+              <h2 id="acx-hist-t" class="acx-h2" style="font-size:18px;line-height:26px;">История изменения срока</h2>
+              <div style="font-size:13px;line-height:18px;color:#525866;">{{ histSub }}</div>
+            </div>
+            <button type="button" id="acx-hist-x" class="acx-ib" onClick="{{ closeHist }}" aria-label="Закрыть"><i class="ri-close-line" style="font-size:20px;"></i></button>
+          </div>
+          <div class="acx-modal-b">
+            <div class="acx-tbl-wrap">
+              <table class="acx-tbl">
+                <thead><tr><th scope="col">Дата изменения</th><th scope="col">Предыдущая дата</th><th scope="col">Новая дата</th><th scope="col">Причина</th></tr></thead>
+                <tbody>
+                  <sc-for list="{{ hist }}" as="h" hint-placeholder-count="2">
+                    <tr><td class="acx-tnum">{{ h.at }}</td><td class="acx-tnum"><span class="acx-was">{{ h.from }}</span></td><td class="acx-tnum" style="font-weight:600;">{{ h.to }}</td><td>{{ h.reason }}</td></tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </sc-if>
+
+  <!-- ═════ Вкладки ═════ -->
+  <sc-if value="{{ isTabs }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <!-- вариант «Блок»: раскрывающийся блок «История изменения сроков» -->
+      <sc-if value="{{ dueBlock }}" hint-placeholder-val="{{ false }}">
+        <section class="acx-hb">
+          <button type="button" class="acx-hb-h" aria-expanded="{{ blockOpen }}" aria-controls="acx-hb-b" onClick="{{ toggleBlock }}">
+            <i class="ri-history-line" style="font-size:20px;color:#C2540A;"></i>
+            <span class="acx-h2" style="font-size:15px;line-height:22px;">История изменения сроков</span>
+            <span class="acx-cnt" style="background:#FEF3EB;color:#6E330C;">{{ histCount }}</span>
+            <span style="flex:1;min-width:0;font-size:13px;line-height:18px;color:#525866;">{{ blockLast }}</span>
+            <i class="ri-arrow-down-s-line" style="{{ blockChev }}"></i>
+          </button>
+          <sc-if value="{{ blockOpen }}" hint-placeholder-val="{{ true }}">
+            <div id="acx-hb-b" class="acx-hb-b">
+              <div class="acx-tbl-wrap">
+                <table class="acx-tbl">
+                  <thead><tr><th scope="col">Дата изменения</th><th scope="col">Предыдущая дата</th><th scope="col">Новая дата</th><th scope="col">Причина</th></tr></thead>
+                  <tbody>
+                    <sc-for list="{{ hist }}" as="h" hint-placeholder-count="2">
+                      <tr><td class="acx-tnum">{{ h.at }}</td><td class="acx-tnum"><span class="acx-was">{{ h.from }}</span></td><td class="acx-tnum" style="font-weight:600;">{{ h.to }}</td><td>{{ h.reason }}</td></tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </sc-if>
+        </section>
+      </sc-if>
+      <div class="acx-tabs" role="tablist" aria-label="Сведения о заявке">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+          <button type="button" role="tab" id="{{ t.tid }}" class="acx-tab" aria-selected="{{ t.sel }}" aria-controls="{{ panelId }}" tabIndex="{{ t.ti }}" onClick="{{ t.onClick }}" onKeyDown="{{ t.onKey }}"><i class="{{ t.icon }}" aria-hidden="true"></i>{{ t.label }}<sc-if value="{{ t.hasCount }}" hint-placeholder-val="{{ false }}"><span class="acx-cnt" style="{{ t.cntStyle }}" data-tip="{{ t.cntTip }}">{{ t.count }}</span></sc-if></button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ═════ Данные заявки ═════ -->
+  <sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <sc-for list="{{ data }}" as="a" hint-placeholder-count="3">
+        <section class="acx-acc">
+          <h2 style="margin:0;">
+            <button type="button" id="{{ a.hid }}" class="acx-acc-h" aria-expanded="{{ a.open }}" aria-controls="{{ a.bid }}" onClick="{{ a.toggle }}">
+              <span class="acx-h2" style="min-width:0;">{{ a.title }}</span>
+              <sc-if value="{{ a.hasCount }}" hint-placeholder-val="{{ false }}"><span class="acx-cnt" style="{{ a.cntStyle }}" data-tip="{{ a.cntTip }}">{{ a.count }}</span></sc-if>
+              <span style="flex:1;"></span>
+              <i class="ri-arrow-down-s-line chev" aria-hidden="true"></i>
+            </button>
+          </h2>
+          <sc-if value="{{ a.open }}" hint-placeholder-val="{{ true }}">
+            <div id="{{ a.bid }}" role="region" aria-labelledby="{{ a.hid }}" class="acx-acc-b">
+              <sc-for list="{{ a.cards }}" as="c" hint-placeholder-count="1">
+                <div class="acx-card-blk">
+                  <sc-if value="{{ c.hasTitle }}" hint-placeholder-val="{{ true }}"><h3 class="acx-h3">{{ c.title }}<sc-if value="{{ c.hasTip }}" hint-placeholder-val="{{ false }}"><i class="ri-information-line acx-info" tabIndex="0" role="img" aria-label="{{ c.tip }}" data-tip="{{ c.tip }}"></i></sc-if></h3></sc-if>
+                  <sc-for list="{{ c.groups }}" as="g" hint-placeholder-count="1">
+                    <div class="acx-kv">
+                      <sc-if value="{{ g.hasHead }}" hint-placeholder-val="{{ false }}"><div class="acx-kv-gh">{{ g.head }}</div></sc-if>
+                      <dl class="acx-kv-g">
+                        <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
+                          <div class="{{ r.cls }}" id="{{ r.anchor }}">
+                            <dt><span>{{ r.label }}</span><sc-if value="{{ r.hasAct }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-rm" aria-pressed="{{ r.actOn }}" onClick="{{ r.actClick }}" aria-label="{{ r.actAria }}" data-tip="{{ r.actTip }}"><i class="{{ r.actIcon }}" aria-hidden="true"></i></button></sc-if></dt>
+                            <sc-if value="{{ r.isText }}" hint-placeholder-val="{{ true }}"><dd class="{{ r.ddCls }}">{{ r.value }}</dd></sc-if>
+                            <sc-if value="{{ r.isFile }}" hint-placeholder-val="{{ false }}">
+                              <dd style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+                                <sc-for list="{{ r.files }}" as="fl" hint-placeholder-count="1">
+                                  <span class="acx-fchip">
+                                    <span style="{{ fl.badge }}">{{ fl.ext }}</span><span style="min-width:0;overflow-wrap:anywhere;">{{ fl.name }}</span><span style="font-weight:400;color:#525866;white-space:nowrap;">{{ fl.size }}</span>
+                                    <button type="button" class="acx-ib" onClick="{{ fl.onDl }}" aria-label="Скачать файл" data-tip="Скачать" style="width:28px;height:28px;font-size:16px;"><i class="ri-download-2-line"></i></button>
+                                  </span>
+                                </sc-for>
+                              </dd>
+                            </sc-if>
+                            <sc-if value="{{ r.hasRem }}" hint-placeholder-val="{{ false }}"><div class="{{ r.remCls }}"><i class="ri-chat-1-fill" aria-hidden="true"></i><span style="min-width:0;">{{ r.rem }}</span></div></sc-if>
+                            <sc-if value="{{ r.hasFix }}" hint-placeholder-val="{{ false }}"><div class="acx-kv-note acx-g"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span style="min-width:0;">{{ r.fix }}</span></div></sc-if>
+                          </div>
+                        </sc-for>
+                      </dl>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+        </section>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <!-- ═════ Документы: реестр всех файлов заявки ═════ -->
+  <sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <sc-for list="{{ docs }}" as="g" hint-placeholder-count="2">
+        <section class="acx-dcard" aria-labelledby="{{ g.hid }}">
+          <div class="acx-dcard-h">
+            <h2 id="{{ g.hid }}" class="acx-h2">{{ g.title }}</h2>
+            <sc-if value="{{ g.hasCount }}" hint-placeholder-val="{{ true }}"><span class="acx-cnt">{{ g.count }}</span></sc-if>
+          </div>
+          <div class="acx-dcard-b">
+            <sc-if value="{{ g.hasItems }}" hint-placeholder-val="{{ true }}">
+              <div class="acx-files">
+                <sc-for list="{{ g.items }}" as="d" hint-placeholder-count="2">
+                  <div class="acx-file">
+                    <span style="{{ d.badge }}">{{ d.ext }}</span>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="acx-ftitle">{{ d.title }}<sc-if value="{{ d.hasTip }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line acx-info" tabIndex="0" role="img" aria-label="{{ d.tip }}" data-tip="{{ d.tip }}"></i></sc-if></span><span class="acx-fmeta">{{ d.meta }}</span></span>
+                    <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
+                    <button type="button" class="acx-ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ g.hasEmpty }}" hint-placeholder-val="{{ false }}">
+              <p style="margin:0;display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:20px;color:#525866;"><i class="{{ g.emptyIcon }}" style="font-size:18px;flex:0 0 auto;"></i><span>{{ g.empty }}</span></p>
+            </sc-if>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <!-- ═════ Мастер подачи: полоса этапов услуги (без строки «Сейчас у» — заявка ещё не подана) ═════ -->
+  <sc-if value="{{ isStages }}" hint-placeholder-val="{{ false }}">
+    <section class="acx-st acx-st-only" aria-label="Этапы рассмотрения после подачи">
+      <ol class="acx-stages">
+        <sc-for list="{{ stages }}" as="sg" hint-placeholder-count="4">
+          <li class="acx-stage" aria-current="{{ sg.cur }}">
+            <sc-if value="{{ sg.hasLine }}" hint-placeholder-val="{{ false }}"><span class="acx-stage-line" aria-hidden="true" style="{{ sg.line }}"></span></sc-if>
+            <span class="acx-stage-dot" style="{{ sg.dot }}"><sc-if value="{{ sg.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ sg.icon }}" style="font-size:14px;"></i></sc-if>{{ sg.n }}</span>
+            <span class="acx-stage-tx" data-tip="{{ sg.tip }}">
+              <span class="acx-stage-t" style="{{ sg.tStyle }}">{{ sg.label }}</span>
+              <sc-if value="{{ sg.hasSub }}" hint-placeholder-val="{{ false }}"><span class="acx-stage-s" style="{{ sg.sStyle }}">{{ sg.sub }}</span></sc-if>
+            </span>
+          </li>
+        </sc-for>
+      </ol>
+    </section>
+  </sc-if>
+
+  <!-- ═════ Мастер подачи: разделы заявки (заполнен / текущий / ошибка / недоступен) ═════ -->
+  <sc-if value="{{ isWsteps }}" hint-placeholder-val="{{ false }}">
+    <nav class="acx-ws-w" aria-label="Разделы заявки">
+      <ol class="acx-ws">
+        <sc-for list="{{ wsteps }}" as="w" hint-placeholder-count="4">
+          <li class="{{ w.liCls }}"><button type="button" id="{{ w.id }}" class="{{ w.cls }}" aria-current="{{ w.cur }}" aria-disabled="{{ w.off }}" aria-label="{{ w.aria }}" data-tip="{{ w.tip }}" onClick="{{ w.onClick }}"><span class="acx-wn" aria-hidden="true"><sc-if value="{{ w.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ w.icon }}"></i></sc-if>{{ w.n }}</span><span class="acx-wl">{{ w.label }}</span></button></li>
+        </sc-for>
+      </ol>
+    </nav>
+  </sc-if>
+
+  <!-- ═════ Мастер подачи: подвал (страница кладёт его в <div class="acx-wbar"> — закреплён у нижнего края) ═════ -->
+  <sc-if value="{{ isWbar }}" hint-placeholder-val="{{ false }}">
+    <div class="acx-wb">
+      <button type="button" class="acx-btn acx-btn-g" onClick="{{ wCancel }}" disabled="{{ wOff }}">Отмена</button>
+      <sc-if value="{{ wHasNote }}" hint-placeholder-val="{{ false }}"><span class="{{ wNoteCls }}" role="status"><i class="{{ wNoteIcon }}" aria-hidden="true"></i>{{ wNote }}</span></sc-if>
+      <span class="acx-wb-sp"></span>
+      <sc-if value="{{ wHasBack }}" hint-placeholder-val="{{ true }}"><button type="button" class="acx-btn acx-btn-s" onClick="{{ wBack }}" aria-label="{{ wBackAria }}"><i class="ri-arrow-left-s-line" aria-hidden="true" style="font-size:20px;margin-left:-6px;"></i>Назад</button></sc-if>
+      <button type="button" class="acx-btn acx-btn-p acx-wb-next" onClick="{{ wNext }}" disabled="{{ wOff }}"><sc-if value="{{ wLast }}" hint-placeholder-val="{{ false }}"><i class="ri-quill-pen-line" aria-hidden="true" style="font-size:18px;"></i></sc-if>{{ wNextLabel }}<sc-if value="{{ wNotLast }}" hint-placeholder-val="{{ true }}"><i class="ri-arrow-right-s-line" aria-hidden="true" style="font-size:20px;margin-right:-6px;"></i></sc-if></button>
+    </div>
+  </sc-if>
+
+  <!-- ═════ Панель «Прототип»: вариант показа переноса срока ═════ -->
+  <sc-if value="{{ isPpdue }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:4px;">
+      <span style="font-size:12px;line-height:16px;color:#525866;">Перенос срока</span>
+      <div class="acx-seg" role="group" aria-label="Вариант показа переноса срока">
+        <sc-for list="{{ dueOpts }}" as="o" hint-placeholder-count="3"><button type="button" aria-pressed="{{ o.on }}" onClick="{{ o.pick }}" data-tip="{{ o.tip }}">{{ o.label }}</button></sc-for>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const DUE_KEY = 'mp-card-due';
+const DUE_OPTS = [ ['chip', 'Значок', 'Маркер у даты: причина в подсказке, история по нажатию — окном (по умолчанию)'],
+  ['note', 'Пояснение', 'Пояснение под датой и ссылка на историю'], ['block', 'Блок', 'Раскрывающийся блок «История изменения сроков» над вкладками'] ];
+const readDue = () => { try { const v = localStorage.getItem(DUE_KEY); return DUE_OPTS.some(o => o[0] === v) ? v : 'chip'; } catch(e){ return 'chip'; } };
+let uid = 0;
+// Сетка «Данные заявки»: последняя ячейка ряда дотягивается до правого края, чтобы в строке не оставалось пустой
+// ячейки (короткая группа, поле на всю ширину следом). Колонки зависят от ширины (container query) — пересчёт при resize.
+const fillKv = (root) => {
+  if(!root) return;
+  root.querySelectorAll('.acx-kv-g').forEach((g) => {
+    const cells = Array.from(g.children);
+    cells.forEach((c) => { if(c.dataset.acxFill){ c.style.gridColumn = ''; delete c.dataset.acxFill; } });
+    const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length;
+    if(cols < 2) return;
+    const gr = g.getBoundingClientRect(); if(!gr.width) return;
+    const colW = gr.width / cols;
+    const rects = cells.map((c) => c.getBoundingClientRect());
+    cells.forEach((c, i) => {
+      const r = rects[i], nx = rects[i + 1];
+      const rowEnd = !nx || nx.top > r.top + 1;
+      if(rowEnd && r.right < gr.right - colW / 2){
+        c.style.gridColumn = (Math.round((r.left - gr.left) / colW) + 1) + ' / -1'; c.dataset.acxFill = '1';
+      }
+    });
+  });
+};
+// Подсказки data-tip: тот же механизм и флаг, что в BusinessNav (кабинет бизнеса). В АРМ своего механизма нет —
+// карточка ставит его сама; страница со своими подсказками (АРМ НЦЭЛС, флаг __ncTips) успевает раньше: установка отложена.
+const installTips = () => {
+  if(window.__hmTips || window.__ncTips) return; window.__hmTips = true;
+  let el = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); cur = null; if(el) el.style.opacity = '0'; };
+  const show = (tg) => {
+    const txt = tg.getAttribute('data-tip'); if(!txt || cur !== tg || !document.body.contains(tg)) return;
+    if(!el){ el = document.createElement('div'); el.setAttribute('role', 'tooltip'); el.style.cssText = 'position:fixed;z-index:300;max-width:320px;padding:8px 11px;border-radius:10px;background:#0A0D14;color:#fff;font:500 13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transition:opacity .14s ease;'; document.body.appendChild(el); }
+    el.textContent = txt; el.style.opacity = '0'; el.style.left = '0px'; el.style.top = '0px';
+    const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+    requestAnimationFrame(() => { if(el) el.style.opacity = '1'; });
+  };
+  const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
+  document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 380); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('mousedown', hide);
+  window.addEventListener('scroll', hide, { passive:true, capture:true });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+};
+
+// Этап: кружок, подпись, линия перед следующим этапом
+const STAGE = {
+  done: { bg:'#38C793', fg:'#fff', icon:'ri-check-line', s:'#525866', line:'#38C793' },
+  cur:  { bg:'#4D42E9', fg:'#fff', icon:'', s:'#4D42E9', w:600, pulse:'acx-pulse' },
+  act:  { bg:'#C2540A', fg:'#fff', icon:'', s:'#C2540A', w:600, pulse:'acx-pulse-o' },
+  todo: { bg:'#fff', fg:'#525866', icon:'', s:'#525866', bd:'#CDD0D5', t:'#525866' },
+  skip: { bg:'#fff', fg:'#868C98', icon:'ri-subtract-line', s:'#868C98', bd:'#E2E4E9', t:'#525866' },
+  win:  { bg:'#38C793', fg:'#fff', icon:'ri-award-line', s:'#176448', w:600, line:'#38C793' },
+  fail: { bg:'#DF1C41', fg:'#fff', icon:'ri-close-line', s:'#AF1D38', w:600 },
+  block:{ bg:'#DF1C41', fg:'#fff', icon:'ri-lock-2-line', s:'#AF1D38', w:600 },
+  stop: { bg:'#525866', fg:'#fff', icon:'ri-forbid-line', s:'#525866', w:600 },
+  // мастер подачи: «Подача заявки» идёт сейчас; этапы после подачи — без номеров, чтобы не спорить с номерами разделов
+  fill: { bg:'#4D42E9', fg:'#fff', icon:'ri-edit-2-line', s:'#4D42E9', w:600, t:'#4D42E9' },
+  next: { bg:'#fff', fg:'#525866', icon:'', s:'#525866', bd:'#CDD0D5', t:'#525866', nonum:true },
+};
+// тона бейджа статуса — как в EdData (TONE)
+const TONE = {
+  gray:  { bg:'#F6F8FA', fg:'#525866', dot:'#868C98' },
+  blue:  { bg:'#EEF2FF', fg:'#312D86', dot:'#4D42E9' },
+  orange:{ bg:'#FEF3EB', fg:'#6E330C', dot:'#F17B2C' },
+  green: { bg:'#EFFAF6', fg:'#176448', dot:'#38C793' },
+  red:   { bg:'#FDEDF0', fg:'#710E21', dot:'#DF1C41' },
+};
+// «Сейчас у»: тон левой ячейки
+const NOW = {
+  act:  { box:'background:#FEF3EB;', ic:'background:#fff;color:#C2540A;box-shadow:inset 0 0 0 1px #FFDAC2;', what:'font-weight:500;' },
+  wait: { box:'', ic:'background:#EEF2FF;color:#4D42E9;', what:'color:#525866;' },
+  win:  { box:'background:#EFFAF6;', ic:'background:#fff;color:#2D9F75;box-shadow:inset 0 0 0 1px #CBF5E5;', what:'' },
+  fail: { box:'background:#FDEDF0;', ic:'background:#fff;color:#DF1C41;box-shadow:inset 0 0 0 1px #F8C9D2;', what:'' },
+  stop: { box:'background:#F6F8FA;', ic:'background:#fff;color:#525866;box-shadow:inset 0 0 0 1px #E2E4E9;', what:'' },
+};
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.state = { v:0, histOpen:false, blockOpen:false, acc:{}, due: readDue() };
+    this._id = 'acx' + (++uid);
+  }
+  bus(){ const p = this.props || {}; return p.bus || 'mpCard'; }
+  model(){ return window[this.bus()] || null; }
+  componentDidMount(){
+    setTimeout(installTips, 0);
+    this._on = () => this.setState({ v: this.state.v + 1 });
+    window.addEventListener('mp-card', this._on);
+    this._onDue = () => this.setState({ due: readDue() });
+    window.addEventListener('mp-card-due-change', this._onDue);
+    this._onBlock = () => { if(!this.state.blockOpen) this.setState({ blockOpen:true }); };
+    window.addEventListener('mp-card-block-open', this._onBlock);
+    this._onAcc = (e) => { const id = e && e.detail && e.detail.id; if(id && this.state.acc[id] !== true) this.setState({ acc:{ ...this.state.acc, [id]:true } }); };
+    window.addEventListener('mp-card-acc', this._onAcc);
+    this._key = (e) => { if(e.key === 'Escape' && this.state.histOpen){ e.preventDefault(); this.closeHist(); } };
+    window.addEventListener('keydown', this._key);
+    this._kvr = () => this._kv(); window.addEventListener('resize', this._kvr); setTimeout(this._kvr, 0);
+    if((this.props || {}).part === 'status'){
+      // закреплённый блок: полоса этапов уходит под шапку портала, строка «Сейчас у · таймеры · срок» остаётся
+      this._fit = () => {
+        const root = document.getElementById(this._id); if(!root) return;
+        const wrap = root.closest('.acx-sticky'); if(!wrap) return;
+        const top = Number((this.props || {}).top) || 73;
+        const st = document.getElementById(this._id + '-stg');
+        const h = st ? st.offsetHeight : 0;
+        const t = top - h - 1;
+        if(wrap.style.top !== t + 'px') wrap.style.top = t + 'px';
+        wrap.style.setProperty('--acx-stg-h', (h + 1) + 'px');
+        const stuck = wrap.getBoundingClientRect().top <= t + 0.5 && window.scrollY > 0;
+        wrap.classList.toggle('acx-stuck', stuck);
+      };
+      window.addEventListener('scroll', this._fit, { passive:true });
+      window.addEventListener('resize', this._fit);
+      setTimeout(this._fit, 0);
+    }
+  }
+  componentDidUpdate(){ if(this._fit) this._fit(); this._kv(); }
+  _kv(){ const root = document.getElementById(this._id); if(!root) return; fillKv(root);
+    if(!this._ro && window.ResizeObserver){ this._ro = new ResizeObserver(() => fillKv(document.getElementById(this._id))); this._ro.observe(root); } }
+  componentWillUnmount(){
+    window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock); window.removeEventListener('mp-card-acc', this._onAcc);
+    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect();
+    if(this._fit){ window.removeEventListener('scroll', this._fit); window.removeEventListener('resize', this._fit); }
+    document.body.removeAttribute('data-mp-modal');
+  }
+  // окно внутри закреплённого блока: на время окна блок поднимается над шапкой и меню кабинета
+  layer(on){ const root = document.getElementById(this._id); const w = root && root.closest('.acx-sticky'); if(w) w.classList.toggle('acx-modal-on', on); }
+  openHist(){
+    this._back = document.activeElement;
+    this.setState({ histOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.layer(true);
+    setTimeout(() => { const x = document.getElementById('acx-hist-x'); if(x) x.focus(); }, 30);
+  }
+  closeHist(){
+    this.setState({ histOpen:false }); document.body.removeAttribute('data-mp-modal'); this.layer(false);
+    const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 0);
+  }
+
+  // ── сборка частей ──
+  headVals(M){
+    const crumbs = (M.crumbs || []).map((c, i, a) => ({ label:c.label, href:c.href || '', isLink: i < a.length - 1 && !!c.href, isCur: i === a.length - 1 || !c.href, onClick: c.onClick || (() => {}) }));
+    const meta = (M.meta || []).filter(m => m && m.text).map((m, i, a) => ({ text:m.text, tip:m.tip || '', sep: i < a.length - 1, isTip: !!m.tip, isStrong: !m.tip && !!m.strong, isText: !m.tip && !m.strong }));
+    const headActs = (M.headActs || []).map(a => ({ label:a.label, icon:a.icon || 'ri-arrow-right-line', href:a.href || '', isHref: !!a.href, isBtn: !a.href, onClick: a.onClick || (() => {}) }));
+    // бейдж: готовый стиль (EdData.badge) или { label, tone } — тона те же, что в EdData
+    let badge = M.badge || null;
+    if(badge && !badge.style){ const t = TONE[badge.tone] || TONE.gray;
+      badge = { label:badge.label, style:`display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;white-space:nowrap;border-radius:999px;background:${t.bg};color:${t.fg};font-size:13px;line-height:18px;font-weight:500;box-sizing:border-box;`, dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;` }; }
+    return { crumbs, title:M.title || '', hasBadge: !!badge, badge: badge || { style:'', dot:'', label:'' }, meta, headActs, hasHeadActs: headActs.length > 0 };
+  }
+  // ── мастер подачи: модель M.wiz = { cur, steps:[{ label, state: done|bad|todo|lock, tip }], onGo(i), onBack(), onNext(), onCancel(),
+  //    submit (подпись последнего шага, по умолчанию «Подписать и отправить»), note:{ text, tone:'o'|'' }, off } ──
+  stagesOnlyVals(M){
+    const { stages } = this.statusVals({ stages: M.stages || [] });
+    return { stages: stages.map(sg => ({ ...sg, hasSub: !!sg.sub })) };
+  }
+  wstepsVals(M){
+    const W = M.wiz || {}, list = W.steps || [], cur = W.cur || 0, n = list.length;
+    const ST = { done:'заполнено', bad:'есть ошибки', todo:'не заполнено', lock:'недоступно' };
+    const wsteps = list.map((st, i) => {
+      const isCur = i === cur, state = st.state || 'todo', off = !isCur && state === 'lock';
+      const done = state === 'done' && !isCur, bad = state === 'bad';
+      return { id:'acx-ws-' + i, label:st.label, n: done || bad ? '' : String(i + 1), hasIcon: done || bad, icon: bad ? 'ri-error-warning-line' : 'ri-check-line',
+        liCls: isCur ? 'acx-ws-cur' : '', cur: isCur ? 'step' : 'false', off: off ? 'true' : 'false',
+        cls:'acx-wstep' + (bad ? ' acx-w-bad' : done ? ' acx-w-done' : state === 'lock' && !isCur ? ' acx-w-lock' : ''),
+        aria:'Раздел ' + (i + 1) + ' из ' + n + ': ' + st.label + ' — ' + (isCur ? (bad ? 'открыт, есть ошибки' : 'открыт') : ST[state] || ST.todo),
+        tip: st.tip || (off ? 'Откроется после раздела «' + (list[i - 1] || {}).label + '»' : bad && !isCur ? 'Есть ошибки' : ''),
+        onClick: () => { if(isCur || off) return; if(W.onGo) W.onGo(i); } };
+    });
+    return { wsteps };
+  }
+  wbarVals(M){
+    const W = M.wiz || {}, list = W.steps || [], cur = W.cur || 0;
+    const last = cur >= list.length - 1, nx = list[cur + 1], pv = list[cur - 1];
+    const N = W.note || null;
+    return { wOff: !!W.off, wCancel: () => { if(W.onCancel) W.onCancel(); },
+      wHasNote: !!(N && N.text), wNote: N ? N.text : '', wNoteCls:'acx-wb-note' + (N && N.tone === 'o' ? ' acx-o' : ''),
+      wNoteIcon: N && N.tone === 'o' ? 'ri-edit-circle-line' : 'ri-check-line',
+      wHasBack: cur > 0, wBack: () => { if(W.onBack) W.onBack(); }, wBackAria: pv ? 'Назад: ' + pv.label : 'Назад',
+      wLast: last, wNotLast: !last, wNextLabel: last ? (W.submit || 'Подписать и отправить') : 'Далее: ' + nx.label,
+      wNext: () => { if(W.onNext) W.onNext(); } };
+  }
+  statusVals(M){
+    const stages = (M.stages || []).map((sg, i, all) => {
+      const C = STAGE[sg.state] || STAGE.todo;
+      const prev = i > 0 ? STAGE[all[i - 1].state] || STAGE.todo : null;
+      return { label:sg.label, sub:sg.sub || '', tip:sg.tip || '', n: C.icon || C.nonum ? '' : String(i + 1), icon:C.icon, hasIcon: !!C.icon,
+        cur: sg.state === 'cur' || sg.state === 'act' || sg.state === 'fill' ? 'step' : 'false',
+        hasLine: i > 0, line:`background:${prev && prev.line ? prev.line : '#E2E4E9'};`,
+        dot:`background:${C.bg};color:${C.fg};${C.bd ? 'border:' + (C.nonum ? 2 : 1) + 'px solid ' + C.bd + ';' : ''}${C.nonum ? 'width:14px;height:14px;margin:0 5px;' : ''}${C.pulse ? 'animation:' + C.pulse + ' 2s ease infinite;' : ''}`,
+        tStyle: C.t ? 'color:' + C.t + ';' : '', sStyle:`color:${C.s};${C.w ? 'font-weight:' + (C.w === 600 ? 500 : C.w) + ';' : ''}` };
+    });
+    const N = M.now || {};
+    const tn = NOW[N.tone] || NOW.wait;
+    const who = N.who || {};
+    const acts = (N.acts || []).map(a => ({ label:a.label, icon:a.icon || '', hasIcon: !!a.icon, tip:a.tip || '', href:a.href || '', isHref: !!a.href, isBtn: !a.href,
+      cls:'acx-btn ' + (a.kind === 's' ? 'acx-btn-s' : a.kind === 'w' ? 'acx-btn-s acx-btn-w' : 'acx-btn-p'), arrow: a.kind !== 's' && a.kind !== 'w' && !a.href && !a.noArrow, onClick: a.onClick || (() => {}) }));
+    const final = !!M.final;
+    const timers = final ? [] : (M.timers || []).map(t => {
+      const st = t.state || 'off';
+      const run = st === 'run', own = t.owner === 'applicant';
+      const icon = st === 'pause' ? 'ri-pause-circle-line' : st === 'over' ? 'ri-error-warning-line' : st === 'idle' ? 'ri-time-line' : st === 'off' ? 'ri-stop-circle-line' : '';
+      const value = st === 'run' || st === 'over' ? (st === 'over' ? 'Срок истёк' : t.value) : st === 'pause' ? (t.value || 'На паузе') : st === 'idle' ? 'Не запущен' : 'Не идёт';
+      return { label:t.label, value, sub: t.sub || (st === 'pause' && t.value ? 'на паузе' : ''), tip:t.tip || '',
+        cls:'acx-cell' + (run ? (own ? ' acx-run-o' : ' acx-run') : st === 'over' ? ' acx-over' : ' acx-mute'),
+        live: run, liveStyle:`background:${own ? '#F17B2C' : '#4D42E9'};animation:${own ? 'acx-pulse-o' : 'acx-pulse'} 2s ease infinite;`,
+        icon, hasIcon: !run && !!icon };
+    });
+    const D = M.due || null;
+    const hist = D && D.hist || [];
+    const changed = hist.length > 0;
+    const lastH = changed ? hist[hist.length - 1] : null;
+    const ui = this.state.due;
+    return {
+      stagesId: this._id + '-stg', stages,
+      nowBox: tn.box, whoIc: tn.ic, whoHasIcon: !who.initials, whoIcon: who.icon || 'ri-building-2-line', whoInitials: who.initials || '',
+      whoLabel: who.label != null ? who.label : 'Сейчас у', whoName: who.name || '', hasWhoPost: !!who.post, whoPost: who.post || '',
+      hasWhat: !!N.what, what: N.what || '', whatStyle: tn.what,
+      acts, hasActs: acts.length > 0,
+      timers, hasDue: !!D, hasCells: timers.length > 0 || !!D,
+      dueCls: 'acx-cell' + (D && D.over ? ' acx-over' : ''), dueLabel: D ? D.label || 'Срок завершения' : '', dueValue: D ? D.value : '', dueTip: D && !changed ? D.tip || '' : '',
+      dueChip: changed && ui !== 'note', shift: D ? D.shift || '' : '',
+      chipTip: lastH ? 'Перенесён ' + lastH.at + ': ' + lastH.from + ' → ' + lastH.to + '. Причина: ' + String(lastH.reason).toLowerCase() + (ui === 'chip' ? '. Вся история — по нажатию' : '') : '',
+      chipAria: lastH ? 'Срок перенесён ' + lastH.at + ' с ' + lastH.from + ' на ' + lastH.to + ', причина: ' + lastH.reason + '. Открыть историю изменения срока' : '',
+      dueNote: changed && ui === 'note', noteText: lastH ? 'было ' + lastH.from + ', ' + String(lastH.reason).toLowerCase() : '',
+      dueSubOn: !(changed && ui === 'note') && !!(D && D.sub), dueSub: D && D.sub || '',
+      openHist: () => { if(ui === 'block'){ const el = document.querySelector('.acx-hb-h'); if(el){ el.scrollIntoView({ block:'center', behavior:'smooth' }); window.dispatchEvent(new CustomEvent('mp-card-block-open')); } return; } this.openHist(); },
+      histOpen: this.state.histOpen, closeHist: () => this.closeHist(), stop: (e) => e.stopPropagation(),
+      hist: hist.slice().reverse(),
+      histSub: D ? 'Первоначальный срок — ' + (D.base || (hist[0] && hist[0].from) || D.value) + (D.baseAt ? ', установлен ' + D.baseAt : '') + ' · актуальный — ' + D.value : '',
+    };
+  }
+  tabsVals(M){
+    const list = M.tabs || [];
+    const n = list.length;
+    const go = (id, focus) => { if(M.onTab) M.onTab(id); if(focus) setTimeout(() => { const el = document.getElementById('acx-tab-' + id); if(el) el.focus(); }, 0); };
+    const tabs = list.map((t, i) => ({ tid:'acx-tab-' + t.id, label:t.label, icon:t.icon || 'ri-file-list-3-line', sel: M.tab === t.id, ti: M.tab === t.id ? 0 : -1,
+      hasCount: t.count > 0, count: t.count || 0, cntStyle: M.tab === t.id ? '' : t.countTone === 'o' ? 'background:#FEF3EB;color:#6E330C;' : t.countTone === 'g' ? 'background:#EFFAF6;color:#176448;' : '', cntTip: t.countTip || '', onClick: () => go(t.id),
+      onKey: (e) => { let j = -1; if(e.key === 'ArrowRight') j = (i + 1) % n; else if(e.key === 'ArrowLeft') j = (i - 1 + n) % n; else if(e.key === 'Home') j = 0; else if(e.key === 'End') j = n - 1;
+        if(j < 0) return; e.preventDefault(); go(list[j].id, true); } }));
+    const D = M.due || null, hist = D && D.hist || [];
+    const lastH = hist.length ? hist[hist.length - 1] : null;
+    return { tabs, panelId: M.panelId || 'acx-panel',
+      dueBlock: this.state.due === 'block' && hist.length > 0 && !M.noDueBlock, blockOpen: this.state.blockOpen, histCount: hist.length,
+      blockLast: lastH ? 'Последнее — ' + lastH.at + ': ' + lastH.from + ' → ' + lastH.to + ', ' + String(lastH.reason).toLowerCase() : '',
+      blockChev:`font-size:20px;color:#525866;transition:transform .18s;${this.state.blockOpen ? 'transform:rotate(180deg);' : ''}`,
+      toggleBlock: () => this.setState({ blockOpen: !this.state.blockOpen }), hist: hist.slice().reverse() };
+  }
+  dataVals(M){
+    const W = { '2':'acx-kv-c acx-w2', full:'acx-kv-c acx-wf' };
+    const data = (M.data || []).map(a => {
+      const open = this.state.acc[a.id] != null ? this.state.acc[a.id] : !!a.open;
+      return { hid:'acx-acc-' + a.id, bid:'acx-accb-' + a.id, title:a.title, open,
+        hasCount: a.count > 0, count: a.count || 0, cntTip: a.countTip || '',
+        cntStyle: a.countTone === 'g' ? 'background:#EFFAF6;color:#176448;' : a.countTone === 'o' ? 'background:#FEF3EB;color:#6E330C;' : '',
+        toggle: () => this.setState({ acc:{ ...this.state.acc, [a.id]: !open } }),
+        cards: open ? (a.cards || []).map(c => ({ title:c.title || '', hasTitle: !!c.title, tip:c.tip || '', hasTip: !!c.tip,
+          groups:(c.groups || []).map(g => ({ head:g.head || '', hasHead: !!g.head,
+            rows:(g.rows || []).map(r => { const files = r.files || []; const isFile = files.length > 0; const empty = !isFile && (r.value == null || String(r.value).trim() === '');
+              const act = r.act || null;
+              return { label:r.label, value: empty ? '—' : String(r.value), ddCls: empty ? 'acx-empty' : '', isText: !isFile, isFile, files,
+                cls: (W[r.w] || 'acx-kv-c') + (r.fix ? ' acx-has-fix' : r.rem ? ' acx-has-rem' : ''), anchor: r.anchor || null,
+                hasRem: !!r.rem, rem: r.rem || '', remCls: 'acx-kv-note ' + (r.remTone === 'g' ? 'acx-g' : 'acx-o'), hasFix: !!r.fix, fix: r.fix || '',
+                hasAct: !!act, actOn: act && act.on ? 'true' : 'false', actIcon: act ? act.icon : '', actAria: act ? act.label + ': ' + r.label : '', actTip: act ? act.label : '',
+                actClick: act ? act.onClick : null }; }) })) })) : [] };
+    });
+    return { data };
+  }
+  docsVals(M){
+    const docs = (M.docs || []).map(g => ({ hid:'acx-dg-' + g.id, title:g.title, items:(g.items || []).map(d => ({ ...d, hasTip: !!d.tip, tip:d.tip || '', hasView: !!d.onView,
+      viewLabel:'Просмотреть: ' + d.title, dlLabel:'Скачать: ' + d.title, onDl: d.onDl || (() => {}) })),
+      hasItems: (g.items || []).length > 0, hasCount: (g.items || []).length > 0, count:(g.items || []).length, hasEmpty: !(g.items || []).length, empty:g.empty || '', emptyIcon:g.emptyIcon || 'ri-information-line' }));
+    return { docs };
+  }
+
+  renderVals(){
+    const p = this.props || {}, part = p.part || 'head';
+    const M = this.model();
+    const base = { part, rootId:this._id, isHead:false, isStatus:false, isTabs:false, isData:false, isDocs:false, isPpdue:false, isStages:false, isWsteps:false, isWbar:false,
+      crumbs:[], meta:[], headActs:[], stages:[], acts:[], timers:[], hist:[], tabs:[], data:[], docs:[], dueOpts:[], wsteps:[], badge:{ style:'', dot:'', label:'' } };
+    if(part === 'ppdue'){
+      return { ...base, isPpdue:true, dueOpts: DUE_OPTS.map(([id, label, tip]) => ({ label, tip, on: this.state.due === id,
+        pick: () => { try { localStorage.setItem(DUE_KEY, id); } catch(e){} window.dispatchEvent(new CustomEvent('mp-card-due-change')); } })) };
+    }
+    if(!M) return base;
+    if(part === 'head') return { ...base, isHead:true, ...this.headVals(M) };
+    if(part === 'status') return { ...base, isStatus:true, ...this.statusVals(M) };
+    if(part === 'tabs') return { ...base, isTabs:true, ...this.tabsVals(M) };
+    if(part === 'data') return { ...base, isData:true, ...this.dataVals(M) };
+    if(part === 'docs') return { ...base, isDocs:true, ...this.docsVals(M) };
+    if(part === 'stages') return { ...base, isStages:true, ...this.stagesOnlyVals(M) };
+    if(part === 'wsteps') return { ...base, isWsteps:true, ...this.wstepsVals(M) };
+    if(part === 'wbar') return { ...base, isWbar:true, ...this.wbarVals(M) };
+    return base;
+  }
+}
+</script>
+</body>
+</html>
