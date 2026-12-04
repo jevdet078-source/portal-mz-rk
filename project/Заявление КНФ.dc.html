@@ -13,13 +13,15 @@
     Данные услуги — 11759:146326 · Сведения о заявителе — 12872:216536
     Заявление — 12045:178316 (пустое) / 12045:183305 (заполненное)
     Досье — 12045:184250 · Загрузка документов — 12045:184767 / 12045:185623
-    Подписание ЭЦП — 12045:190501 (системное окно NCALayer, здесь — модалка в стиле DS)
+    Подписание ЭЦП — 12045:190501 (системное окно NCALayer, здесь — общее окно EdSign)
     Ожидание проверки — 12045:190755 · Платежное поручение 20% — 12082:228121
     Экспертиза завершена (авт. включение) — 12092:234964
 
-  Демо: поля статичные, как в заявках на регистрацию цены. Работают: чекбокс типа услуги,
-  «Далее» / «Назад», переход по шагам, аккордеон документов, «Сохранить черновик»,
-  «Подписать и отправить» → ЭЦП → этапы проверки ННЦРЗ.
+  Демо: поля статичные, как в заявках на регистрацию цены. Работают: чекбокс типа услуги (выбран заранее;
+  снят — ошибка у поля), «Далее: <раздел>» / «Назад», переход по пройденным разделам, аккордеон документов,
+  «Сохранить черновик» (тост), «Подписать и отправить» → ЭЦП (EdSign) → карточка заявки ?n=000002&sent=1.
+  Оболочка — общий мастер AppCard (этап 3, 05.12.2026): шапка как у карточки заявки («Черновик», «Сохранить
+  черновик»), маршрут этапов, разделы сегментом, закреплённый подвал «Отмена · статус · Назад · Далее: <раздел>».
   Статус отправленной заявки — localStorage['mp-knf'] = pending | invoice | done.
   #result перенаправляет в единую карточку заявки: Карточка заявки.dc.html?n=000002.
   Отличия от Figma (осознанные): № заявки 000002 — чтобы не совпадать со строкой заявки
@@ -39,6 +41,9 @@
   }
   *{box-sizing:border-box;}
   body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--n50);-webkit-font-smoothing:antialiased;}
+  .opt:hover{background:#F6F8FA !important;}
+  .opt[data-sel="0"]:hover{border-color:#CDD0D5 !important;}
+  .opt:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF !important;}
   @keyframes mp-slidein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @keyframes mp-spin{to{transform:rotate(360deg)}}
   @keyframes mp-fade{from{opacity:0}to{opacity:1}}
@@ -46,6 +51,7 @@
 </helmet>
 
 <div style="min-height:100vh;background:var(--n50);">
+  <dc-import name="EdSign" hint-size="0px,0px"></dc-import>
   <div style="position:sticky;top:0;z-index:40;"><dc-import name="Header" variant="account" layout="app" org="ТОО «Астана Групп»" bin="БИН 180540024521" hint-size="100%,73px"></dc-import></div>
 
   <div style="display:flex;align-items:flex-start;">
@@ -53,56 +59,18 @@
       <dc-import name="BusinessNav" style="height:100%;" active="services" collapsed="1" hint-size="80px,827px"></dc-import>
     </div>
 
-    <main style="flex:1;min-width:0;padding:24px 32px 72px;">
-      <div style="display:flex;flex-direction:column;gap:24px;">
+    <!-- Оболочка мастера — общий AppCard (как карточка поданной заявки): шапка → этапы услуги → разделы → форма → подвал -->
+    <main class="acx-wz">
+          <dc-import name="AppCard" part="head" hint-size="100%,86px"></dc-import>
+          <dc-import name="AppCard" part="stages" hint-size="100%,50px"></dc-import>
+          <dc-import name="AppCard" part="wsteps" hint-size="100%,54px"></dc-import>
 
-        <!-- Шапка страницы -->
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-          <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <h1 style="margin:0;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;">{{ title }}</h1>
-            <div style="display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;font-weight:500;color:var(--n500);">
-              <i class="ri-file-copy-line" style="font-size:20px;"></i>
-              <a href="Услуги.dc.html?cat=pharma" style="color:var(--n500);text-decoration:none;">Услуги</a>
-              <i class="ri-arrow-right-s-line" style="font-size:20px;color:var(--n300);"></i>
-              <span style="color:var(--n900);">{{ crumb }}</span>
-            </div>
-          </div>
-          <sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
-              <div style="display:flex;gap:8px;">
-                <a href="{{ listHref }}" style="height:40px;padding:10px 12px;border-radius:10px;display:inline-flex;align-items:center;gap:4px;color:var(--red);font-size:14px;line-height:20px;font-weight:500;text-decoration:none;"><i class="ri-delete-bin-6-line" style="font-size:20px;"></i><span style="padding:0 4px;">Удалить</span></a>
-                <button onClick="{{ saveDraft }}" style="height:40px;padding:10px 12px;border:1px solid var(--primary);border-radius:10px;background:#fff;color:var(--primary);font-family:inherit;font-size:14px;line-height:20px;font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer;box-shadow:0 1px 2px rgba(77,66,233,.08);"><i class="ri-save-line" style="font-size:20px;"></i><span style="padding:0 4px;">Сохранить черновик</span></button>
-              </div>
-              <sc-if value="{{ hasDraft }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;line-height:18px;color:var(--n500);">Последнее изменение: {{ draftAt }}</div></sc-if>
-            </div>
-          </sc-if>
-          <sc-if value="{{ isResult }}" hint-placeholder-val="{{ false }}">
-            <a href="{{ listHref }}" style="display:inline-flex;align-items:center;gap:4px;height:40px;padding:0 12px;font-size:14px;line-height:20px;font-weight:500;color:var(--n500);text-decoration:none;"><i class="ri-arrow-left-s-line" style="font-size:20px;"></i>Вернуться к списку заявок</a>
-          </sc-if>
-        </div>
-
-        <div style="display:flex;gap:24px;align-items:flex-start;">
-          <!-- Навигация по шагам -->
-          <nav style="width:252px;flex:0 0 auto;position:sticky;top:97px;display:flex;flex-direction:column;gap:12px;">
-            <sc-for list="{{ groups }}" as="g" hint-placeholder-count="1">
-              <div style="display:flex;flex-direction:column;gap:2px;">
-                <div style="display:flex;align-items:center;gap:4px;height:40px;padding-right:8px;font-size:14px;line-height:20px;font-weight:500;color:var(--n900);"><i class="ri-arrow-down-s-fill" style="font-size:24px;color:var(--n500);"></i>{{ g.title }}</div>
-                <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="5">
-                  <div style="padding-left:18px;">
-                    <button onClick="{{ it.onClick }}" style="{{ it.style }}"><span style="flex:1;min-width:0;text-align:left;">{{ it.label }}</span><i class="{{ it.icon }}" style="{{ it.iconStyle }}"></i></button>
-                  </div>
-                </sc-for>
-              </div>
-            </sc-for>
-          </nav>
-
-          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:24px;animation:mp-slidein .2s ease;">
-
+          <div style="display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:4px;">
             <!-- Карточки шага -->
             <sc-for list="{{ cards }}" as="c" hint-placeholder-count="1">
-              <div style="background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-xs);padding:24px;display:flex;flex-direction:column;gap:20px;min-width:0;">
+              <section style="background:#fff;border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);padding:20px 24px 24px;display:flex;flex-direction:column;gap:18px;min-width:0;animation:mp-slidein .2s ease;">
                 <sc-if value="{{ c.hasHead }}" hint-placeholder-val="{{ true }}">
-                  <div style="font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;">{{ c.title }}<span style="color:var(--red);">{{ c.star }}</span></div>
+                  <h2 style="margin:0;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;">{{ c.title }}<span style="color:var(--red);">{{ c.star }}</span></h2>
                 </sc-if>
 
                 <sc-for list="{{ c.blocks }}" as="b" hint-placeholder-count="2">
@@ -142,12 +110,13 @@
                         <div style="font-size:16px;line-height:24px;font-weight:500;letter-spacing:-.011em;">{{ b.title }}</div>
                         <div style="{{ b.optsStyle }}">
                           <sc-for list="{{ b.options }}" as="o" hint-placeholder-count="2">
-                            <button onClick="{{ o.onClick }}" style="{{ o.cardStyle }}">
+                            <button class="{{ o.cls }}" data-sel="{{ o.selAttr }}" onClick="{{ o.onClick }}" style="{{ o.cardStyle }}">
                               <span style="{{ o.dotStyle }}"><sc-if value="{{ o.showTick }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line" style="font-size:12px;line-height:12px;color:#fff;"></i></sc-if></span>
                               <span style="{{ o.textStyle }}">{{ o.label }}</span>
                             </button>
                           </sc-for>
                         </div>
+                        <sc-if value="{{ b.hasErr }}" hint-placeholder-val="{{ false }}"><div id="{{ b.errId }}" role="alert" style="display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--red);"><i class="ri-error-warning-fill" style="font-size:16px;flex:0 0 auto;"></i>{{ b.err }}</div></sc-if>
                       </div>
                     </sc-if>
 
@@ -278,189 +247,93 @@
                     </sc-if>
                   </div>
                 </sc-for>
-              </div>
+              </section>
             </sc-for>
 
-            <!-- Сведения об услуге (после отправки) -->
-            <sc-if value="{{ showStatus }}" hint-placeholder-val="{{ false }}">
-              <div style="background:#fff;border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);padding:20px;display:flex;flex-direction:column;gap:16px;">
-                <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--stroke);">
-                  <sc-if value="{{ hasResIcon }}" hint-placeholder-val="{{ false }}"><div style="width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--red-l);"><i class="ri-error-warning-fill" style="font-size:20px;color:var(--red);"></i></div></sc-if>
-                  <div style="font-size:18px;line-height:24px;font-weight:500;letter-spacing:-.015em;">Сведения об услуге</div>
-                </div>
-                <sc-for list="{{ resRows }}" as="rr" hint-placeholder-count="4">
-                  <div style="display:flex;gap:16px;align-items:center;font-size:14px;line-height:20px;">
-                    <div style="width:196px;flex:0 0 auto;display:flex;align-items:center;gap:8px;color:var(--n500);"><i class="{{ rr.icon }}" style="font-size:18px;color:var(--n400);"></i>{{ rr.label }}</div>
-                    <div style="color:var(--n900);">{{ rr.value }}</div>
-                  </div>
-                </sc-for>
-                <sc-if value="{{ hasResStatus }}" hint-placeholder-val="{{ false }}">
-                  <div style="display:flex;gap:16px;align-items:center;font-size:14px;line-height:20px;">
-                    <div style="width:196px;flex:0 0 auto;display:flex;align-items:center;gap:8px;color:var(--n500);"><i class="ri-information-line" style="font-size:18px;color:var(--n400);"></i>Статус</div>
-                    <span style="display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;background:var(--red-l);color:#710E21;font-size:13px;line-height:18px;font-weight:500;">Завершено</span>
-                  </div>
-                </sc-if>
-              </div>
-            </sc-if>
-
-            <!-- Счёт на оплату 20% -->
-            <sc-if value="{{ showInvoice }}" hint-placeholder-val="{{ false }}">
-              <div style="background:#fff;border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);padding:20px;display:flex;flex-direction:column;gap:20px;">
-                <div style="font-size:14px;line-height:20px;font-weight:500;padding-bottom:14px;border-bottom:1px solid var(--stroke);">Счёт на оплату 20% получен. Скачайте документ, произведите оплату и прикрепите файл платёжного поручения.</div>
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                  <div style="font-size:14px;line-height:20px;font-weight:500;">Документ счёта на оплату на 20%</div>
-                  <div style="display:flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border:1px solid var(--stroke);border-radius:12px;align-self:flex-start;">
-                    <div style="position:relative;width:40px;height:40px;flex:0 0 auto;"><img src="assets/file-page.svg" alt="" style="display:block;width:40px;height:40px;" /><span style="position:absolute;left:0;bottom:6px;padding:2px 3px;border-radius:4px;background:var(--red);color:#fff;font-size:11px;line-height:12px;font-weight:600;">PDF</span></div>
-                    <div><div style="font-size:14px;line-height:20px;font-weight:500;">invoice_for_20%_payment.pdf</div><a href="#" onClick="{{ noop }}" style="display:inline-flex;align-items:center;gap:4px;color:var(--primary);text-decoration:none;font-size:14px;font-weight:500;"><i class="ri-download-line" style="font-size:18px;"></i>Скачать</a></div>
-                  </div>
-                </div>
-                <div style="height:1px;background:var(--stroke);"></div>
-                <div style="display:flex;flex-direction:column;gap:8px;max-width:544px;">
-                  <div style="font-size:14px;line-height:20px;font-weight:500;">Прикрепите платежное поручение</div>
-                  <button onClick="{{ attach }}" style="display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:20px;border:1px dashed var(--n300);border-radius:12px;background:#fff;font-family:inherit;text-align:left;cursor:pointer;">
-                    <span style="display:flex;flex-direction:column;gap:4px;min-width:0;">
-                      <span style="display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:500;"><i class="ri-upload-cloud-2-line" style="font-size:24px;color:var(--n400);"></i>Выберите файл или перетащите его сюда</span>
-                      <span style="font-size:13px;line-height:18px;color:var(--n500);">Форматы: <span style="font-style:italic;color:var(--n500);">PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG, до 300 МБ.</span></span>
-                    </span>
-                    <span style="flex:0 0 auto;padding:6px 12px;border:1px solid var(--primary);border-radius:8px;background:#fff;color:var(--primary);font-size:14px;line-height:20px;font-weight:500;">Загрузить</span>
-                  </button>
-                  <sc-if value="{{ hasPayFile }}" hint-placeholder-val="{{ false }}">
-                    <div style="display:flex;align-items:center;gap:12px;padding:16px 16px 16px 14px;border:1px solid var(--stroke);border-radius:12px;background:#fff;">
-                      <div style="position:relative;width:40px;height:40px;flex:0 0 auto;"><img src="assets/file-page.svg" alt="" style="display:block;width:40px;height:40px;" /><span style="position:absolute;left:0;bottom:6px;padding:2px 3px;border-radius:4px;background:var(--red);color:#fff;font-size:11px;line-height:12px;font-weight:600;">PDF</span></div>
-                      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-                        <div style="font-size:14px;line-height:20px;font-weight:500;">payment_order_20.pdf</div>
-                        <div style="display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;color:var(--n500);"><span>120 KB</span><span>∙</span><i class="ri-checkbox-circle-fill" style="font-size:16px;color:var(--green);"></i><span style="color:var(--n900);">Загружен</span></div>
-                      </div>
-                      <button onClick="{{ detach }}" title="Удалить" style="padding:2px;border:none;background:none;cursor:pointer;display:flex;"><i class="ri-delete-bin-line" style="font-size:20px;color:var(--n500);"></i></button>
-                    </div>
-                  </sc-if>
-                </div>
-                <div style="display:flex;justify-content:flex-end;gap:12px;">
-                  <button onClick="{{ sendPay }}" disabled="{{ payDisabled }}" style="{{ payStyle }}"><span style="padding:0 4px;">Отправить документ</span><i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button>
-                </div>
-              </div>
-            </sc-if>
-
-            <!-- Уведомление об автоматическом включении в КНФ -->
-            <sc-if value="{{ showNotice }}" hint-placeholder-val="{{ false }}">
-              <div style="background:#fff;border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);padding:32px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;">
-                <div style="width:40px;height:40px;border-radius:50%;background:var(--red-l);display:flex;align-items:center;justify-content:center;"><i class="ri-error-warning-fill" style="font-size:22px;color:var(--red);"></i></div>
-                <div style="font-size:16px;line-height:24px;font-weight:500;">Уведомление</div>
-                <div style="max-width:640px;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;">Настоящим уведомляем, что лекарственное средство включено в Казахстанский национальный формуляр (КНФ) в автоматическом порядке.</div>
-                <div style="max-width:640px;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:20px;color:var(--n500);">
-                  <div>Основание: пункт 13 Правил формирования Казахстанского национального лекарственного формуляра, а также правил разработки лекарственных формуляров организаций здравоохранения, утверждённых приказом и.о. Министра здравоохранения Республики Казахстан от 24 декабря 2020 года № ҚР ДСМ-326/2020, зарегистрированным в Министерстве юстиции Республики Казахстан 25 декабря 2020 года № 21913.</div>
-                  <div>В соответствии с указанным пунктом, лекарственные средства с идентичными параметрами (МНН, лекарственная форма, дозировка, концентрация, объем), зарегистрированные в Государственном реестре, подлежат автоматическому включению в КНФ без отдельного рассмотрения.</div>
-                </div>
-              </div>
-            </sc-if>
-
-            <!-- Кнопки шага -->
-            <sc-if value="{{ isForm }}" hint-placeholder-val="{{ true }}">
-              <div style="display:flex;justify-content:flex-end;gap:12px;">
-                <a href="{{ backHref }}" onClick="{{ back }}" style="height:40px;padding:10px 16px;border-radius:10px;display:inline-flex;align-items:center;color:var(--n500);font-size:14px;line-height:20px;font-weight:500;text-decoration:none;">Назад</a>
-                <button onClick="{{ next }}" disabled="{{ nextDisabled }}" style="{{ nextStyle }}"><span style="padding:0 4px;">{{ nextLabel }}</span><i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button>
-              </div>
-            </sc-if>
           </div>
-        </div>
-      </div>
+
+      <!-- Подвал шага: Отмена · состояние черновика · Назад · «Далее: <следующий раздел>» / «Подписать и отправить» -->
+      <div class="acx-wbar"><dc-import name="AppCard" part="wbar" hint-size="100%,40px"></dc-import></div>
     </main>
   </div>
 
-  <!-- Подписание ЭЦП -->
-  <sc-if value="{{ ecp }}" hint-placeholder-val="{{ false }}">
-    <div onClick="{{ closeEcp }}" style="position:fixed;inset:0;z-index:60;background:rgba(10,13,20,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;animation:mp-fade .15s ease;">
-      <div onClick="{{ stop }}" style="width:540px;max-width:100%;background:#fff;border-radius:20px;box-shadow:0 16px 40px -8px rgba(10,13,20,.16);overflow:hidden;">
-        <div style="display:flex;align-items:flex-start;gap:12px;padding:16px 16px 16px 20px;border-bottom:1px solid var(--stroke);">
-          <div style="width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-key-2-line" style="font-size:22px;color:var(--primary);"></i></div>
-          <div style="flex:1;"><div style="font-size:16px;line-height:24px;font-weight:600;">Подписание ЭЦП</div><div style="font-size:13px;line-height:18px;color:var(--n500);">Выберите ключ для подписи заявления (GOSTKNCA)</div></div>
-          <button onClick="{{ closeEcp }}" title="Закрыть" style="padding:2px;border:none;background:none;cursor:pointer;display:flex;"><i class="ri-close-line" style="font-size:20px;color:var(--n500);"></i></button>
-        </div>
-        <div style="padding:16px 20px;display:flex;flex-direction:column;gap:8px;">
-          <div style="display:flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:var(--n500);margin-bottom:4px;"><i class="ri-folder-open-line" style="font-size:16px;"></i>Хранилище ключей: ЭЦП · *.p12</div>
-          <sc-for list="{{ keys }}" as="k" hint-placeholder-count="2">
-            <button onClick="{{ k.onClick }}" style="{{ k.style }}">
-              <i class="ri-file-shield-2-line" style="font-size:20px;color:var(--n500);flex:0 0 auto;"></i>
-              <span style="flex:1;min-width:0;text-align:left;"><span style="display:block;font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ k.name }}</span><span style="display:block;font-size:13px;line-height:18px;color:var(--n500);">{{ k.hint }}</span></span>
-            </button>
-          </sc-for>
-          <sc-if value="{{ signing }}" hint-placeholder-val="{{ false }}">
-            <div style="display:flex;align-items:center;gap:10px;margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--primary-lighter);font-size:13px;line-height:18px;color:var(--primary-darker);"><span style="width:16px;height:16px;border-radius:50%;border:2px solid var(--primary-light);border-top-color:var(--primary);animation:mp-spin .8s linear infinite;"></span>Подписание и отправка заявления…</div>
-          </sc-if>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:12px;padding:16px 20px;border-top:1px solid var(--stroke);">
-          <button onClick="{{ closeEcp }}" style="padding:10px 14px;border:1px solid var(--stroke);border-radius:10px;background:#fff;color:var(--n500);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;">Отменить</button>
-          <button onClick="{{ sign }}" style="padding:10px 16px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><i class="ri-quill-pen-line" style="font-size:18px;"></i>Подписать</button>
-        </div>
-      </div>
+  <!-- Отправка после подписи ЭЦП (окно подписи — общий EdSign) -->
+  <sc-if value="{{ sending }}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position:fixed;inset:0;z-index:130;background:rgba(10,13,20,.32);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:mp-fade .15s ease;">
+      <span style="width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;animation:mp-spin .8s linear infinite;"></span>
+      <span style="font-size:15px;font-weight:500;color:#fff;">{{ sendingText }}</span>
     </div>
   </sc-if>
 
   <!-- Тост -->
   <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
-    <div style="position:fixed;top:89px;right:24px;z-index:80;width:360px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);animation:mp-slidein .2s ease;">
-      <i class="ri-checkbox-circle-fill" style="font-size:20px;color:var(--green);flex:0 0 auto;"></i>
-      <div><div style="font-size:14px;line-height:20px;font-weight:500;">{{ toastTitle }}</div><div style="font-size:13px;line-height:18px;color:var(--n500);">{{ toastText }}</div></div>
-    </div>
-  </sc-if>
-
-  <!-- Панель прототипа: этап рассмотрения -->
-  <sc-if value="{{ isResult }}" hint-placeholder-val="{{ false }}">
-    <div style="position:fixed;right:20px;bottom:20px;z-index:50;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);padding:8px 8px 8px 14px;display:flex;align-items:center;gap:10px;">
-      <span style="font-size:12px;line-height:16px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);">Прототип · этап</span>
-      <div style="display:flex;background:var(--n100);border-radius:8px;padding:2px;gap:2px;">
-        <sc-for list="{{ demo }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.onClick }}" style="{{ o.style }}">{{ o.label }}</button></sc-for>
-      </div>
+    <div role="status" style="position:fixed;top:89px;right:24px;z-index:80;width:380px;max-width:calc(100vw - 48px);display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);animation:mp-slidein .2s ease;">
+      <i class="{{ toastIcon }}" style="{{ toastIconStyle }}"></i>
+      <div style="flex:1;min-width:0;"><div style="font-size:14px;line-height:20px;font-weight:500;">{{ toastTitle }}</div><sc-if value="{{ hasToastText }}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;line-height:18px;color:var(--n500);margin-top:2px;">{{ toastText }}</div></sc-if></div>
     </div>
   </sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script>
+const SVC_NAME = 'Проведение профессиональной экспертизы для включения в Казахстанский национальный лекарственный формуляр';
+const NUM = '000002';
+const STAGES = [ 'Нулевая экспертиза', 'Первичная экспертиза', 'Профессиональная экспертиза', 'Формулярная комиссия' ];
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    this.state = { result:false, step:0, type:false, view:'status', stage:'pending', sentAt:'',
-      acc:{ 1:true }, payFile:false, ecp:false, keySel:1, signing:false, toast:null, draftAt:'' };
+    this.state = { step:0, maxStep:0, type:true, tried:false, acc:{ 1:true }, toast:null, draftAt:'', sending:false };
   }
   componentDidMount(){
-    this.readHash();
-    this._onHash = () => this.readHash();
-    window.addEventListener('hashchange', this._onHash);
-  }
-  componentWillUnmount(){ window.removeEventListener('hashchange', this._onHash); clearTimeout(this._t1); clearTimeout(this._t2); }
-
-  readHash(){
-    const result = (location.hash || '').indexOf('result') !== -1;
-    let stage = 'pending', sentAt = '15.09.2026 · 09:30';
-    try {
-      const v = localStorage.getItem('mp-knf'); if(v) stage = v;
-      const t = localStorage.getItem('mp-knf-at'); if(t) sentAt = t;
-    } catch(e){}
-    const justSent = this._justSent; this._justSent = false;
-    // отправленная заявка — единая карточка заявки (AppCard, доработки 04.12.2026)
-    if(result){ location.replace('Карточка заявки.dc.html?n=000002' + (justSent ? '&sent=1' : '')); return; }
-    this.setState({ result, stage, sentAt, view:'status', step:0, type:false, payFile:false, ecp:false, signing:false });
-    if(justSent) this.toast('Заявление № 000002 отправлено', 'Заявление ушло на проверку в ННЦРЗ. Статус — в разделе «Услуги».');
+    // старые адреса отправленной заявки (#result) — единая карточка заявки (AppCard, доработки 04.12.2026)
+    if((location.hash || '').indexOf('result') !== -1){ location.replace('Карточка заявки.dc.html?n=' + NUM); return; }
+    this._onSigned = (e) => { const d = e && e.detail || {}; if(d.ctx === 'knf-submit') this.submit(); };
+    this._onSignCancel = (e) => { const d = e && e.detail || {}; if(d.ctx === 'knf-submit') this.toast('info', 'Подписание отменено', 'Заявление не отправлено — данные сохранены в форме.'); };
+    window.addEventListener('mp-sign-done', this._onSigned);
+    window.addEventListener('mp-sign-cancel', this._onSignCancel);
     window.scrollTo(0, 0);
   }
-  toast(title, text){
+  componentWillUnmount(){
+    window.removeEventListener('mp-sign-done', this._onSigned); window.removeEventListener('mp-sign-cancel', this._onSignCancel);
+    clearTimeout(this._t1); clearTimeout(this._t2);
+  }
+  toast(kind, title, text){
     clearTimeout(this._t2);
-    this.setState({ toast:{ title, text } });
-    this._t2 = setTimeout(() => this.setState({ toast:null }), 3500);
+    this.setState({ toast:{ kind, title, text } });
+    this._t2 = setTimeout(() => this.setState({ toast:null }), 4500);
   }
   now(){
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
-  go(step){ this.setState({ step, view:step }); window.scrollTo(0, 0); }
-  setStage(stage){ try { localStorage.setItem('mp-knf', stage); } catch(e){} this.setState({ stage, view:'status' }); }
+  go(step){ this.setState({ step, maxStep: Math.max(this.state.maxStep, step) }); window.scrollTo({ top:0, behavior:'smooth' }); }
+  next(){
+    const s = this.state, last = this.steps().length - 1;
+    // раздел «Данные услуги»: тип услуги обязателен — ошибка у поля, перехода нет
+    if(s.step === 0 && !s.type){
+      this.setState({ tried:true });
+      setTimeout(() => { const el = document.getElementById('err-type'); if(el) el.scrollIntoView({ behavior:'smooth', block:'center' }); }, 60);
+      return;
+    }
+    if(s.step === last){
+      try { window.dispatchEvent(new CustomEvent('mp-sign-open', { detail:{ ctx:'knf-submit', title:'Подписание заявления', doc:'Заявление № ' + NUM } })); } catch(e){}
+      return;
+    }
+    this.go(s.step + 1);
+  }
+  submit(){
+    this.setState({ sending:true });
+    this._t1 = setTimeout(() => {
+      try { localStorage.setItem('mp-knf', 'pending'); localStorage.setItem('mp-knf-at', this.now().replace(' ', ' · ')); } catch(e){}
+      location.href = 'Карточка заявки.dc.html?n=' + NUM + '&sent=1';
+    }, 900);
+  }
 
   // ---------- содержимое шагов ----------
   steps(){
     const s = this.state;
     const F = (label, o) => ({ label, ...(o || {}) });
-    const AUTO = 'Сведения заполнены автоматически из профиля организации.';
-    const ro = (label, val, o) => F(label, { ro:true, val, note:AUTO, ...(o || {}) });
+    // поля из профиля организации — только для чтения (серый фон), без подписи под каждым полем
+    const ro = (label, val, o) => F(label, { ro:true, val, ...(o || {}) });
     const sep = { t:'sep' };
     const h = (text) => ({ t:'h', text });
     const KNF = 'Проведение профессиональной экспертизы для включения в Казахстанский национальный лекарственный формуляр';
@@ -471,7 +344,7 @@ class Component extends DCLogic {
         { label:'Лекарственные средства (ЛС)', sel:true },
         { label:'Медицинские изделия (МИ)', sel:false, disabled:true } ] },
       sep,
-      { t:'cards', title:'Тип услуги', kind:'check', stack:true, options:[
+      { t:'cards', title:'Тип услуги', kind:'check', stack:true, err: s.tried && !s.type ? 'Отметьте тип услуги' : '', options:[
         { label:KNF, sel:s.type, onClick: () => this.setState({ type:!s.type }) } ] },
     ] }];
 
@@ -574,14 +447,15 @@ class Component extends DCLogic {
     const bv = (b) => ({
       isSep:b.t === 'sep', isH:b.t === 'h', isAlert:b.t === 'alert', isGrid:b.t === 'grid', isCards:b.t === 'cards',
       isUpload:b.t === 'upload', isReg:b.t === 'reg', isAdd:b.t === 'add', isAcc:b.t === 'acc',
+      hasErr:!!b.err, err:b.err || '', errId:'err-type',
       text:b.text || '', title:b.title || '', label:b.label || '', star:b.req ? '*' : '',
       alertStyle:'display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:#EEF2FF;font-size:14px;line-height:20px;letter-spacing:-.006em;',
       gridStyle:'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;',
       fields:(b.fields || []).map(fv),
       optsStyle:`display:flex;gap:12px;${b.stack ? 'flex-direction:column;align-items:stretch;' : 'flex-wrap:wrap;'}`,
-      options:(b.options || []).map(o => ({ label:o.label, onClick:o.onClick || noop, showTick: b.kind === 'check' && !!o.sel,
+      options:(b.options || []).map(o => ({ label:o.label, cls: o.onClick && !o.disabled ? 'opt' : '', selAttr: o.sel ? '1' : '0', onClick:o.onClick || noop, showTick: b.kind === 'check' && !!o.sel,
         dotStyle: b.kind === 'check' ? dotCheck(o.sel) : dotRadio(o),
-        cardStyle:`display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:12px;background:#fff;border:1px solid ${o.sel && !o.disabled ? '#4D42E9' : '#E2E4E9'};font-family:inherit;text-align:left;cursor:${o.onClick ? 'pointer' : 'default'};box-shadow:0 1px 1px rgba(10,13,20,.03);`,
+        cardStyle:`display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:12px;background:#fff;border:1px solid ${b.err ? '#DF1C41' : o.sel && !o.disabled ? '#4D42E9' : '#E2E4E9'};font-family:inherit;text-align:left;cursor:${o.onClick ? 'pointer' : 'default'};box-shadow:0 1px 1px rgba(10,13,20,.03);`,
         textStyle:`font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.006em;color:${o.disabled ? '#525866' : '#0A0D14'};` })),
       files: Array.from({ length:b.files || 0 }, (_, i) => ({ i })),
       // регистрационный номер
@@ -600,94 +474,30 @@ class Component extends DCLogic {
   renderVals(){
     const s = this.state;
     const steps = this.steps();
-    const last = steps.length - 1;
-    const serviceName = 'Профессиональная экспертиза для включения в Казахстанский национальный лекарственный формуляр';
-    const noop = (e) => { if(e && e.preventDefault) e.preventDefault(); };
+    const bad0 = s.tried && !s.type;
+    // разделы: заполнен / текущий / ошибка / недоступен (дальше последнего открытого)
+    const wsteps = steps.map(([label], i) => ({ label,
+      state: i === 0 && bad0 ? 'bad' : i > s.maxStep ? 'lock' : i !== s.step && (i > 0 || s.type) ? 'done' : 'todo' }));
+    window.mpCard = {
+      mode:'applicant',
+      crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html' }, { label:'Заявка № ' + NUM } ],
+      title:'Заявка № ' + NUM, badge:{ label:'Черновик', tone:'gray' },
+      meta:[ { text:'Экспертиза для включения в КНФ', tip:SVC_NAME }, { text:'ЛС', tip:'Лекарственные средства' }, { text:'Хилак форте', strong:true } ],
+      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.setState({ draftAt:this.now() }); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
+      stages:[ { label:'Подача заявки', state:'fill' }, ...STAGES.map(label => ({ label, state:'next' })) ],
+      wiz:{ cur:s.step, steps:wsteps,
+        onGo: (i) => this.go(i), onBack: () => this.go(s.step - 1), onNext: () => this.next(), onCancel: () => { location.href = 'Мои заявки.dc.html'; },
+        note: s.draftAt ? { text:'Черновик сохранён ' + s.draftAt } : null },
+    };
+    Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-card')));
 
-    const itemStyle = (active) => `width:100%;display:flex;align-items:center;gap:8px;padding:10px;border-radius:10px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.006em;cursor:pointer;border:1px solid ${active ? '#4D42E9' : 'transparent'};background:${active ? '#EEF2FF' : 'transparent'};color:${active ? '#312D86' : '#0A0D14'};`;
-    const ind = (kind) => ({ done:['ri-checkbox-circle-fill','#2D9F75'], current:['ri-error-warning-fill','#4D42E9'], todo:['ri-error-warning-fill','#F17B2C'], fail:['ri-error-warning-fill','#DF1C41'] })[kind];
-    const mk = (label, kind, active, onClick) => { const I = ind(kind); return { label, onClick, icon:I[0], iconStyle:`font-size:16px;color:${I[1]};flex:0 0 auto;`, style:itemStyle(active) }; };
-
-    let groups, cards = [], showStatus = false, showInvoice = false, showNotice = false;
-    if(!s.result){
-      const visible = s.step === 0 && !s.type ? [steps[0]] : steps;
-      groups = [{ title:'Данные заявки', items: visible.map(([label], i) =>
-        mk(label, i < s.step ? 'done' : i === s.step ? 'current' : 'todo', i === s.step, () => { if(s.type) this.go(i); })) }];
-      cards = this.cardsView(steps[s.step][1]);
-    } else {
-      const stage = s.stage;
-      const paid = stage === 'invoice' || stage === 'done';
-      const items = [ mk('Ожидание проверки', stage === 'pending' ? 'current' : 'done', s.view === 'status' && stage === 'pending', () => this.setState({ view:'status' })) ];
-      if(paid) items.push(mk('Платежное поручение 20%', stage === 'invoice' ? 'current' : 'done', s.view === 'status' && stage === 'invoice', () => this.setState({ view:'status' })));
-      if(stage === 'done') items.push(mk('Экспертиза завершена', 'fail', s.view === 'status', () => this.setState({ view:'status' })));
-      groups = [
-        { title:'Данные заявки', items: steps.map(([label], i) => mk(label, 'done', s.view === i, () => this.setState({ view:i }))) },
-        { title:'Проверка ННЦРЗ', items },
-      ];
-      if(s.view === 'status'){
-        showStatus = stage !== 'invoice';
-        showInvoice = stage === 'invoice';
-        showNotice = stage === 'done';
-      } else cards = this.cardsView(steps[s.view][1]);
-    }
-
-    const canNext = s.type;
-    const seg = (on) => `height:28px;padding:0 10px;border:none;border-radius:6px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;${on ? 'background:#fff;color:#4D42E9;box-shadow:0 1px 2px rgba(10,13,20,.08);' : 'background:transparent;color:#525866;'}`;
-
-    const keys = [
-      { name:'AUTH_RSA256_52ad7513245e999ca952e782f2cb236e91064086.p12', hint:'Ключ для авторизации' },
-      { name:'GOSTKNCA_bee6db7eba72055477629abcce681ae7f18ead89.p12', hint:'Ключ для подписи' },
-    ].map((k, i) => { const on = s.keySel === i; return { ...k, onClick: () => this.setState({ keySel:i }),
-      style:`width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-family:inherit;cursor:pointer;border:1px solid ${on ? '#4D42E9' : '#E2E4E9'};background:${on ? '#EEF2FF' : '#fff'};color:#0A0D14;` }; });
-
+    const T = s.toast;
     return {
-      title: s.result ? serviceName : 'Создание новой заявки',
-      crumb: s.result ? '№ заявки 000002' : 'Новая заявка',
-      listHref:'Мои заявки.dc.html',
-      isForm: !s.result, isResult: s.result,
-      groups, cards, showStatus, showInvoice, showNotice, noop,
-      hasDraft: !!s.draftAt, draftAt: s.draftAt,
-      saveDraft: () => { const t = this.now(); this.setState({ draftAt:t }); this.toast('Черновик сохранён', 'Вы можете вернуться к заявлению позже.'); },
-      backHref: s.step === 0 ? 'Мои заявки.dc.html' : '#',
-      back: (e) => { if(s.step > 0){ noop(e); this.go(s.step - 1); } },
-      nextLabel: s.step === last ? 'Подписать и отправить' : 'Далее',
-      nextDisabled: !canNext,
-      nextStyle:`height:40px;padding:10px 10px 10px 12px;border:none;border-radius:10px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;display:inline-flex;align-items:center;gap:4px;${canNext ? 'background:#4D42E9;color:#fff;cursor:pointer;box-shadow:0 1px 2px rgba(77,66,233,.08);' : 'background:#F6F8FA;color:#CDD0D5;cursor:not-allowed;'}`,
-      next: () => { if(!canNext) return; if(s.step === last) this.setState({ ecp:true, keySel:1, signing:false }); else this.go(s.step + 1); },
-
-      ecp: s.ecp, signing: s.signing, keys,
-      closeEcp: () => { if(!s.signing) this.setState({ ecp:false }); },
-      stop: (e) => { if(e && e.stopPropagation) e.stopPropagation(); },
-      sign: () => {
-        if(s.signing) return;
-        this.setState({ signing:true });
-        this._t1 = setTimeout(() => {
-          try { localStorage.setItem('mp-knf', 'pending'); localStorage.setItem('mp-knf-at', this.now()); } catch(e){}
-          this._justSent = true;
-          location.hash = 'result';
-        }, 1200);
-      },
-
-      // сведения об услуге
-      hasResIcon: s.stage === 'done',
-      hasResStatus: s.stage === 'done',
-      resRows:[
-        { icon:'ri-profile-line', label:'БИН Заявителя', value:'180540024521' },
-        { icon:'ri-hashtag', label:'№ заявки', value:'123456789' },
-        { icon:'ri-calendar-line', label:'Дата и время отправки', value:s.sentAt },
-        { icon:'ri-timer-line', label:'Срок оказания услуги', value:'10 рабочих дней' },
-      ],
-
-      // платёжное поручение 20%
-      hasPayFile: s.payFile,
-      attach: () => this.setState({ payFile:true }),
-      detach: () => this.setState({ payFile:false }),
-      payDisabled: !s.payFile,
-      payStyle:`height:40px;padding:10px 10px 10px 12px;border:none;border-radius:10px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;display:inline-flex;align-items:center;gap:4px;${s.payFile ? 'background:#4D42E9;color:#fff;cursor:pointer;box-shadow:0 1px 2px rgba(77,66,233,.08);' : 'background:#F6F8FA;color:#CDD0D5;cursor:not-allowed;'}`,
-      sendPay: () => { if(!s.payFile) return; this.setStage('done'); this.toast('Платёжное поручение отправлено', 'Документ принят, заявление переведено на следующий этап.'); },
-
-      hasToast: !!s.toast, toastTitle: s.toast ? s.toast.title : '', toastText: s.toast ? s.toast.text : '',
-      demo:[ ['pending','Ожидание'], ['invoice','Счёт 20%'], ['done','Завершено'] ].map(([id, label]) => ({ label, style:seg(s.stage === id), onClick: () => this.setStage(id) })),
+      cards: this.cardsView(steps[s.step][1]),
+      sending: s.sending, sendingText:'Отправляем заявление в ННЦРЗ…',
+      hasToast: !!T, toastTitle: T ? T.title : '', toastText: T ? T.text : '', hasToastText: !!(T && T.text),
+      toastIcon: T && T.kind === 'info' ? 'ri-information-fill' : 'ri-checkbox-circle-fill',
+      toastIconStyle:`font-size:20px;flex:0 0 auto;color:${T && T.kind === 'info' ? '#4D42E9' : '#38C793'};`,
     };
   }
 }
