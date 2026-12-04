@@ -24,17 +24,20 @@
     search       — 'auto' (по умолчанию: поиск, если карточек 8 и больше) | true | false; placeholder — текст поля
     url          — true: запрос пишется в адрес (?q=), остальные параметры адреса сохраняются
     key          — смена ключа сбрасывает запрос (подраздел сменили в меню)
+    q, onQuery   — начальный запрос и обратный вызов на каждое изменение (страница сама пишет адрес и считает «где ещё есть»)
     top          — отступ «прилипшего» поиска сверху, px (высота шапки; по умолчанию 73)
     loading      — true: скелет вместо карточек
     groups       — [{ title, items }]; подзаголовки групп показываются, если групп больше одной. Можно items без groups.
     min          — минимальная ширина карточки, px (по умолчанию 280); сетка заполняет ширину без пустых боков
-    empty        — { title, hint } — пустой результат поиска (по умолчанию «Услуги не найдены»)
+    empty        — { title, hint, action:{ label, count, onClick } } — пустой результат поиска (по умолчанию «Услуги не найдены»);
+                   action — вторая кнопка рядом со «Сбросить поиск» («Искать во всех услугах» со счётчиком)
   Карточка (item):
     title        — название (короткое; полное — в tip, показывается подсказкой)
     desc         — одна строка под названием (число записей, пояснение из постановки) — необязательно
     icon, tone   — значок RemixIcon и тон плашки: blue | green | teal | orange | yellow | red | purple | pink | gray
     href         — переход в кабинете (та же вкладка, значок →)
     site         — внешняя система ('eGov.kz', 'Е‑лицензирование'): новая вкладка, значок ↗, название системы внизу
+    place        — где оформляется услуга портала ('Кабинет бизнеса', 'Личный кабинет'): подпись внизу, значок →
     onClick      — без href — кнопка (окно выбора, переключение вкладки); с href — обработчик ссылки (переход без перезагрузки)
     dialog       — true: кнопка открывает окно (aria-haspopup)
   Клавиатура: «/» — к поиску, ↓ из поиска — к первой карточке, стрелки — по карточкам, ↑ с первой — в поиск,
@@ -194,6 +197,7 @@
                     <span class="tg-b">
                       <span class="tg-t"><sc-for list="{{ it.parts }}" as="p" hint-placeholder-count="1"><span class="{{ p.cls }}">{{ p.t }}</span></sc-for></span>
                       <sc-if value="{{ it.hasDesc }}" hint-placeholder-val="{{ false }}"><span class="tg-d">{{ it.desc }}</span></sc-if>
+                      <sc-if value="{{ it.hasSite }}" hint-placeholder-val="{{ false }}"><span class="tg-site">{{ it.site }}</span></sc-if>
                     </span>
                     <i class="tg-go ri-arrow-right-line" aria-hidden="true"></i>
                   </button>
@@ -212,7 +216,12 @@
       <div class="tg-empty-ic" aria-hidden="true"><i class="ri-search-eye-line"></i></div>
       <div style="font-size:16px;line-height:24px;font-weight:600;color:var(--n900);">{{ emptyTitle }}</div>
       <sc-if value="{{ hasEmptyHint }}" hint-placeholder-val="{{ false }}"><div style="margin-top:6px;font-size:14px;line-height:20px;color:var(--n500);max-width:380px;">{{ emptyHint }}</div></sc-if>
-      <button class="tg-reset" type="button" onClick="{{ clearQ }}"><i class="ri-arrow-go-back-line" style="font-size:16px;" aria-hidden="true"></i>Сбросить поиск</button>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px;">
+        <button class="tg-reset" type="button" onClick="{{ clearQ }}" style="margin-top:0;"><i class="ri-arrow-go-back-line" style="font-size:16px;" aria-hidden="true"></i>Сбросить поиск</button>
+        <sc-if value="{{ hasEmptyAct }}" hint-placeholder-val="{{ false }}">
+          <button class="tg-reset" type="button" onClick="{{ emptyActClick }}" style="margin-top:0;color:var(--n600);font-weight:500;"><i class="ri-apps-2-line" style="font-size:16px;color:var(--n400);" aria-hidden="true"></i>{{ emptyActLabel }}<span class="tg-cnt" style="background:var(--primary-lighter);color:var(--primary);">{{ emptyActCount }}</span></button>
+        </sc-if>
+      </div>
     </div>
   </sc-if>
 </section>
@@ -288,6 +297,7 @@ class Component extends DCLogic {
       const m = this.model();
       // смена подраздела — запрос сбрасывается
       if(m && m.key !== this._key){ const first = this._key === undefined; this._key = m.key; if(!first && this.state.q) return this.setState({ q:'', v:this.state.v + 1 }); }
+      if(m && m.q && !this._qRead){ this._qRead = true; this._urlRead = true; return this.setState({ q:String(m.q), v:this.state.v + 1 }); }
       if(m && m.url && !this._urlRead){ this._urlRead = true; try { const q = new URLSearchParams(location.search).get('q'); if(q) return this.setState({ q, v:this.state.v + 1 }); } catch(e){} }
       this.setState({ v:this.state.v + 1 });
     };
@@ -316,7 +326,11 @@ class Component extends DCLogic {
     window.removeEventListener('keydown', this._onKey);
     window.removeEventListener('scroll', this._onScroll);
   }
-  componentDidUpdate(){ this.syncUrl(); this._onScroll(); }
+  componentDidUpdate(){
+    this.syncUrl(); this._onScroll();
+    const m = this.model();
+    if(m && typeof m.onQuery === 'function' && this.state.q !== this._lastQ){ this._lastQ = this.state.q; m.onQuery(this.state.q); }
+  }
 
   // запрос — в адресе (replaceState: история не засоряется на каждую букву)
   syncUrl(){
@@ -375,7 +389,7 @@ class Component extends DCLogic {
           parts: highlight(it.title, tokens),
           hasIcon: !!it.icon, icon: it.icon || '', tone: it.tone || 'blue', ic: it.icon ? '1' : '0',
           hasDesc: !!it.desc, desc: it.desc || '',
-          hasSite: ext, site: it.site || '', ext: ext ? '1' : '0',
+          hasSite: ext || !!it.place, site: it.site || it.place || '', ext: ext ? '1' : '0',
           go: ext ? 'ri-arrow-right-up-line' : 'ri-arrow-right-line',
         };
       });
@@ -405,6 +419,8 @@ class Component extends DCLogic {
       groups, hasItems: !loading && found > 0,
       empty: !loading && searching && found === 0,
       emptyTitle: empty.title || 'Услуги не найдены', emptyHint: empty.hint || '', hasEmptyHint: !!empty.hint,
+      hasEmptyAct: !!(empty.action && empty.action.count), emptyActLabel: empty.action ? empty.action.label : '', emptyActCount: empty.action ? empty.action.count : '',
+      emptyActClick: () => { if(empty.action && empty.action.onClick) empty.action.onClick(); },
     };
   }
 }
