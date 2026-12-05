@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  «Печатный бланк» — макет печатной страницы статической формы (ПЗ UI/UX «Статические отчётные формы», раздел 8.2).
+    Печатный бланк.dc.html?form=17&year=2026
+  Лист A4 альбомный: верхняя часть бланка (приложение к приказу, наименование, отчётный период, индекс, периодичность, срок),
+  реквизиты организации, таблицы в порядке бланка (части «Продолжение таблицы» — как в бланке, многоуровневые шапки, «Х» с заливкой),
+  нижняя часть (наименование, адрес, телефон, e-mail, исполнитель, руководитель, место для печати, дата заполнения), колонтитул.
+  Формы 12 и 17 — со значениями отчёта за год (если он создан), форма 26 — пустой бланк. Тексты верхней и нижней части — по бланку приказа.
+-->
+<x-dc>
+<helmet>
+<style>
+  body{ margin:0; background:#fff; }
+  .pb{ display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .pb, .pb *, .pb *::before, .pb *::after{ box-sizing:border-box; }
+  .pb button{ font-family:inherit; }
+  .pb :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .pb-top{ position:sticky; top:0; z-index:40; }
+  .pb-main{ flex:1 0 auto; background:var(--n100); padding-bottom:clamp(28px,3vw,56px); }
+  .pb-crow{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 16px; padding:clamp(12px,1vw,18px) 0 0; }
+  .pb-crumbs{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; font-size:13.5px; line-height:20px; color:var(--n500); }
+  .pb-crumbs li{ display:inline-flex; align-items:center; gap:6px; }
+  .pb-crumbs a{ display:inline-flex; align-items:center; gap:6px; color:var(--n500); text-decoration:none; transition:color .15s; }
+  .pb-crumbs a:hover{ color:var(--b700); }
+  .pb-crumbs a i{ font-size:16px; }
+  .pb-crumbs > li > i{ font-size:16px; color:var(--n300); }
+  .pb-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
+  .pb-hd{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 20px; padding:clamp(12px,1vw,18px) 0 clamp(14px,1.2vw,20px); }
+  .pb-h1{ margin:0; display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; font-size:clamp(21px,.62vw + 13px,28px); line-height:1.25; font-weight:600; letter-spacing:-.022em; }
+  .pb-idx{ display:inline-flex; align-items:center; height:28px; padding:0 10px; border-radius:8px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:14px; font-weight:600; letter-spacing:0; }
+  .pb-yr{ font-size:15px; font-weight:500; color:var(--n500); letter-spacing:0; }
+  .pb-acts{ display:flex; align-items:center; gap:8px; }
+  .pb-acts .rp-btn{ height:44px; padding:0 18px; border-radius:12px; font-size:14.5px; }
+
+  /* лист */
+  .pb-scroll{ overflow-x:auto; padding-bottom:6px; }
+  .pb-sheet{ width:297mm; min-height:210mm; margin:0 auto; padding:12mm 12mm 10mm; background:#fff; border-radius:4px; box-shadow:0 1px 2px rgba(10,13,20,.06), 0 18px 40px -24px rgba(10,13,20,.3); font-size:9.5pt; line-height:1.35; color:#111; }
+  .pb-app{ margin-left:auto; width:92mm; font-size:9pt; text-align:left; color:#222; }
+  .pb-kind{ margin:6mm 0 0; text-align:center; font-size:9.5pt; }
+  .pb-meta{ margin:3mm 0 0; font-size:9.5pt; }
+  .pb-meta p{ margin:0 0 1mm; }
+  .pb-title{ margin:4mm 0 2mm; text-align:center; font-size:12pt; font-weight:700; letter-spacing:-.005em; }
+  .pb-per{ text-align:center; margin:0 0 3mm; font-size:10pt; }
+  .pb-per b{ font-weight:700; }
+  .pb-bin{ display:inline-flex; gap:0; margin-left:6px; vertical-align:middle; }
+  .pb-bin span{ width:5.4mm; height:6mm; display:inline-flex; align-items:center; justify-content:center; border:1px solid #555; margin-left:-1px; font-size:9.5pt; font-variant-numeric:tabular-nums; }
+  .pb-org{ display:grid; grid-template-columns:max-content 1fr; gap:1mm 4mm; margin:4mm 0 0; padding:3mm 4mm; border:1px solid #bbb; border-radius:2px; }
+  .pb-org dt{ color:#555; }
+  .pb-org dd{ margin:0; font-weight:600; }
+  .pb-t{ margin-top:6mm; break-inside:auto; }
+  .pb-t + .pb-t{ break-before:auto; }
+  .pb-tt{ margin:0 0 2mm; font-size:10pt; font-weight:700; break-after:avoid; }
+  .pb-tt span{ font-weight:400; }
+  .pb-cap{ margin:3mm 0 1.5mm; font-size:9pt; font-style:italic; color:#333; break-after:avoid; }
+  .pb-tbl{ width:100%; border-collapse:collapse; table-layout:auto; font-size:7.5pt; line-height:1.2; }
+  .pb-tbl th, .pb-tbl td{ border:1px solid #777; padding:1.2mm 1.2mm; vertical-align:middle; }
+  .pb-tbl thead th{ font-weight:600; text-align:center; background:#f2f3f5; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .pb-tbl thead tr.num th{ font-weight:500; color:#444; background:#fff; padding:.6mm; }
+  .pb-tbl td.lb{ text-align:left; }
+  .pb-tbl td.cd{ text-align:center; white-space:nowrap; }
+  .pb-tbl td.v{ text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; min-width:9mm; }
+  .pb-tbl td.x{ text-align:center; background:#e9eaec; color:#555; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .pb-tbl tr{ break-inside:avoid; }
+  .pb-fl{ margin:0; padding:0; list-style:none; }
+  .pb-fl .g{ margin:2mm 0 1mm; font-weight:600; }
+  .pb-fl li.f{ display:grid; grid-template-columns:7mm 1fr 34mm; align-items:end; gap:2mm; padding:.8mm 0; }
+  .pb-fl .n{ color:#444; }
+  .pb-fl .u{ min-height:5mm; border-bottom:1px solid #555; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; padding:0 1mm; }
+  .pb-note{ margin:2mm 0 0; font-size:8.5pt; color:#333; }
+  .pb-sign{ margin-top:8mm; display:grid; gap:2.2mm; font-size:9.5pt; break-inside:avoid; }
+  .pb-sign p{ margin:0; }
+  .pb-sign .u{ display:inline-block; min-width:60mm; padding:0 2mm; border-bottom:1px solid #555; font-weight:600; }
+  .pb-sign .u.s{ min-width:28mm; }
+  .pb-sign small{ display:block; margin-left:46mm; font-size:7.5pt; color:#666; }
+  .pb-foot{ display:flex; justify-content:space-between; margin-top:8mm; padding-top:2mm; border-top:1px solid #ccc; font-size:8pt; color:#666; }
+
+  @media print{
+    @page{ size:A4 landscape; margin:10mm 10mm 12mm; @bottom-left{ content:var(--pb-idx, ''); font:8pt 'Inter', sans-serif; color:#666; } @bottom-right{ content:"Страница " counter(page) " из " counter(pages); font:8pt 'Inter', sans-serif; color:#666; } }
+    .pb-top, .pb-crow, .pb-hd, .pb-ft, .rp-toast{ display:none !important; }
+    .pb-main{ background:none; padding:0; }
+    .pb-main .hm-wrap{ width:auto !important; padding:0 !important; margin:0 !important; max-width:none !important; }
+    .pb-scroll{ overflow:visible; }
+    .pb-sheet{ width:auto; min-height:0; padding:0; box-shadow:none; border-radius:0; }
+    .pb-foot{ display:none; }
+  }
+</style>
+</helmet>
+
+<div class="pb" lang="ru">
+  <dc-import name="HomeData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsSchema" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
+  <div class="pb-top"><dc-import name="PortalHeader" look="light" section="reports" hint-size="100%,72px"></dc-import></div>
+
+  <main class="pb-main">
+    <div class="hm-wrap">
+      <div class="pb-crow">
+        <nav aria-label="Хлебные крошки">
+          <ol class="pb-crumbs">
+            <li><a href="{{ homeHref }}"><i class="ri-home-5-line" aria-hidden="true"></i>Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><a href="Отчётные формы.dc.html">Отчётные формы</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><a href="{{ passHref }}">{{ idx }}</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><span aria-current="page">Печатный бланк</span></li>
+          </ol>
+        </nav>
+      </div>
+
+      <sc-if value="{{ na }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top:clamp(16px,1.3vw,24px);border:1px solid var(--n200);border-radius:18px;background:#fff;">
+          <div class="rp-state warn" role="status">
+            <span class="ic"><i class="ri-lock-line"></i></span>
+            <h3>Форма недоступна</h3>
+            <p>Печатный бланк доступен для форм 12-ИППП, 17-Кадры и 26-Сеть</p>
+            <a class="rp-btn sec" href="Отчётные формы.dc.html"><i class="ri-arrow-left-line"></i>К списку форм</a>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ ok }}" hint-placeholder-val="{{ true }}">
+        <div class="pb-hd">
+          <h1 class="pb-h1">Печатный бланк <span class="pb-idx">{{ idx }}</span><sc-if value="{{ hasYear }}" hint-placeholder-val="{{ true }}"><span class="pb-yr">{{ yearText }}</span></sc-if></h1>
+          <div class="pb-acts">
+            <a class="rp-btn sec" href="{{ passHref }}"><i class="ri-arrow-left-line"></i>К паспорту формы</a>
+            <button type="button" class="rp-btn pri" onClick="{{ doPrint }}" aria-disabled="{{ printDis }}"><i class="ri-printer-line"></i>Печать</button>
+          </div>
+        </div>
+
+        <div class="pb-scroll">
+          <article class="pb-sheet" style="{{ sheetStyle }}" aria-label="{{ sheetAria }}">
+            <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+              <span class="rp-ln" style="width:90mm;margin-left:auto;"></span>
+              <span class="rp-ln" style="width:60%;height:18px;margin:10mm auto 4mm;"></span>
+              <sc-for list="{{ skel }}" as="k" hint-placeholder-count="6"><span class="rp-ln" style="{{ k.w }}"></span></sc-for>
+            </sc-if>
+            <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+              <div class="pb-app">{{ app }}</div>
+              <p class="pb-kind">Форма, предназначенная для сбора административных данных</p>
+              <div class="pb-meta"><p>{{ toLine }}</p><p>{{ siteLine }}</p></div>
+              <h2 class="pb-title">{{ name }}</h2>
+              <p class="pb-per">Отчетный период за <b>{{ year }}</b> год</p>
+              <div class="pb-meta">
+                <p>Индекс: <b>{{ idx }}</b></p>
+                <p>Периодичность: {{ per }}</p>
+                <p>{{ whoLine }}</p>
+                <p>Срок представления: {{ due }}</p>
+                <p>БИН <span class="pb-bin"><sc-for list="{{ bin }}" as="d" hint-placeholder-count="12"><span>{{ d }}</span></sc-for></span></p>
+              </div>
+              <dl class="pb-org" aria-label="Реквизиты организации">
+                <dt>Наименование</dt><dd>{{ orgName }}</dd>
+                <dt>Адрес</dt><dd>{{ orgAddr }}</dd>
+                <dt>Телефон</dt><dd>{{ orgPhone }}</dd>
+                <dt>Адрес электронной почты</dt><dd>{{ orgEmail }}</dd>
+              </dl>
+
+              <sc-for list="{{ tables }}" as="t" hint-placeholder-count="2">
+                <section class="pb-t">
+                  <h3 class="pb-tt">{{ t.code }} <span>{{ t.title }}</span></h3>
+                  <div class="pb-tw" ref="{{ t.ref }}"></div>
+                </section>
+              </sc-for>
+
+              <div class="pb-sign">
+                <p>Исполнитель <span class="u">{{ execFio }}</span> подпись <span class="u s"></span> телефон <span class="u s">{{ execPhone }}</span></p>
+                <small>фамилия, имя и отчество (при его наличии)</small>
+                <p>Руководитель или лицо, исполняющее его обязанности <span class="u">{{ headFio }}</span> подпись <span class="u s"></span></p>
+                <small style="margin-left:96mm;">фамилия, имя и отчество (при его наличии)</small>
+                <p>Место для печати (за исключением лиц, являющихся субъектами частного предпринимательства)</p>
+                <p>Дата заполнения <span class="u s">{{ filled }}</span></p>
+              </div>
+              <div class="pb-foot"><span>{{ idx }}</span><span>{{ footRight }}</span></div>
+            </sc-if>
+          </article>
+        </div>
+      </sc-if>
+    </div>
+  </main>
+
+  <div class="pb-ft"><dc-import name="PortalFooter" hint-size="100%,420px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const qp = (k) => { try { return new URLSearchParams(location.search).get(k); } catch(e){ return null; } };
+const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// формулировки верхней части — дословно по бланкам приложений 12, 17, 26 к приказу (они различаются)
+const BLANK = {
+  '12': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz', who:'Круг лиц представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
+  '17': { to:'Куда представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: dsm.gov.kz', who:'Круг лиц, представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
+  '26': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz', who:'Круг лиц представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
+};
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Печатный бланк.dc.html' + location.search)); } catch(e){} }
+    this.state = { tick:0, form: qp('form') || '17', year: Number(qp('year')) || 0, loading:true };
+    this.refs_ = {};
+  }
+  componentDidMount(){
+    this._ch = () => this.setState(s => ({ tick:s.tick + 1 }));
+    this._rd = () => { this._ch(); this.boot(); };
+    window.addEventListener('mp-rep-change', this._ch);
+    if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
+  }
+  componentWillUnmount(){ window.removeEventListener('mp-rep-change', this._ch); clearTimeout(this._t); }
+  componentDidUpdate(){ this.paint(); }
+  boot(){ clearTimeout(this._t); this.setState({ loading:true }); this._t = setTimeout(() => this.setState({ loading:false }), 380); }
+  R(){ return typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null; }
+  ref(code){ return this.refs_[code] || (this.refs_[code] = React.createRef()); }
+  // части таблицы — как в бланке: шапки с объединениями, строка номеров граф, «Х» с заливкой, значения отчёта
+  tableHtml(t, vals){
+    if(t.kind === 'fields'){
+      let h = '<ul class="pb-fl">';
+      t.groups.forEach(g => {
+        if(g.t) h += `<li class="g">${esc(g.t)}</li>`;
+        g.items.forEach(([n, label]) => { const v = vals[`${n}|1`]; h += `<li class="f"><span class="n">${n}</span><span>${esc(label || (t.groups.length === 1 && g.items.length === 1 ? 'Значение' : ''))}</span><span class="u">${v ? esc(this.R().fmtNum(v)) : ''}</span></li>`; });
+      });
+      return h + '</ul>';
+    }
+    const R = this.R();
+    return t.blocks.map(b => {
+      const labIdx = b.cols.map((c, i) => typeof c === 'string' ? i : -1).filter(i => i >= 0);
+      let codePos = labIdx.length - 1;
+      b.head.forEach(row => row.forEach(([c, txt]) => { const p = labIdx.indexOf(c); if(p >= 0 && /№\s*строки/i.test(txt || '')) codePos = p; }));
+      let h = b.cap ? `<p class="pb-cap">${esc(b.cap)}</p>` : b.cont ? `<p class="pb-cap">Продолжение таблицы ${esc(t.code)}</p>` : '';
+      h += '<table class="pb-tbl"><thead>';
+      b.head.forEach(row => { h += '<tr>' + row.map(([c, txt, rs, cs]) => `<th${rs > 1 ? ` rowspan="${rs}"` : ''}${cs > 1 ? ` colspan="${cs}"` : ''}>${esc(txt)}</th>`).join('') + '</tr>'; });
+      h += '<tr class="num">' + b.cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+      b.body.forEach(r => {
+        const codeCell = labIdx.length ? r.l[codePos] : null;
+        const code = codeCell === null || codeCell === undefined ? '' : Array.isArray(codeCell) ? codeCell[0] : codeCell;
+        h += '<tr>';
+        r.l.forEach((cl, p) => {
+          if(cl === null) return;
+          const txt = Array.isArray(cl) ? cl[0] : cl, rs = Array.isArray(cl) && cl[1] > 1 ? ` rowspan="${cl[1]}"` : '';
+          h += `<td class="${p === codePos ? 'cd' : 'lb'}"${rs}>${esc(txt)}</td>`;
+        });
+        b.cols.forEach(c => {
+          if(typeof c === 'string') return;
+          if(r.x && r.x.includes(c)) h += '<td class="x">Х</td>';
+          else { const v = code ? vals[`${code}|${c}`] : ''; h += `<td class="v">${v ? esc(R.fmtNum(v)) : ''}</td>`; }
+        });
+        h += '</tr>';
+      });
+      return h + '</tbody></table>';
+    }).join('');
+  }
+  paint(){
+    const R = this.R(); if(!R || this.state.loading) return;
+    const f = R.form(this.state.form); if(!f || !f.avail) return;
+    const Y = this.year(R, f), rep = R.MODE[f.id] !== 'list';
+    R.tables(f.id).forEach(t => {
+      const host = this.ref(t.code).current; if(!host) return;
+      const inst = rep ? R.inst(f.id, Y, t.code) : null, vals = inst ? inst.vals : {};
+      const sig = f.id + '|' + Y + '|' + t.code + '|' + (inst ? inst.rev || 0 : 'blank');
+      if(host.__sig === sig) return;
+      host.innerHTML = this.tableHtml(t, vals); host.__sig = sig;
+    });
+  }
+  year(R, f){ const ys = R.years(f.id); return this.state.year || ys.find(y => R.hasReport(f.id, y)) || R.YEAR; }
+  renderVals(){
+    const s = this.state, R = this.R(), f = R ? R.form(s.form) : null;
+    const na = !!R && (!f || !f.avail);
+    const loading = !R || s.loading;
+    const rep = !!f && !!R && R.MODE[f.id] !== 'list';
+    const Y = R && f ? this.year(R, f) : 2026;
+    const B = BLANK[s.form] || BLANK['17'];
+    const tables = R && f && f.avail ? R.tables(f.id) : [];
+    // дата заполнения — последнее изменение отчёта за год; форма 26 — пустой бланк
+    let last = 0; if(rep) tables.forEach(t => { const i = R.inst(f.id, Y, t.code); if(i) last = Math.max(last, i.sigAt || 0, i.savedAt || 0); });
+    const d = last ? new Date(last) : null;
+    const h = R ? R.head() : { fio:'' };
+    return {
+      homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
+      passHref: f ? 'Паспорт формы.dc.html?form=' + encodeURIComponent(f.id) + (rep ? '&year=' + Y : '') : 'Отчётные формы.dc.html',
+      idx: f ? f.idx : 'Форма', na, ok: !na,
+      hasYear: rep, yearText: `за ${Y} год`,
+      loading, ready: !loading, printDis: loading ? 'true' : 'false',
+      doPrint: () => { if(!loading) window.print(); },
+      skel: [100, 92, 96, 70, 100, 84].map(w => ({ w:`width:${w}%;margin-top:4mm;` })),
+      sheetStyle: f ? `--pb-idx:"${f.idx}";` : '', sheetAria: f ? `Печатный бланк формы ${f.idx}` : 'Печатный бланк',
+      app: f && R ? R.REQ.app(f.id) : '', toLine:B.to, siteLine:B.site, whoLine:B.who,
+      name: f ? f.name : '', year: rep ? Y : '20___', per: f ? f.perLabel.toLowerCase() : '',
+      due: R ? R.REQ.due.charAt(0).toLowerCase() + R.REQ.due.slice(1) : '',
+      bin: (rep && R ? R.ORG.bin : '            ').split(''),
+      orgName: rep && R ? R.ORG.name : '', orgAddr: rep && R ? R.ORG.addr : '', orgPhone: rep && R ? R.ORG.phone : '', orgEmail: rep && R ? R.ORG.email : '',
+      tables: tables.map(t => ({ code:t.code, title:t.title, ref:this.ref(t.code) })),
+      execFio: rep && R ? R.EXEC.fio : '', execPhone: rep && R ? R.EXEC.phone : '', headFio: rep ? h.fio || '' : '',
+      filled: d ? `«${String(d.getDate()).padStart(2, '0')}» ${MONTHS[d.getMonth()]} ${d.getFullYear()} г.` : '«___» ____________ 20___ г.',
+      footRight: f ? `${f.idx} · ${R ? R.REQ.app(f.id) : ''}` : '',
+    };
+  }
+}
+</script>
+</body>
+</html>
