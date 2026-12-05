@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  «Таблица формы» — рабочее место исполнителя и просмотр руководителя (ПЗ UI/UX «Статические отчётные формы», разделы 3, 6, 7, 9, 12).
+    Таблица формы.dc.html?form=17&t=1000&year=2026
+  Сверху вниз: путь → индекс, код и наименование таблицы → вкладки таблиц формы → плашка статуса и панель действий (одна строка,
+  закреплена под шапкой) → сетка (многоуровневая шапка и столбцы наименования / кода строки закреплены) → сноски бланка → результаты проверки.
+  Кнопки — по матрицам 3.4 / 3.5: роли не положено — кнопки нет; статус не позволяет — кнопка на месте, aria-disabled, причина в подсказке.
+  Форма 17 — ввод в ячейки; форма 12 — значения только из Excel (шаблон → загрузка → проверка файла → «Применить»), ячейки для просмотра.
+  Сетка строится императивно (innerHTML в gridRef): объединённые ячейки шапки, ~1000 полей ввода, делегирование событий.
+  Состояния: скелетон, «Таблица недоступна», «Отчёт не создан», только просмотр, несохранённые изменения (окно при уходе и смене вкладки).
+-->
+<x-dc>
+<helmet>
+<style>
+  body{ margin:0; background:#fff; }
+  .tf{ --hdr:72px; display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .tf, .tf *, .tf *::before, .tf *::after{ box-sizing:border-box; }
+  .tf button{ font-family:inherit; }
+  .tf :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .tf-top{ position:sticky; top:0; z-index:40; }
+  .tf-main{ flex:1 0 auto; background:linear-gradient(180deg, color-mix(in srgb, var(--b50) 75%, #fff) 0, #fff 300px); padding-bottom:clamp(28px,3vw,56px); }
+
+  .tf-crow{ display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:36px; padding-top:clamp(12px,1vw,18px); }
+  .tf-crumbs{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; font-size:13.5px; line-height:20px; color:var(--n500); }
+  .tf-crumbs li{ display:inline-flex; align-items:center; gap:6px; }
+  .tf-crumbs a{ display:inline-flex; align-items:center; gap:6px; color:var(--n500); text-decoration:none; border-radius:6px; transition:color .15s; }
+  .tf-crumbs a:hover{ color:var(--b700); }
+  .tf-crumbs a i{ font-size:16px; }
+  .tf-crumbs > li > i{ font-size:16px; color:var(--n300); }
+  .tf-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
+
+  /* заголовок */
+  .tf-hd{ padding:clamp(10px,.9vw,16px) 0 0; }
+  .tf-meta{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .tf-idx{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:8px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13.5px; }
+  .tf-meta .sep{ width:4px; height:4px; border-radius:50%; background:var(--n300); }
+  .tf-meta b{ color:var(--n900); font-weight:600; }
+  .tf-h1{ margin:0; max-width:92ch; font-size:clamp(21px,.62vw + 13px,29px); line-height:1.25; font-weight:600; letter-spacing:-.022em; text-wrap:balance; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+
+  /* вкладки таблиц */
+  .tf-tabs{ display:flex; gap:2px; margin-top:clamp(12px,1vw,18px); border-bottom:1px solid var(--n200); overflow-x:auto; scrollbar-width:none; }
+  .tf-tabs::-webkit-scrollbar{ display:none; }
+  .tf-tab{ position:relative; flex:0 0 auto; display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 14px; border-radius:10px 10px 0 0; color:var(--n500); font-size:14.5px; font-weight:500; text-decoration:none; white-space:nowrap; font-variant-numeric:tabular-nums; transition:color .15s, background .15s; }
+  .tf-tab:hover{ color:var(--n900); background:color-mix(in srgb, var(--n100) 70%, transparent); }
+  .tf-tab[aria-selected="true"]{ color:var(--n900); font-weight:600; }
+  .tf-tab[aria-selected="true"]::after{ content:''; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px; background:var(--b600); }
+  .tf-tab:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
+  .tf-dot{ width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
+  .tf-dot.grey{ background:var(--n400); } .tf-dot.blue{ background:var(--b500); } .tf-dot.yellow{ background:var(--rp-y500); } .tf-dot.green{ background:var(--green); }
+  .tf-dot.none{ background:none; box-shadow:inset 0 0 0 1.5px var(--n300); }
+
+  /* рабочая плашка: статус + действия, сетка */
+  .tf-card{ margin-top:clamp(12px,1vw,16px); border:1px solid var(--n200); border-radius:18px; background:#fff; box-shadow:var(--hm-sh1); }
+  .tf-bar{ position:sticky; top:var(--hdr); z-index:30; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; min-height:62px; padding:10px clamp(14px,1.2vw,20px); border-bottom:1px solid var(--n200); border-radius:17px 17px 0 0; background:var(--n50); }
+  .tf-bar.t-blue{ background:var(--b50); border-bottom-color:var(--b100); }
+  .tf-bar.t-yellow{ background:var(--rp-y50); border-bottom-color:var(--rp-y200); }
+  .tf-bar.t-green{ background:var(--green-l); border-bottom-color:var(--rp-g200); }
+  .tf-sb{ flex:1 1 150px; min-width:0; display:flex; align-items:center; gap:6px 12px; }
+  .tf-sb .rp-st{ flex:0 0 auto; height:30px; padding:0 12px 0 9px; font-size:13.5px; background:#fff; }
+  .tf-stt{ min-width:0; font-size:14px; line-height:1.4; font-weight:600; color:var(--n700); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tf-bar.cmp1 .c1 .lb, .tf-bar.cmp2 .c2 .lb{ display:none; }
+  .tf-bar.cmpw .tf-sb{ flex:1 0 auto; max-width:100%; flex-wrap:wrap; }
+  .tf-bar.cmpw .tf-stt{ white-space:normal; }
+  .tf-bar.cmp1 .rp-btn.c1, .tf-bar.cmp2 .rp-btn.c2{ padding:0 11px; gap:2px; }
+  .tf-acts .rp-btn .dd{ margin-right:-4px; font-size:16px; }
+  .t-blue .tf-stt{ color:var(--b800); } .t-green .tf-stt{ color:var(--green-d); }
+  .tf-ret{ display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:2px 10px; align-items:baseline; padding:10px clamp(14px,1.2vw,20px); background:color-mix(in srgb, var(--rp-y50) 55%, #fff); border-bottom:1px solid var(--rp-y200); font-size:14px; line-height:1.45; color:var(--rp-y900); }
+  .tf-ret > i{ flex:0 0 auto; align-self:flex-start; font-size:18px; line-height:20px; color:var(--rp-y700); }
+  .tf-ret b{ font-weight:600; }
+  .tf-ret .q{ min-width:0; text-wrap:pretty; }
+  .tf-ret .by{ flex:0 0 auto; font-size:13px; font-weight:500; color:var(--rp-y700); white-space:nowrap; }
+  .tf-dirty{ flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:500; color:var(--n500); white-space:nowrap; }
+  .tf-dirty::before{ content:''; width:7px; height:7px; border-radius:50%; background:var(--rp-y500); }
+  .tf-acts{ flex:0 1 auto; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+  .tf-acts .rp-btn.ghost{ color:var(--n600); }
+  .tf-acts .rp-btn.demo{ box-shadow:inset 0 0 0 1px var(--n300); border:1px dashed transparent; background:none; color:var(--n600); }
+  .tf-acts .rp-btn.demo:hover{ background:#fff; color:var(--b700); }
+
+  /* межтабличное замечание на второй таблице: адрес, правило, путь назад — одна строка */
+  .tf-xref{ display:flex; align-items:center; gap:6px 10px; min-height:44px; padding:6px clamp(14px,1.2vw,20px); background:color-mix(in srgb, var(--red-l) 55%, #fff); border-bottom:1px solid color-mix(in srgb, var(--red) 22%, transparent); font-size:14px; line-height:1.4; color:var(--n700); }
+  .tf-xref.warn{ background:color-mix(in srgb, var(--rp-y50) 70%, #fff); border-bottom-color:var(--rp-y200); }
+  .tf-xref > i{ flex:0 0 auto; font-size:18px; color:var(--red); }
+  .tf-xref.warn > i{ color:var(--rp-y700); }
+  .tf-xref .ad{ flex:0 0 auto; padding:0; border:none; background:none; font:600 14px/1.4 'Inter',system-ui,sans-serif; color:var(--n900); white-space:nowrap; cursor:pointer; border-radius:4px; }
+  .tf-xref .ad:hover{ color:var(--b700); }
+  .tf-xref .q{ flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tf-xref a{ flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; color:var(--b700); font-weight:500; text-decoration:none; white-space:nowrap; border-radius:6px; }
+  .tf-xref a:hover{ color:var(--b800); text-decoration:underline; text-underline-offset:3px; }
+  .tf-xref a i{ font-size:16px; }
+  .tf-alert{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; padding:10px clamp(14px,1.2vw,20px); background:var(--red-l); color:var(--red-d); font-size:14px; line-height:1.45; font-weight:500; border-bottom:1px solid color-mix(in srgb, var(--red) 25%, transparent); }
+  .tf-alert > i{ font-size:19px; color:var(--red); }
+  .tf-alert span{ flex:1 1 280px; }
+
+  /* сетка */
+  .tf-gw{ position:relative; }
+  .tf-gs{ position:relative; overflow:auto; max-height:max(340px, calc(100vh - var(--hdr) - var(--barH, 62px) - 14px)); overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:var(--n300) transparent; border-radius:0 0 17px 17px; }
+  .tf-gs.wait{ display:none; }
+  .tf-g{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:13.5px; }
+  .tf-g th, .tf-g td{ border-right:1px solid var(--n100); border-bottom:1px solid var(--n100); }
+  .tf-g thead th{ position:sticky; top:0; z-index:2; padding:5px 5px; background:var(--n50); color:var(--n600); font-size:11.5px; line-height:1.25; font-weight:600; text-align:center; vertical-align:middle; border-right-color:var(--n200); border-bottom-color:var(--n200); overflow-wrap:break-word; -webkit-hyphens:auto; hyphens:auto; }
+  .tf-g thead th.hl{ text-align:left; padding-left:12px; }
+  .tf-g thead tr.num th{ height:26px; padding:3px 6px; font-size:11.5px; font-weight:600; color:var(--n500); background:#fff; font-variant-numeric:tabular-nums; }
+  .tf-g thead th.sl{ z-index:4; }
+  .tf-g .sl{ position:sticky; z-index:1; }
+  .tf-g tbody th, .tf-g tbody td{ height:38px; background:#fff; }
+  .tf-g tbody th{ padding:7px 12px; text-align:left; font-weight:500; color:var(--n800); line-height:1.35; text-wrap:pretty; }
+  .tf-g td.cd{ padding:0 6px; text-align:center; color:var(--n500); font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tf-g td.lb{ padding:6px 8px; text-align:center; color:var(--n600); font-size:13px; }
+  .tf-gs.sx .slast{ box-shadow:8px 0 10px -8px rgba(10,13,20,.2); }
+  .tf-gs.sy thead tr.num th{ box-shadow:0 8px 10px -8px rgba(10,13,20,.18); }
+  .tf-gs.sy thead tr.num th.slast{ box-shadow:0 8px 10px -8px rgba(10,13,20,.18); }
+  .tf-gs.sx.sy thead tr.num th.slast{ box-shadow:8px 8px 10px -8px rgba(10,13,20,.2); }
+  .tf-g tbody tr:hover > *{ background:var(--n50); }
+  .tf-g tbody tr:focus-within > th, .tf-g tbody tr:focus-within > td.cd{ background:var(--b50); color:var(--b800); }
+  .tf-g tr.sub > th{ background:var(--n50); color:var(--n600); font-weight:600; }
+  .tf-g tr.sub > td{ background:var(--n50); }
+  .tf-g tr.grp > th{ padding:9px 12px; background:var(--n50); color:var(--n700); font-weight:600; }
+  /* ячейки значений */
+  .tf-g td.ce, .tf-g td.cv, .tf-g td.cx{ position:relative; padding:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .tf-g td.cv{ padding:0 10px; color:var(--n900); font-weight:500; white-space:nowrap; }
+  .tf-g td.cv:focus, .tf-g td.cx:focus{ outline:none; box-shadow:inset 0 0 0 2px var(--b500); }
+  .tf-g td.cv:focus{ background:#fff; }
+  .tf-g td.cx{ text-align:center; background:var(--n100); color:var(--n500); font-weight:600; cursor:not-allowed; }
+  .tf-g tbody tr:hover > td.cx{ background:var(--n100); }
+  .tf-g input.ci{ display:block; width:100%; height:38px; margin:0; padding:0 10px; border:none; border-radius:0; background:transparent; font:500 13.5px/1 'Inter',system-ui,sans-serif; font-variant-numeric:tabular-nums; color:var(--n900); text-align:right; }
+  .tf-g input.ci:hover{ background:color-mix(in srgb, var(--b50) 60%, transparent); }
+  .tf-g input.ci:focus{ outline:none; background:#fff; box-shadow:inset 0 0 0 2px var(--b500); }
+  .tf-g td.err, .tf-g tbody tr:hover > td.err{ background:color-mix(in srgb, var(--red-l) 70%, #fff); }
+  .tf-g td.warn, .tf-g tbody tr:hover > td.warn{ background:var(--rp-y50); }
+  .tf-g td.err::before, .tf-g td.warn::before{ content:''; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 1.5px var(--red); }
+  .tf-g td.warn::before{ box-shadow:inset 0 0 0 1.5px var(--rp-y500); }
+  .tf-g td.err::after, .tf-g td.warn::after{ content:''; position:absolute; top:0; right:0; pointer-events:none; border-style:solid; border-width:0 9px 9px 0; border-color:transparent var(--red) transparent transparent; }
+  .tf-g td.warn::after{ border-color:transparent var(--rp-y500) transparent transparent; }
+  .tf-g td.hit{ animation:tf-hit 2s ease; }
+  @keyframes tf-hit{ 0%, 55%{ background:var(--b100); box-shadow:inset 0 0 0 2px var(--b600); } 100%{ box-shadow:inset 0 0 0 2px transparent; } }
+  /* подтабличные строки (поля) */
+  .tf-g.tf-gf tbody th{ font-weight:500; }
+  /* одно поле (17/1002): таблица на всю ширину плашки, значение — гибкая колонка, выравнено влево к своей подписи */
+  .tf-g.tf-gf.one{ width:100%; }
+  .tf-g.tf-gf.one td.cv, .tf-g.tf-gf.one input.ci{ text-align:left; padding-left:12px; }
+  .tf-notes{ margin:0; padding:10px clamp(14px,1.2vw,20px) 12px; border-top:1px solid var(--n100); font-size:13px; line-height:1.45; color:var(--n500); }
+  .tf-notes p{ margin:0; }
+  /* скелетон сетки */
+  .tf-sk{ padding:14px clamp(14px,1.2vw,20px) 18px; display:grid; gap:12px; }
+  .tf-sk .hd{ height:54px; border-radius:10px; background:var(--n100); }
+  .tf-sk .r{ display:grid; grid-template-columns:minmax(0,2.2fr) 60px repeat(6, minmax(0,1fr)); gap:14px; align-items:center; }
+
+  /* результаты проверки */
+  .tf-res{ margin-top:clamp(12px,1vw,16px); border:1px solid var(--n200); border-radius:18px; background:#fff; box-shadow:var(--hm-sh1); scroll-margin-top:calc(var(--hdr) + 12px); }
+  .tf-res-hd{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:58px; padding:10px clamp(14px,1.2vw,20px); border-bottom:1px solid var(--n200); }
+  .tf-res-hd h2{ margin:0; font-size:clamp(17px,.3vw + 14px,19px); line-height:1.3; font-weight:600; letter-spacing:-.016em; }
+  .tf-res-hd h2:focus{ outline:none; }
+  .tf-sum{ display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 11px 0 8px; border-radius:999px; font-size:13.5px; font-weight:600; white-space:nowrap; }
+  .tf-sum i{ font-size:16px; }
+  .tf-sum.bad{ background:var(--red-l); color:var(--red-d); } .tf-sum.bad i{ color:var(--red); }
+  .tf-sum.mid{ background:var(--rp-y50); color:var(--rp-y900); } .tf-sum.mid i{ color:var(--rp-y700); }
+  .tf-sum.ok{ background:var(--green-l); color:var(--green-d); } .tf-sum.ok i{ color:var(--rp-g700); }
+  .tf-res-at{ margin-left:auto; font-size:13px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .tf-stale{ display:flex; align-items:center; gap:8px; padding:10px clamp(14px,1.2vw,20px); background:var(--rp-y50); color:var(--rp-y900); font-size:14px; font-weight:500; border-bottom:1px solid var(--rp-y200); }
+  .tf-stale i{ font-size:18px; color:var(--rp-y700); }
+  .tf-clean{ display:flex; align-items:center; gap:10px; padding:16px clamp(14px,1.2vw,20px); font-size:14.5px; font-weight:600; color:var(--green-d); }
+  .tf-clean i{ font-size:22px; color:var(--rp-g700); }
+  .tf-grp + .tf-grp{ border-top:1px solid var(--n200); }
+  .tf-gh{ display:flex; align-items:center; gap:8px; margin:0; padding:12px clamp(14px,1.2vw,20px) 6px; font-size:12.5px; line-height:1; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--n500); }
+  .tf-gh b{ padding:0 7px; height:20px; display:inline-flex; align-items:center; border-radius:999px; background:var(--n100); font-size:12px; letter-spacing:0; color:var(--n600); font-variant-numeric:tabular-nums; }
+  .tf-il{ list-style:none; margin:0; padding:0 clamp(6px,.6vw,10px) 8px; }
+  /* колонка адреса фиксированной ширины: текст правила у ошибок и предупреждений начинается с одного x */
+  .tf-is{ display:grid; grid-template-columns:20px clamp(230px,19vw,320px) minmax(0,1fr) clamp(250px,19vw,300px) 20px; align-items:center; gap:4px 14px; min-height:48px; padding:8px 10px; border-radius:11px; cursor:pointer; transition:background .12s; }
+  .tf-is:hover{ background:var(--n50); }
+  .tf-is:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
+  .tf-is > i{ font-size:18px; }
+  .tf-is.err > i{ color:var(--red); } .tf-is.warn > i{ color:var(--rp-y700); }
+  .tf-is .ad{ font-size:13.5px; line-height:1.4; font-weight:600; color:var(--n900); font-variant-numeric:tabular-nums; }
+  .tf-is .ad a{ display:inline; color:var(--b700); font-weight:500; text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--b700) 35%, transparent); text-underline-offset:3px; }
+  .tf-is .ad a:hover{ color:var(--b800); text-decoration-color:currentColor; }
+  .tf-is .ad .and{ font-weight:500; color:var(--n500); }
+  .tf-is .rl{ font-size:14px; line-height:1.45; color:var(--n700); text-wrap:pretty; }
+  .tf-is .vl{ display:flex; gap:4px 14px; flex-wrap:wrap; justify-content:flex-end; font-size:13px; color:var(--n500); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tf-is .vl b{ color:var(--n900); font-weight:600; }
+  .tf-is .go{ font-size:18px; color:var(--n300); transition:color .12s, transform .12s; }
+  .tf-is:hover .go{ color:var(--b600); transform:translateX(2px); }
+
+  /* окна раздела */
+  .tf-dz{ display:flex; flex-direction:column; align-items:center; gap:10px; padding:26px 20px; border-radius:14px; border:1.5px dashed var(--n300); background:var(--n50); text-align:center; transition:border-color .15s, background .15s; }
+  .tf-dz.on{ border-color:var(--b500); background:var(--b50); }
+  .tf-dz > i{ font-size:30px; color:var(--n400); }
+  .tf-dz.on > i{ color:var(--b600); }
+  .tf-dz .t{ font-size:14.5px; font-weight:600; color:var(--n900); }
+  .tf-dz .s{ font-size:13px; color:var(--n500); }
+  .tf-cap{ display:flex; gap:8px; margin-top:12px; font-size:13.5px; line-height:1.45; color:var(--n600); }
+  .tf-cap i{ flex:0 0 auto; font-size:17px; line-height:20px; color:var(--n400); }
+  .tf-file{ display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:12px; box-shadow:inset 0 0 0 1px var(--n200); }
+  .tf-file > i{ flex:0 0 auto; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--green-l); color:var(--rp-g700); font-size:20px; }
+  .tf-file .nm{ flex:1; min-width:0; font-size:14px; font-weight:600; color:var(--n900); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tf-file .sz{ display:block; margin-top:2px; font-size:12.5px; font-weight:500; color:var(--n500); }
+  .tf-file .st{ display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:500; color:var(--n500); white-space:nowrap; }
+  .tf-xr{ display:grid; gap:12px; margin-top:14px; }
+  .tf-xh{ margin:0 0 6px; font-size:12.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--n500); }
+  .tf-xl{ list-style:none; margin:0; padding:0; border-radius:12px; box-shadow:inset 0 0 0 1px var(--n200); overflow:hidden; }
+  .tf-xl li{ display:grid; grid-template-columns:18px minmax(0,1fr); gap:2px 10px; padding:10px 12px; font-size:13.5px; line-height:1.45; }
+  .tf-xl li + li{ border-top:1px solid var(--n100); }
+  .tf-xl li > i{ grid-row:span 2; font-size:17px; line-height:20px; }
+  .tf-xl li.err > i{ color:var(--red); } .tf-xl li.warn > i{ color:var(--rp-y700); }
+  .tf-xl .a{ font-weight:600; color:var(--n900); font-variant-numeric:tabular-nums; }
+  .tf-xl .m{ color:var(--n600); }
+  .tf-sg{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; padding:12px 14px; border-radius:12px; background:var(--green-l); color:var(--green-d); font-size:14.5px; font-weight:600; }
+  .tf-sg > i{ font-size:20px; color:var(--rp-g700); }
+  .tf-sg button{ margin-left:auto; padding:0; border:none; background:none; color:var(--b700); font:500 14px/1.4 'Inter',sans-serif; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+  .tf-hist{ list-style:none; margin:0; padding:0; }
+  .tf-hist li{ position:relative; display:grid; grid-template-columns:28px minmax(0,1fr); gap:2px 12px; padding:0 0 16px; }
+  .tf-hist li:not(:last-child)::before{ content:''; position:absolute; left:13.5px; top:30px; bottom:2px; width:1px; background:var(--n200); }
+  .tf-hist .ic{ grid-row:span 3; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--n100); color:var(--n500); font-size:15px; }
+  .tf-hist .ic.blue{ background:var(--b50); color:var(--b600); } .tf-hist .ic.green{ background:var(--green-l); color:var(--rp-g700); } .tf-hist .ic.yellow{ background:var(--rp-y50); color:var(--rp-y700); }
+  .tf-hist .e{ padding-top:4px; font-size:14.5px; font-weight:600; color:var(--n900); }
+  .tf-hist .w{ font-size:13px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .tf-hist .n{ margin-top:4px; padding:8px 10px; border-radius:9px; background:var(--n50); font-size:13.5px; line-height:1.45; color:var(--n700); }
+  .tf-lbl{ display:block; margin:0 0 6px 1px; font-size:13px; line-height:18px; font-weight:600; color:var(--n600); }
+  .tf-lbl em{ font-style:normal; color:var(--red); }
+
+  /* подсказка о некорректном значении у ячейки */
+  .tf-hint{ position:fixed; z-index:95; max-width:280px; padding:8px 11px; border-radius:9px; background:var(--n900); color:#fff; font:500 13px/1.4 'Inter',sans-serif; box-shadow:0 10px 24px -10px rgba(10,13,20,.5); pointer-events:none; animation:rp-fade .15s ease; }
+  .tf-hint::before{ content:''; position:absolute; top:-5px; left:16px; width:10px; height:10px; transform:rotate(45deg); background:var(--n900); border-radius:2px; }
+
+  @media (max-width:1100px){
+    .tf-is{ grid-template-columns:20px minmax(0,1fr) 20px; }
+    .tf-is .rl, .tf-is .vl{ grid-column:2; }
+    .tf-is .vl{ justify-content:flex-start; }
+    .tf-is .go{ grid-column:3; grid-row:1; }
+  }
+  @media (max-width:720px){
+    .tf-bar{ position:static; }
+    .tf-acts{ width:100%; justify-content:flex-start; }
+    .tf-acts > .rp-btn, .tf-acts > .rp-dd{ flex:1 1 auto; }
+    .tf-acts > .rp-dd > .rp-btn{ width:100%; }
+    .tf-bar.cmp1 .tf-acts > .rp-btn.c1, .tf-bar.cmp1 .tf-acts > .rp-dd{ flex:0 0 auto; }
+    .tf-ret{ grid-template-columns:18px minmax(0,1fr); }
+    .tf-ret .by{ grid-column:2; }
+    .tf-xref{ flex-wrap:wrap; }
+    .tf-xref .q{ flex-basis:100%; order:3; white-space:normal; }
+    .tf-crow{ align-items:flex-start; }
+    .tf-crow .rp-demo-btn > span{ display:none; }
+    .tf-res-at{ margin-left:0; flex-basis:100%; }
+    .tf-gs{ max-height:70vh; }
+    /* телефон: закреплённое наименование уже, чтобы рядом были видны значения */
+    .tf-g{ --nw:clamp(140px,40vw,220px) !important; }
+  }
+
+  /* печать с экрана: только сетка, «Х» с заливкой */
+  @media print{
+    @page{ size:A4 landscape; margin:10mm; }
+    .tf-top, .tf-crow, .tf-tabs, .tf-bar, .tf-alert, .tf-xref, .tf-ret, .tf-res, .tf-foot, .tf-hint{ display:none !important; }
+    /* сетка начинается на первой странице: flex-раскладка и высота экрана в печати не нужны */
+    .tf{ display:block; min-height:0; }
+    .tf-main, .hm-wrap{ display:block; width:auto; margin:0; background:none; padding:0; }
+    .tf-card{ display:block; border:none; border-radius:0; box-shadow:none; margin:4mm 0 0; break-before:auto; break-inside:auto; }
+    .tf-gw, .tf-gs{ display:block; max-height:none !important; height:auto; overflow:visible !important; border-radius:0; }
+    /* по ширине A4 альбомной: фиксированная раскладка на 100 %, наименование ~22 %, графы делят остаток */
+    .tf-g{ width:100% !important; min-width:0 !important; table-layout:fixed; font-size:7.5pt; break-inside:auto; }
+    .tf-g col.cg{ width:var(--pw, auto) !important; }
+    .tf-g col.cnm{ width:20% !important; }
+    .tf-g col.cn{ width:30px !important; } .tf-g col.cp{ width:24px !important; } .tf-g col.cs{ width:68px !important; } .tf-g col.co{ width:56px !important; }
+    .tf-g td.lb{ font-size:7pt; }
+    .tf-g thead{ display:table-header-group; }
+    .tf-g tr{ break-inside:avoid; }
+    .tf-g thead th, .tf-g .sl{ position:static !important; box-shadow:none !important; }
+    .tf-g thead th{ padding:2px 1px; font-size:6.5pt; hyphens:auto; }
+    .tf-g thead tr.num th{ height:auto; padding:1px 2px; font-size:6.5pt; }
+    .tf-g tbody th{ padding:2px 4px !important; }
+    .tf-g td.cv, .tf-g td.cd, .tf-g td.lb{ padding:1px 3px; }
+    .tf-g th, .tf-g td{ border-color:#999 !important; }
+    .tf-g td.cx, .tf-g thead th{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .tf-g input.ci{ height:auto; padding:1px 3px; font-size:7.5pt; }
+    .tf-g tbody th, .tf-g tbody td{ height:auto; }
+    .tf-h1{ -webkit-line-clamp:unset; display:block; font-size:13pt; }
+  }
+</style>
+</helmet>
+
+<div class="tf" lang="ru">
+  <dc-import name="HomeData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsSchema" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
+  <div class="tf-top"><dc-import name="PortalHeader" look="light" section="reports" hint-size="100%,72px"></dc-import></div>
+
+  <main class="tf-main">
+    <div class="hm-wrap">
+      <div class="tf-crow">
+        <nav aria-label="Хлебные крошки">
+          <ol class="tf-crumbs">
+            <li><a href="{{ homeHref }}"><i class="ri-home-5-line" aria-hidden="true"></i>Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><a href="Отчётные формы.dc.html">Отчётные формы</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><a href="{{ passHref }}">{{ idx }}</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><span aria-current="page">{{ crumb }}</span></li>
+          </ol>
+        </nav>
+        <div class="rp-demo">
+          <button type="button" class="rp-demo-btn" onClick="{{ toggleDemo }}" aria-expanded="{{ demoOpen }}" aria-haspopup="menu" aria-label="Показ прототипа: роль, статус и ответы сервиса" data-tip="Только для показа прототипа: роль из авторизации, статус таблицы и ответы сервиса"><i class="ri-slideshow-3-line"></i><span>Показ прототипа</span><i class="ri-arrow-down-s-line"></i></button>
+          <sc-if value="{{ demoOpenB }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-veil" onClick="{{ closeMenus }}"></div>
+            <div class="rp-menu" role="menu">
+              <sc-for list="{{ demo }}" as="d" hint-placeholder-count="12">
+                <sc-if value="{{ d.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ d.label }}</div></sc-if>
+                <sc-if value="{{ d.isSep }}" hint-placeholder-val="{{ false }}"><div class="rp-msep"></div></sc-if>
+                <sc-if value="{{ d.isItem }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" class="rp-mi" role="{{ d.role }}" aria-selected="{{ d.on }}" onClick="{{ d.fn }}"><sc-if value="{{ d.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ d.icon }}"></i></sc-if><span>{{ d.label }}</span><i class="ri-check-line ck"></i></button>
+                </sc-if>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+
+      <!-- ТАБЛИЦА НЕДОСТУПНА -->
+      <sc-if value="{{ na }}" hint-placeholder-val="{{ false }}">
+        <div class="tf-card" style="margin-top:clamp(16px,1.3vw,24px);">
+          <div class="rp-state warn" role="status">
+            <span class="ic"><i class="ri-lock-line"></i></span>
+            <h3>Таблица недоступна</h3>
+            <p>{{ naText }}</p>
+            <a class="rp-btn sec" href="{{ naHref }}"><i class="ri-arrow-left-line"></i>{{ naLink }}</a>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ show }}" hint-placeholder-val="{{ true }}">
+        <div class="tf-hd">
+          <div class="tf-meta"><span class="tf-idx">{{ idx }}</span><span>Таблица <b>{{ code }}</b></span><span class="sep" aria-hidden="true"></span><span>Отчёт за <b>{{ year }}</b> год</span></div>
+          <h1 class="tf-h1" data-tip="{{ h1Tip }}">{{ title }}</h1>
+        </div>
+
+        <div class="tf-tabs" role="tablist" aria-label="Таблицы формы" onKeyDown="{{ tabKey }}">
+          <sc-for list="{{ tabs }}" as="b" hint-placeholder-count="4">
+            <a class="tf-tab" role="tab" href="{{ b.href }}" aria-selected="{{ b.on }}" tabindex="{{ b.ti }}" onClick="{{ b.go }}" data-tip="{{ b.tip }}" aria-label="{{ b.aria }}"><span>Таблица {{ b.code }}</span><span class="{{ b.dot }}" aria-hidden="true"></span></a>
+          </sc-for>
+        </div>
+
+        <!-- ОТЧЁТ ПО ТАБЛИЦЕ НЕ СОЗДАН -->
+        <sc-if value="{{ noRep }}" hint-placeholder-val="{{ false }}">
+          <div class="tf-card">
+            <div class="rp-state" role="status">
+              <span class="ic"><i class="ri-file-add-line"></i></span>
+              <h3>Отчёт за {{ year }} год не создан</h3>
+              <p>{{ noRepText }}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:18px;">
+                <a class="rp-btn sec" href="{{ passHref }}" style="margin:0;"><i class="ri-arrow-left-line"></i>К паспорту формы</a>
+                <sc-if value="{{ canCreate }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" onClick="{{ create }}" aria-haspopup="dialog" style="margin:0;"><i class="ri-add-line"></i>Создать отчёт</button></sc-if>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ work }}" hint-placeholder-val="{{ true }}">
+          <section class="tf-card" aria-label="{{ cardAria }}" ref="{{ cardRef }}">
+            <div class="{{ barCls }}" ref="{{ barRef }}">
+              <div class="tf-sb" role="status">
+                <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"><span class="rp-ln" style="width:140px;height:30px;border-radius:999px;"></span></sc-if>
+                <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+                  <span class="{{ stCls }}"><i class="{{ stIcon }}"></i>{{ stLabel }}</span>
+                  <sc-if value="{{ stText }}" hint-placeholder-val="{{ false }}"><span class="tf-stt" data-tip="{{ stTip }}">{{ stText }}</span></sc-if>
+                  <sc-if value="{{ dirty }}" hint-placeholder-val="{{ false }}"><span class="tf-dirty">Есть несохранённые изменения</span></sc-if>
+                </sc-if>
+              </div>
+              <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+                <div class="tf-acts">
+                  <sc-for list="{{ acts }}" as="b" hint-placeholder-count="3">
+                    <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" aria-haspopup="{{ b.pop }}" aria-label="{{ b.aria }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}"><sc-if value="{{ b.spin }}" hint-placeholder-val="{{ false }}"><span class="rp-spin" aria-hidden="true"></span></sc-if><sc-if value="{{ b.ico }}" hint-placeholder-val="{{ true }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if><span class="lb">{{ b.label }}</span></button>
+                  </sc-for>
+                  <!-- Выгрузить: обе роли (ПЗ 3.4 / 3.5) -->
+                  <sc-if value="{{ hasExp }}" hint-placeholder-val="{{ true }}">
+                    <div class="rp-dd">
+                      <button type="button" class="rp-btn sec c1" onClick="{{ toggleExp }}" aria-expanded="{{ expOpen }}" aria-haspopup="menu" aria-label="Выгрузить" data-tip="{{ expTip }}"><i class="ri-download-2-line" aria-hidden="true"></i><span class="lb">Выгрузить</span><i class="ri-arrow-down-s-line dd" aria-hidden="true"></i></button>
+                      <sc-if value="{{ expOpenB }}" hint-placeholder-val="{{ false }}">
+                        <div class="rp-veil" onClick="{{ closeMenus }}"></div>
+                        <div class="rp-menu" role="menu">
+                          <sc-for list="{{ expMenu }}" as="m" hint-placeholder-count="3">
+                            <button type="button" class="{{ m.cls }}" role="menuitem" aria-disabled="{{ m.dis }}" data-tip="{{ m.tip }}" onClick="{{ m.fn }}"><i class="{{ m.icon }}" aria-hidden="true"></i><span>{{ m.label }}</span></button>
+                          </sc-for>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-if>
+                  <sc-for list="{{ actsH }}" as="b" hint-placeholder-count="1">
+                    <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" aria-haspopup="{{ b.pop }}" aria-label="{{ b.aria }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}"><sc-if value="{{ b.ico }}" hint-placeholder-val="{{ true }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if><span class="lb">{{ b.label }}</span></button>
+                  </sc-for>
+                  <!-- Ещё: только «Очистить» и «Удалить отчёт» (ПЗ 3.6) -->
+                  <sc-if value="{{ hasMenu }}" hint-placeholder-val="{{ true }}">
+                    <div class="rp-dd">
+                      <button type="button" class="rp-btn sec c1" onClick="{{ toggleMenu }}" aria-expanded="{{ menuOpen }}" aria-haspopup="menu" aria-label="Ещё" data-tip="{{ menuTip }}"><i class="ri-more-2-line" aria-hidden="true"></i><span class="lb">Ещё</span><i class="ri-arrow-down-s-line dd" aria-hidden="true"></i></button>
+                      <sc-if value="{{ menuOpenB }}" hint-placeholder-val="{{ false }}">
+                        <div class="rp-veil" onClick="{{ closeMenus }}"></div>
+                        <div class="rp-menu" role="menu">
+                          <sc-for list="{{ menu }}" as="m" hint-placeholder-count="2">
+                            <button type="button" class="{{ m.cls }}" role="menuitem" aria-disabled="{{ m.dis }}" data-tip="{{ m.tip }}" onClick="{{ m.fn }}"><i class="{{ m.icon }}" aria-hidden="true"></i><span>{{ m.label }}</span></button>
+                          </sc-for>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-if>
+                  <sc-for list="{{ actsP }}" as="b" hint-placeholder-count="1">
+                    <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" aria-haspopup="{{ b.pop }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}"><sc-if value="{{ b.spin }}" hint-placeholder-val="{{ false }}"><span class="rp-spin" aria-hidden="true"></span></sc-if><sc-if value="{{ b.ico }}" hint-placeholder-val="{{ true }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if>{{ b.label }}</button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+
+            <sc-if value="{{ hasRet }}" hint-placeholder-val="{{ false }}">
+              <div class="tf-ret"><i class="ri-chat-quote-line" aria-hidden="true"></i><span class="q"><b>Причина возврата:</b> {{ retText }}</span><span class="by">{{ retBy }}</span></div>
+            </sc-if>
+            <sc-if value="{{ hasXref }}" hint-placeholder-val="{{ false }}">
+              <div class="{{ xCls }}" role="note"><i class="{{ xIcon }}" aria-hidden="true"></i><button type="button" class="ad" onClick="{{ xCell }}" data-tip="Перейти к ячейке">{{ xAddr }}</button><span class="q" data-tip="{{ xText }}">{{ xText }}</span><a class="tf-xa" href="{{ xHref }}" onClick="{{ xGo }}"><i class="ri-arrow-left-line" aria-hidden="true"></i>К результатам проверки таблицы {{ xFrom }}</a></div>
+            </sc-if>
+            <sc-if value="{{ saveErr }}" hint-placeholder-val="{{ false }}">
+              <div class="tf-alert" role="alert"><i class="ri-error-warning-fill" aria-hidden="true"></i><span>Не удалось сохранить: {{ saveErrText }}. Введённые значения остались на экране — повторите сохранение</span><button type="button" class="rp-btn sec sm" onClick="{{ retrySave }}"><i class="ri-refresh-line"></i>Повторить</button></div>
+            </sc-if>
+
+            <div class="tf-gw">
+              <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-sk" aria-hidden="true">
+                  <div class="hd rp-ln"></div>
+                  <sc-for list="{{ skel }}" as="k" hint-placeholder-count="8">
+                    <div class="r"><span class="rp-ln" style="{{ k.w }}"></span><span class="rp-ln" style="width:28px;"></span><span class="rp-ln"></span><span class="rp-ln"></span><span class="rp-ln"></span><span class="rp-ln"></span><span class="rp-ln"></span><span class="rp-ln"></span></div>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <div class="{{ gsCls }}" ref="{{ gridRef }}" role="region" aria-label="{{ gridAria }}" tabindex="-1"></div>
+            </div>
+            <sc-if value="{{ hasNotes }}" hint-placeholder-val="{{ false }}">
+              <div class="tf-notes"><sc-for list="{{ notes }}" as="n" hint-placeholder-count="1"><p>* {{ n }}</p></sc-for></div>
+            </sc-if>
+          </section>
+
+          <!-- РЕЗУЛЬТАТЫ ПРОВЕРКИ -->
+          <sc-if value="{{ hasRes }}" hint-placeholder-val="{{ false }}">
+            <section class="tf-res" aria-labelledby="tf-res-h" ref="{{ resRef }}">
+              <div class="tf-res-hd">
+                <h2 id="tf-res-h" tabindex="-1" ref="{{ resHRef }}">{{ resTitle }}</h2>
+                <span class="{{ sumCls }}"><i class="{{ sumIcon }}" aria-hidden="true"></i>{{ sumText }}</span>
+                <span class="tf-res-at">{{ resAt }}</span>
+              </div>
+              <sc-if value="{{ stale }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-stale" role="status"><i class="ri-refresh-line" aria-hidden="true"></i>Значения изменились после проверки — проверьте таблицу снова</div>
+              </sc-if>
+              <sc-if value="{{ clean }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-clean"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i>Нарушений не найдено</div>
+              </sc-if>
+              <sc-if value="{{ hasErr }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-grp">
+                  <h3 class="tf-gh">Ошибки<b>{{ nErr }}</b></h3>
+                  <ul class="tf-il">
+                    <sc-for list="{{ errs }}" as="i" hint-placeholder-count="1">
+                      <li><div class="tf-is err" role="button" tabindex="0" onClick="{{ i.go }}" onKeyDown="{{ i.key }}" aria-label="{{ i.aria }}">
+                        <i class="ri-close-circle-fill" aria-hidden="true"></i>
+                        <div class="ad">{{ i.addr }}<sc-if value="{{ i.hasB }}" hint-placeholder-val="{{ false }}"><span class="and"> и </span><a class="tf-xa" href="{{ i.bHref }}" onClick="{{ i.goB }}" onKeyDown="{{ i.keyB }}">{{ i.addrB }}</a></sc-if></div>
+                        <div class="rl">{{ i.text }}</div>
+                        <div class="vl"><sc-if value="{{ i.hasExp }}" hint-placeholder-val="{{ true }}"><span>Ожидается <b>{{ i.exp }}</b></span><span>Фактически <b>{{ i.act }}</b></span></sc-if></div>
+                        <i class="ri-arrow-right-line go" aria-hidden="true"></i>
+                      </div></li>
+                    </sc-for>
+                  </ul>
+                </div>
+              </sc-if>
+              <sc-if value="{{ hasWarn }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-grp">
+                  <h3 class="tf-gh">Предупреждения<b>{{ nWarn }}</b></h3>
+                  <ul class="tf-il">
+                    <sc-for list="{{ warns }}" as="i" hint-placeholder-count="1">
+                      <li><div class="tf-is warn" role="button" tabindex="0" onClick="{{ i.go }}" onKeyDown="{{ i.key }}" aria-label="{{ i.aria }}">
+                        <i class="ri-error-warning-fill" aria-hidden="true"></i>
+                        <div class="ad">{{ i.addr }}<sc-if value="{{ i.hasB }}" hint-placeholder-val="{{ false }}"><span class="and"> и </span><a class="tf-xa" href="{{ i.bHref }}" onClick="{{ i.goB }}" onKeyDown="{{ i.keyB }}">{{ i.addrB }}</a></sc-if></div>
+                        <div class="rl">{{ i.text }}</div>
+                        <div class="vl"><sc-if value="{{ i.hasExp }}" hint-placeholder-val="{{ true }}"><span>Ожидается <b>{{ i.exp }}</b></span><span>Фактически <b>{{ i.act }}</b></span></sc-if></div>
+                        <i class="ri-arrow-right-line go" aria-hidden="true"></i>
+                      </div></li>
+                    </sc-for>
+                  </ul>
+                </div>
+              </sc-if>
+            </section>
+          </sc-if>
+        </sc-if>
+      </sc-if>
+    </div>
+  </main>
+
+  <div class="tf-foot"><dc-import name="PortalFooter" hint-size="100%,420px"></dc-import></div>
+
+  <!-- ОКНА -->
+  <sc-if value="{{ mOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="rp-ov" onClick="{{ ovClick }}"></div>
+    <div class="rp-mw">
+      <div class="{{ mCls }}" role="dialog" aria-modal="true" aria-labelledby="tf-m-t" ref="{{ boxRef }}">
+        <div class="rp-m-hd">
+          <span class="{{ mIcCls }}" aria-hidden="true"><i class="{{ mIcon }}"></i></span>
+          <div class="rp-m-tt"><h2 id="tf-m-t">{{ mTitle }}</h2><sc-if value="{{ mSub }}" hint-placeholder-val="{{ false }}"><p>{{ mSub }}</p></sc-if></div>
+          <sc-if value="{{ mClosable }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-x" onClick="{{ closeModal }}" aria-label="Закрыть" data-tip="Закрыть · Esc"><i class="ri-close-line"></i></button></sc-if>
+        </div>
+        <div class="rp-m-bd">
+          <!-- текст подтверждения -->
+          <sc-if value="{{ mText }}" hint-placeholder-val="{{ true }}"><p>{{ mText }}</p></sc-if>
+
+          <!-- подписать и направить -->
+          <sc-if value="{{ isSign }}" hint-placeholder-val="{{ false }}">
+            <div class="tf-sg"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span>Ошибок: 0, предупреждений: {{ nWarn }}</span><sc-if value="{{ hasWarnS }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ toggleSignW }}" aria-expanded="{{ signWOpen }}">{{ signWLabel }}</button></sc-if></div>
+            <sc-if value="{{ signWOpenB }}" hint-placeholder-val="{{ false }}">
+              <ul class="tf-xl" style="margin-top:10px;">
+                <sc-for list="{{ warns }}" as="w" hint-placeholder-count="1"><li class="warn"><i class="ri-error-warning-fill" aria-hidden="true"></i><span class="a">{{ w.addr }}</span><span class="m">{{ w.text }}</span></li></sc-for>
+              </ul>
+            </sc-if>
+            <p style="margin-top:14px;">Отчёт будет подписан и направлен руководителю. После этого редактирование недоступно</p>
+          </sc-if>
+
+          <!-- вернуть на доработку -->
+          <sc-if value="{{ isReturn }}" hint-placeholder-val="{{ false }}">
+            <label class="tf-lbl" for="tf-ret-r">Причина возврата <em aria-hidden="true">*</em></label>
+            <textarea id="tf-ret-r" class="rp-ta" value="{{ retDraft }}" onChange="{{ onRetDraft }}" ref="{{ retRef }}" aria-required="true" maxlength="1000"></textarea>
+          </sc-if>
+
+          <!-- загрузка Excel -->
+          <sc-if value="{{ isExcel }}" hint-placeholder-val="{{ false }}">
+            <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ref="{{ fileRef }}" onChange="{{ onFile }}" tabindex="-1" aria-hidden="true" style="display:none;">
+            <sc-if value="{{ xPick }}" hint-placeholder-val="{{ true }}">
+              <div class="{{ dzCls }}" onDragOver="{{ onDragOver }}" onDragLeave="{{ onDragLeave }}" onDrop="{{ onDrop }}">
+                <i class="ri-file-excel-2-line" aria-hidden="true"></i>
+                <span class="t">Перетащите файл шаблона сюда</span>
+                <span class="s">Формат .xlsx</span>
+                <button type="button" class="rp-btn sec" onClick="{{ pickFile }}" ref="{{ pickRef }}"><i class="ri-folder-open-line"></i>Выбрать файл</button>
+              </div>
+              <sc-if value="{{ xBadType }}" hint-placeholder-val="{{ false }}"><div class="rp-note err" role="alert" style="margin-top:12px;"><i class="ri-error-warning-line"></i><span>Файл «{{ xName }}» не в формате .xlsx. Выберите заполненный шаблон Excel</span></div></sc-if>
+              <div class="tf-cap"><i class="ri-information-line" aria-hidden="true"></i><span>Заполните скачанный шаблон, сохранив его структуру. Не добавляйте и не удаляйте таблицы, строки и графы</span></div>
+            </sc-if>
+            <sc-if value="{{ xFile }}" hint-placeholder-val="{{ false }}">
+              <div class="tf-file"><i class="ri-file-excel-2-line" aria-hidden="true"></i><span class="nm">{{ xName }}<span class="sz">{{ xSize }}</span></span>
+                <sc-if value="{{ xChecking }}" hint-placeholder-val="{{ false }}"><span class="st" role="status"><span class="rp-spin" aria-hidden="true"></span>Проверка файла</span></sc-if>
+              </div>
+              <sc-if value="{{ xDone }}" hint-placeholder-val="{{ false }}">
+                <div class="tf-xr">
+                  <sc-if value="{{ xConflict }}" hint-placeholder-val="{{ false }}"><div class="rp-note err" role="alert"><i class="ri-error-warning-line"></i><span>Отчёт изменён другим пользователем. Обновите данные и повторите загрузку</span></div></sc-if>
+                  <sc-if value="{{ xStruct }}" hint-placeholder-val="{{ false }}"><div class="rp-note err" role="alert"><i class="ri-error-warning-line"></i><span>Применить файл нельзя. {{ xStructText }}</span></div></sc-if>
+                  <sc-if value="{{ xClean }}" hint-placeholder-val="{{ false }}"><div class="rp-note ok" role="status"><i class="ri-checkbox-circle-line"></i><span>Ошибок и предупреждений нет. Значения можно применить</span></div></sc-if>
+                  <sc-if value="{{ xHasErr }}" hint-placeholder-val="{{ false }}">
+                    <div><h3 class="tf-xh">Ошибки · {{ xNErr }}</h3>
+                      <ul class="tf-xl"><sc-for list="{{ xErrs }}" as="x" hint-placeholder-count="2"><li class="err"><i class="ri-close-circle-fill" aria-hidden="true"></i><span class="a">{{ x.addr }}</span><span class="m">{{ x.text }}</span></li></sc-for></ul>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ xHasWarn }}" hint-placeholder-val="{{ false }}">
+                    <div><h3 class="tf-xh">Предупреждения · {{ xNWarn }}</h3>
+                      <ul class="tf-xl"><sc-for list="{{ xWarns }}" as="x" hint-placeholder-count="2"><li class="warn"><i class="ri-error-warning-fill" aria-hidden="true"></i><span class="a">{{ x.addr }}</span><span class="m">{{ x.text }}</span></li></sc-for></ul>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ xApplyErr }}" hint-placeholder-val="{{ false }}"><div class="rp-note err" role="alert"><i class="ri-error-warning-line"></i><span>Не удалось применить: {{ xApplyErr }}. Повторите попытку</span></div></sc-if>
+                </div>
+              </sc-if>
+            </sc-if>
+          </sc-if>
+
+          <!-- история -->
+          <sc-if value="{{ isHist }}" hint-placeholder-val="{{ false }}">
+            <ol class="tf-hist">
+              <sc-for list="{{ hist }}" as="h" hint-placeholder-count="3">
+                <li><span class="{{ h.cls }}" aria-hidden="true"><i class="{{ h.icon }}"></i></span><span class="e">{{ h.ev }}</span><span class="w">{{ h.when }} · {{ h.who }}</span><sc-if value="{{ h.note }}" hint-placeholder-val="{{ false }}"><span class="n">{{ h.note }}</span></sc-if></li>
+              </sc-for>
+            </ol>
+          </sc-if>
+
+          <sc-if value="{{ mErr }}" hint-placeholder-val="{{ false }}"><div class="rp-note err" role="alert" style="margin-top:14px;"><i class="ri-error-warning-line"></i><span>{{ mErr }}</span></div></sc-if>
+        </div>
+        <div class="rp-m-ft">
+          <sc-for list="{{ mBtns }}" as="b" hint-placeholder-count="2">
+            <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}" ref="{{ b.ref }}"><sc-if value="{{ b.spin }}" hint-placeholder-val="{{ false }}"><span class="rp-spin" aria-hidden="true"></span></sc-if><sc-if value="{{ b.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if>{{ b.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const qp = (k) => { try { return new URLSearchParams(location.search).get(k); } catch(e){ return null; } };
+const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// мягкие переносы в длинных словах шапки (не во всех браузерах есть словарь русского для hyphens:auto)
+const SHY = '­';
+const hyph = (() => {
+  const A = '[а-яё]', V = '[аеёиоуыэюя]', C = '[бвгджзклмнпрстфхцчшщ]', Z = '[йъь]';
+  const rx = [ Z + ')(' + A + A, V + ')(' + V + A, V + C + ')(' + C + V, C + V + ')(' + C + V, V + C + ')(' + C + C + V, V + C + C + ')(' + C + C + V ].map(s => new RegExp('(' + s + ')', 'gi'));
+  return (t) => String(t).split(/(\s+)/).map(w => w.length < 9 ? w : rx.reduce((x, r) => x.replace(r, '$1' + SHY + '$2'), w)).join('');
+})();
+const PAGE = 'Таблица формы.dc.html';
+const TURL = (f, t, y, cell) => PAGE + '?form=' + encodeURIComponent(f) + '&t=' + t + '&year=' + y + (cell ? '&cell=' + encodeURIComponent(cell) : '');
+const PASS = (f, y) => 'Паспорт формы.dc.html?form=' + encodeURIComponent(f) + (y ? '&year=' + y : '');
+const MAXLEN = 12;                                   // 999 999 999 999
+const BAD = 'Введите целое число от 0 до 999 999 999 999';
+const XL_CAP = 'Заполните скачанный шаблон, сохранив его структуру. Не добавляйте и не удаляйте таблицы, строки и графы';   // ПЗ 12.2
+// подпись значений: только заполненные ячейки, ключи по порядку — совпадает с подписью, которую хранит проверка
+const norm = (v) => { const o = {}; Object.keys(v || {}).sort().forEach(k => { if(v[k] !== undefined && v[k] !== null && v[k] !== '') o[k] = v[k]; }); return o; };
+const sigOf = (v) => JSON.stringify(norm(v));
+const EV = {
+  create: ['Отчёт создан', 'ri-file-add-line', ''], save: ['Изменения сохранены', 'ri-save-3-line', ''], excel: ['Значения загружены из Excel', 'ri-file-excel-2-line', ''],
+  check: ['Проверка выполнена', 'ri-shield-check-line', ''], sign: ['Подписан и направлен руководителю', 'ri-quill-pen-line', 'blue'],
+  approve: ['Согласован и отправлен', 'ri-checkbox-circle-line', 'green'], 'return': ['Возвращён на доработку', 'ri-arrow-go-back-line', 'yellow'],
+};
+const SCN_TABLE = [ { id:'ok', label:'Таблица' }, { id:'loading', label:'Загрузка' }, { id:'na', label:'Таблица недоступна' } ];
+const SCN_SAVE = [ { id:'ok', label:'Успешно' }, { id:'fail', label:'Сервер не отвечает' } ];
+const SCN_XL = [ { id:'ok', label:'Без замечаний' }, { id:'warn', label:'С предупреждениями' }, { id:'err', label:'С ошибками' }, { id:'struct', label:'Изменена структура' }, { id:'conflict', label:'Изменён другим пользователем' } ];
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent(PAGE + location.search)); } catch(e){} }
+    this.state = { tick:0, form: qp('form') || '17', t: qp('t') || '', year: Number(qp('year')) || 0, loading:true, dirty:false, edits:0,
+      demoOpen:false, menuOpen:false, expOpen:false, cmp:{ lvl:0, cut:false }, xref:null, checking:false, saving:false, saveErr:'', modal:'', busy:false, mErr:'', signW:false, retDraft:'',
+      xl:{ phase:'pick', name:'', size:0, res:null, drag:false, bad:false, err:'' } };
+    this.vals = {}; this._ver = 0; this._ev = 'save';
+    this.gridRef = React.createRef(); this.barRef = React.createRef(); this.cardRef = React.createRef();
+    this.resRef = React.createRef(); this.resHRef = React.createRef(); this.boxRef = React.createRef();
+    this.cancelRef = React.createRef(); this.retRef = React.createRef(); this.fileRef = React.createRef(); this.pickRef = React.createRef();
+    this._focusAfter = qp('cell');
+  }
+
+  // ——— жизненный цикл ———
+  componentDidMount(){
+    this._ch = () => this.setState(s => ({ tick:s.tick + 1 }));
+    this._rd = () => this.boot();
+    this._created = () => { this.loadTable(); this._ch(); };
+    window.addEventListener('mp-rep-change', this._ch);
+    window.addEventListener('mp-rep-created', this._created);
+    if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
+    this._key = (e) => this.onWinKey(e);
+    window.addEventListener('keydown', this._key);
+    // несохранённые изменения: перезагрузка / закрытие вкладки — системное окно браузера, переход по ссылке — окно раздела
+    this._bu = (e) => { if(this.state.dirty && !this._leaving){ e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', this._bu);
+    this._lc = (e) => {
+      if(!this.state.dirty || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if(!a) return;
+      const href = a.getAttribute('href') || '';
+      if(!href || href[0] === '#' || a.target === '_blank' || a.hasAttribute('download') || a.classList.contains('tf-tab') || a.classList.contains('tf-xa') || a.closest('.rp-modal')) return;
+      e.preventDefault(); e.stopPropagation();
+      this.askLeave({ href:a.href });
+    };
+    document.addEventListener('click', this._lc, true);
+    this._ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.layout()) : null;
+    this._hint = document.createElement('div'); this._hint.className = 'tf-hint'; this._hint.setAttribute('role', 'status'); this._hint.style.display = 'none';
+    document.body.appendChild(this._hint);
+    this._hideHint = () => { if(this._hint) this._hint.style.display = 'none'; };
+    window.addEventListener('scroll', this._hideHint, true);
+  }
+  componentWillUnmount(){
+    window.removeEventListener('mp-rep-change', this._ch); window.removeEventListener('mp-rep-created', this._created);
+    window.removeEventListener('keydown', this._key); window.removeEventListener('beforeunload', this._bu);
+    document.removeEventListener('click', this._lc, true); window.removeEventListener('scroll', this._hideHint, true);
+    if(this._ro) this._ro.disconnect(); if(this._hint) this._hint.remove();
+    clearTimeout(this._t); clearTimeout(this._ht);
+  }
+  componentDidUpdate(){ this.sync(); }
+
+  R(){ return typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null; }
+  ctx(){
+    const R = this.R(), s = this.state; if(!R) return null;
+    const f = R.form(s.form), tables = f ? R.tables(f.id) : [];
+    const mode = f ? R.MODE[f.id] : 'list';
+    const years = f ? R.years(f.id) : [R.YEAR];
+    const Y = s.year || (f && years.find(y => R.hasReport(f.id, y))) || R.YEAR;
+    const tcode = s.t || (tables[0] ? tables[0].code : '');
+    const t = tables.find(x => x.code === tcode) || null;
+    const g = t ? R.grid(f.id, t.code) : null;
+    const inst = t ? R.inst(f.id, Y, t.code) : null;
+    const role = R.role(), isHead = role === 'head';
+    const st = inst ? inst.st : 'none';
+    return { R, f, tables, mode, Y, t, g, inst, role, isHead, st, excel: mode === 'excel', editSt: st === 'work' || st === 'rework' };
+  }
+  boot(){
+    clearTimeout(this._t);
+    const c = this.ctx(); if(c && c.t && !this.state.t) this.setState({ t:c.t.code });
+    this.setState({ loading:true }); this.loadTable();
+    this._t = setTimeout(() => this.setState({ loading:false }), 520);
+  }
+  loadTable(){
+    const c = this.ctx(); this.vals = c && c.inst ? { ...c.inst.vals } : {}; this._ver++; this._ev = 'save';
+    this.setState({ dirty:false, saveErr:'', tick:this.state.tick + 1 });
+  }
+  url(t, cell){ const c = this.ctx(); if(!c || !c.f) return; try { history.replaceState(null, '', TURL(c.f.id, t, c.Y, cell)); } catch(e){} }
+
+  // ——— сетка ———
+  isRo(c){ return !c || c.isHead || !c.editSt || c.excel; }
+  gridHtml(c){
+    const R = c.R, g = c.g, ro = this.isRo(c), v = this.vals, fmt = R.fmtNum;
+    const cell = (r, gr, x, lab) => {
+      const k = r + '|' + gr, aria = esc(lab);
+      if(x) return `<td class="cx" data-r="${esc(r)}" data-g="${gr}"${ro ? ' tabindex="-1"' : ''} aria-label="${aria}: ячейка недоступна"><span aria-hidden="true">Х</span></td>`;
+      if(ro) return `<td class="cv" data-r="${esc(r)}" data-g="${gr}" tabindex="-1" aria-label="${aria}: ${v[k] ? esc(fmt(v[k])) : 'пусто'}">${v[k] ? esc(fmt(v[k])) : ''}</td>`;
+      return `<td class="ce" data-r="${esc(r)}" data-g="${gr}"><input class="ci" data-k="${esc(k)}" data-r="${esc(r)}" data-g="${gr}" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${aria}" value="${v[k] ? esc(fmt(v[k])) : ''}"></td>`;
+    };
+    if(g.kind === 'fields'){
+      const one = g.rows.length === 1 && g.rows[0].kind === 'field' && (!g.rows[0].label || g.rows[0].label === g.title);
+      if(one){
+        const r = g.rows[0];
+        return `<table class="tf-g tf-gf one"><colgroup><col style="width:96px"><col></colgroup><thead><tr><th scope="col">№ поля</th><th scope="col" class="hl">Значение</th></tr></thead>`
+          + `<tbody><tr><td class="cd">${esc(r.code)}</td>${cell(r.code, 1, false, 'Поле ' + r.code)}</tr></tbody></table>`;
+      }
+      let h = `<table class="tf-g tf-gf"><colgroup><col><col style="width:80px"><col style="width:clamp(150px,13vw,220px)"></colgroup>`
+        + `<thead><tr><th class="hl" scope="col">Наименование</th><th scope="col">№ поля</th><th scope="col">Значение</th></tr></thead><tbody>`;
+      g.rows.forEach(r => {
+        if(r.kind === 'group'){ h += `<tr class="grp"><th colspan="3" scope="colgroup">${esc(r.text)}</th></tr>`; return; }
+        h += `<tr><th scope="row">${esc(r.label)}</th><td class="cd">${esc(r.code)}</td>${cell(r.code, 1, false, 'Поле ' + r.code + ', ' + r.label)}</tr>`;
+      });
+      return h + '</tbody></table>';
+    }
+    // ширины: наименование тянется, служебные столбцы — по содержимому, графы делят остаток (минимум — под горизонтальную прокрутку)
+    const labHead = (i) => { let t = ''; g.head.forEach(row => row.forEach(hc => { if(hc.c === i && !t) t = hc.t || ''; })); return t; };
+    const nG = g.graphs.length, gw = nG > 16 ? 64 : nG > 10 ? 62 : nG > 7 ? 92 : 112;
+    // ширина графы — по длине её собственного заголовка: «город / село» уже, длинные формулировки бланка шире, шапка ниже
+    const ownHead = (i) => { let t = '', d = -1; g.head.forEach((row, ri) => row.forEach(hc => { if(hc.c === i && hc.cs === 1 && ri > d){ d = ri; t = hc.t || ''; } })); return t; };
+    const gMin = nG > 10 ? 52 : 56, gW = {}; let gSum = 0;
+    g.cols.forEach((cc, i) => { if(cc.kind !== 'g') return; const L = ownHead(i).length; const w = Math.max(gMin, Math.round(gw * Math.min(2, Math.max(0.8, Math.sqrt(L) / 4)))); gW[i] = w; gSum += w; });
+    // наименование: [минимум, vw, максимум]; длинные наименования строк (17/1000 «Кардиология (…)») не должны тянуться в 10 строк
+    const nwS = g.labCount > 2 ? [170, 13, 300] : nG > 16 ? [190, 15, 440] : nG > 10 ? [260, 22, 480] : [240, 24, 520];
+    const nw = `clamp(${nwS[0]}px,${nwS[1]}vw,${nwS[2]}px)`;
+    const labW = (i) => { if(i === 0) return null; const t = labHead(i); return /№/.test(t) ? 56 : /^Пол/.test(t) ? 52 : /Шифр/.test(t) ? 112 : 96; };
+    let fixed = 0; const lefts = []; let acc = '0px';
+    for(let i = 0; i < g.labCount; i++){
+      lefts.push(acc);
+      const w = labW(i); if(w) fixed += w;
+      acc = i === 0 ? 'var(--nw)' : `calc(${acc} + ${w}px)`;
+    }
+    // графы ужимаются (сверх минимума), чтобы таблица до 16 граф влезала без прокрутки с 1366, а 12/1000 (22 графы) — с 1920
+    const fit = nG > 16 ? [1920, 1756] : [1366, 1268];
+    const room = fit[1] - Math.min(nwS[2], Math.max(nwS[0], fit[0] * nwS[1] / 100)) - fixed;
+    if(gSum > room){
+      const over = gSum - nG * gMin, k = over > 0 ? Math.max(0, (room - nG * gMin) / over) : 0; gSum = 0;
+      Object.keys(gW).forEach(i => { gW[i] = gMin + Math.floor((gW[i] - gMin) * k); gSum += gW[i]; });
+    }
+    const sticky = (i) => i <= g.codeLab;
+    const slCls = (i) => sticky(i) ? ' sl' + (i === g.codeLab ? ' slast' : '') : '';
+    const slSt = (i) => sticky(i) ? ` style="left:${lefts[i]}"` : '';
+    let h = `<table class="tf-g" style="--nw:${nw};min-width:calc(var(--nw) + ${fixed + gSum - 4}px)"><colgroup>`;
+    // классы колонок — для печати (ширины по листу A4, а не по экрану)
+    const labCl = (i) => { const t = labHead(i); return /№/.test(t) ? 'cn' : /^Пол/.test(t) ? 'cp' : /Шифр/.test(t) ? 'cs' : 'co'; };
+    const PW = { cn:30, cp:24, cs:68, co:56 };   // ширины служебных колонок на листе, px; графы делят остаток пропорционально экранным
+    let pFix = 0; for(let i = 1; i < g.labCount; i++) pFix += PW[labCl(i)];
+    const pAvail = 80 - pFix / 9.8;
+    g.cols.forEach((cc, i) => { h += cc.kind === 'lab' ? (i === 0 ? '<col class="cnm" style="width:var(--nw)">' : `<col class="${labCl(i)}" style="width:${labW(i)}px">`) : `<col class="cg" style="width:${gW[i]}px;--pw:${(gW[i] / gSum * pAvail).toFixed(2)}%">`; });
+    h += '</colgroup><thead>';
+    g.head.forEach((row) => {
+      h += '<tr>';
+      row.forEach(hc => {
+        const isLab = hc.c < g.labCount;
+        h += `<th scope="col" class="${isLab && hc.c === 0 ? 'hl' : ''}${isLab ? slCls(hc.c) : ''}"${isLab ? slSt(hc.c) : ''}${hc.cs > 1 ? ` colspan="${hc.cs}"` : ''}${hc.rs > 1 ? ` rowspan="${hc.rs}"` : ''}>${esc(hyph(hc.t))}</th>`;
+      });
+      h += '</tr>';
+    });
+    h += '<tr class="num">' + g.cols.map((cc, i) => `<th scope="col" class="${cc.kind === 'lab' ? slCls(i).trim() : ''}"${cc.kind === 'lab' ? slSt(i) : ''}>${esc(cc.kind === 'lab' ? cc.letter : cc.g)}</th>`).join('') + '</tr></thead><tbody>';
+    g.rows.forEach(r => {
+      if(r.kind === 'sub'){
+        h += `<tr class="sub"><th scope="rowgroup" class="sl slast" style="left:0" colspan="${g.labCount}">${esc(r.cells[0] ? r.cells[0].t : '')}</th><td colspan="${nG}"></td></tr>`;
+        return;
+      }
+      const name = (r.cells[0] && r.cells[0].t) || '';
+      h += `<tr data-row="${esc(r.code)}">`;
+      r.cells.forEach((cl, i) => {
+        if(cl === null) return;
+        const rs = cl.rs > 1 ? ` rowspan="${cl.rs}"` : '';
+        if(i === 0) h += `<th scope="row" class="sl${g.codeLab === 0 ? ' slast' : ''}" style="left:0;padding-left:${12 + Math.max(0, r.depth - 1) * 14}px"${rs}>${esc(cl.t)}</th>`;
+        else if(i === g.codeLab) h += `<td class="cd${slCls(i)}"${slSt(i)}${rs}>${esc(cl.t)}</td>`;
+        else h += `<td class="lb${slCls(i)}"${slSt(i)}${rs}>${esc(cl.t)}</td>`;
+      });
+      const lab = `Строка ${r.code}` + (name ? ` (${name.length > 60 ? name.slice(0, 60) + '…' : name})` : '');
+      g.cols.forEach(cc => { if(cc.kind === 'g') h += cell(r.code, cc.g, r.x.includes(cc.g), `${lab}, графа ${cc.g}`); });
+      h += '</tr>';
+    });
+    return h + '</tbody></table>';
+  }
+  sync(){
+    const host = this.gridRef.current, c = this.ctx();
+    if(this.barRef.current && this._ro && !this.barRef.current.__ro){ this.barRef.current.__ro = 1; this._ro.observe(this.barRef.current); }
+    // состав панели меняется без изменения её размера (статус, «Есть несохранённые изменения», «Проверка…») — подобрать сжатие заново
+    const s = this.state, fk = [s.t, s.dirty, s.checking, s.saving, s.loading, s.tick, s.form].join('|');
+    if(this.barRef.current && fk !== this._fk){ this._fk = fk; this.fitBar(); }
+    if(!host || !c || !c.g || !c.inst) return;
+    const sig = [c.f.id, c.t.code, c.Y, this.isRo(c) ? 1 : 0, this._ver].join('|');
+    if(host.__sig !== sig){
+      host.innerHTML = this.gridHtml(c); host.__sig = sig; host.__msig = '';
+      host.scrollTop = 0; host.scrollLeft = 0; host.classList.remove('sx', 'sy');
+      // просмотр: перемещаемый фокус — одна ячейка в порядке Tab, дальше стрелки / Tab (как поля в режиме ввода)
+      const first = host.querySelector('td.cv, td.cx[tabindex]'); if(first) first.tabIndex = 0;
+      if(!host.__lis) this.listen(host);
+      if(this._ro && !host.__ro){ host.__ro = 1; this._ro.observe(host); }
+      this.layout();
+    }
+    const ck = c.inst.check, xr = this.xrefHere(c), msig = (ck ? ck.at : 0) + '|' + sig + (xr ? '|x' + xr.b.r + ':' + xr.b.g : '');
+    if(host.__msig !== msig){ host.__msig = msig; this.applyMarks(c); }
+    if(this._toRes && this._toRes === c.t.code && !this.state.loading){ this._toRes = null; setTimeout(() => this.toResults(), 80); }
+    if(this._focusAfter && !this.state.loading){ const [r, g] = this._focusAfter.split('|'); this._focusAfter = null; setTimeout(() => this.focusCell(r, g), 60); }
+  }
+  // панель в одну строку: если не влезает, подписи второстепенных кнопок (c1 — История, Выгрузить, Ещё; c2 — Скачать шаблон,
+  // Загрузить Excel, Заполнить примером) уходят в подсказку; на телефоне панель переносится, подписи остаются
+  fitBar(){
+    const bar = this.barRef.current; if(!bar) return;
+    const sb = bar.querySelector('.tf-sb'), acts = bar.querySelector('.tf-acts'), stt = bar.querySelector('.tf-stt'); if(!sb || !acts) return;
+    const bad = () => acts.offsetTop - sb.offsetTop > 12 || acts.offsetHeight > 48 || sb.scrollWidth > sb.clientWidth + 1 || (!!stt && stt.scrollWidth > stt.clientWidth + 1);
+    const set = (l) => { bar.classList.toggle('cmp1', l >= 1); bar.classList.toggle('cmp2', l >= 2); };
+    let lvl = 0;
+    bar.classList.remove('cmpw');
+    if(window.innerWidth > 720){ for(lvl = 0; lvl < 2; lvl++){ set(lvl); if(!bad()) break; } set(lvl); }
+    else { lvl = 1; set(1); }   // телефон: панель всё равно в несколько строк, «Выгрузить», «История», «Ещё» — иконками
+    // и в сжатом виде не влезает (планшет) — статус занимает свою строку, кнопки переносятся под него
+    const w = lvl === 2 && sb.scrollWidth > sb.clientWidth + 1; bar.classList.toggle('cmpw', w);
+    const cut = !!stt && stt.scrollWidth > stt.clientWidth + 1, p = this.state.cmp;
+    if(p.lvl !== lvl || p.cut !== cut || !!p.w !== w) this.setState({ cmp:{ lvl, cut, w } });
+  }
+  layout(){
+    const host = this.gridRef.current, bar = this.barRef.current, card = this.cardRef.current;
+    this.fitBar();
+    if(bar && card) card.style.setProperty('--barH', bar.offsetHeight + 'px');
+    if(!host) return; const tb = host.querySelector('table'); if(!tb || !tb.tHead) return;
+    Array.from(tb.tHead.rows).forEach(tr => { const top = tr.offsetTop; Array.from(tr.cells).forEach(th => { th.style.top = top + 'px'; }); });
+  }
+  listen(host){
+    host.__lis = 1;
+    host.addEventListener('scroll', () => { host.classList.toggle('sx', host.scrollLeft > 0); host.classList.toggle('sy', host.scrollTop > 0); this._hideHint(); }, { passive:true });
+    host.addEventListener('focusin', (e) => {
+      const i = e.target; if(!i.classList) return;
+      if(i.matches('td.cv, td.cx[tabindex]')){ host.querySelectorAll('td[tabindex="0"]').forEach(td => { if(td !== i) td.tabIndex = -1; }); i.tabIndex = 0; return; }
+      if(!i.classList.contains('ci')) return; i.value = this.vals[i.dataset.k] || ''; try { i.select(); } catch(er){}
+    });
+    host.addEventListener('focusout', (e) => { const i = e.target; if(!i.classList || !i.classList.contains('ci')) return; const R = this.R(); i.value = R ? R.fmtNum(this.vals[i.dataset.k] || '') : (this.vals[i.dataset.k] || ''); });
+    host.addEventListener('input', (e) => this.onCell(e.target));
+    host.addEventListener('keydown', (e) => this.onGridKey(e));
+  }
+  onCell(i){
+    if(!i.classList || !i.classList.contains('ci')) return;
+    const raw = i.value;
+    let d = raw.replace(/[\s  ]/g, '');
+    let bad = /\D/.test(d); d = d.replace(/\D/g, '');
+    if(d.length > MAXLEN){ d = d.slice(0, MAXLEN); bad = true; }
+    d = d.replace(/^0+(?=\d)/, '');
+    if(d !== raw) i.value = d;
+    if(bad) this.hint(i, BAD);
+    const k = i.dataset.k, before = this.vals[k] || '';
+    if(d === '') delete this.vals[k]; else this.vals[k] = d;
+    if(before === d) return;
+    // отметка ошибки исчезает после исправления значения
+    const td = i.parentNode;
+    if(td.classList.contains('err') || td.classList.contains('warn')){ td.classList.remove('err', 'warn'); i.removeAttribute('data-tip'); i.removeAttribute('aria-invalid'); i.setAttribute('aria-label', i.getAttribute('data-lab') || i.getAttribute('aria-label')); }
+    this.setState(s => ({ dirty:true, edits:s.edits + 1, saveErr:'' }));
+  }
+  hint(el, text){
+    const h = this._hint; if(!h) return;
+    const r = el.getBoundingClientRect();
+    h.textContent = text; h.style.display = 'block';
+    h.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left)) + 'px'; h.style.top = (r.bottom + 8) + 'px';
+    clearTimeout(this._ht); this._ht = setTimeout(() => { h.style.display = 'none'; }, 2600);
+  }
+  onGridKey(e){
+    const i = e.target; if(!i.classList) return;
+    if(i.matches('td.cv, td.cx[tabindex]')){ this.onViewKey(e, i); return; }
+    if(!i.classList.contains('ci')) return;
+    const host = this.gridRef.current, k = e.key;
+    const col = () => Array.from(host.querySelectorAll('input.ci[data-g="' + i.dataset.g + '"]'));
+    const row = () => Array.from(i.closest('tr').querySelectorAll('input.ci'));
+    let list = null, step = 0;
+    if(k === 'ArrowDown' || (k === 'Enter' && !e.shiftKey)){ list = col(); step = 1; }
+    else if(k === 'ArrowUp' || (k === 'Enter' && e.shiftKey)){ list = col(); step = -1; }
+    else if(k === 'ArrowRight' && i.selectionEnd === i.value.length){ list = row(); step = 1; }
+    else if(k === 'ArrowLeft' && i.selectionStart === 0){ list = row(); step = -1; }
+    else if(k === 'Escape'){ i.blur(); return; }
+    if(!list) return;
+    const n = list[list.indexOf(i) + step];
+    e.preventDefault();
+    if(n){ n.focus(); this.keepVisible(n.parentNode); }
+  }
+  // просмотр (руководитель, форма 12, исполнитель в «На согласовании» / «Отправлено»): стрелки, Tab, Home / End, PageUp / PageDown
+  onViewKey(e, td){
+    const host = this.gridRef.current, k = e.key, SEL = 'td.cv, td.cx[tabindex]';
+    const all = () => Array.from(host.querySelectorAll(SEL));
+    const col = () => Array.from(host.querySelectorAll('td[data-g="' + td.dataset.g + '"]')).filter(x => x.matches(SEL));
+    const row = () => Array.from(td.closest('tr').querySelectorAll(SEL));
+    let n = null;
+    if(k === 'ArrowDown' || k === 'ArrowUp'){ const l = col(); n = l[l.indexOf(td) + (k === 'ArrowDown' ? 1 : -1)]; }
+    else if(k === 'PageDown' || k === 'PageUp'){ const l = col(), j = l.indexOf(td) + (k === 'PageDown' ? 10 : -10); n = l[Math.max(0, Math.min(l.length - 1, j))]; }
+    else if(k === 'ArrowRight' || k === 'ArrowLeft'){ const l = row(); n = l[l.indexOf(td) + (k === 'ArrowRight' ? 1 : -1)]; }
+    else if(k === 'Home' || k === 'End'){ const l = e.ctrlKey ? all() : row(); n = k === 'Home' ? l[0] : l[l.length - 1]; }
+    else if(k === 'Tab'){ const l = all(), j = l.indexOf(td) + (e.shiftKey ? -1 : 1); if(j < 0 || j >= l.length) return; n = l[j]; }
+    else return;
+    e.preventDefault();
+    if(n && n !== td){ n.tabIndex = 0; td.tabIndex = -1; n.focus(); this.keepVisible(n); }
+  }
+  // ячейка не уходит под закреплённые шапку и первые столбцы
+  keepVisible(td){
+    const host = this.gridRef.current; if(!host || !td) return;
+    const h = host.getBoundingClientRect(), r = td.getBoundingClientRect();
+    const tb = host.querySelector('table'), headH = tb && tb.tHead ? tb.tHead.getBoundingClientRect().height : 0;
+    const lastSl = host.querySelector('thead .slast'), leftW = lastSl ? lastSl.getBoundingClientRect().right - h.left : 0;
+    if(r.top < h.top + headH) host.scrollTop -= (h.top + headH - r.top) + 4;
+    else if(r.bottom > h.bottom - 10) host.scrollTop += r.bottom - h.bottom + 14;
+    if(r.left < h.left + leftW) host.scrollLeft -= (h.left + leftW - r.left) + 4;
+    else if(r.right > h.right - 10) host.scrollLeft += r.right - h.right + 14;
+  }
+  applyMarks(c){
+    const host = this.gridRef.current; if(!host) return;
+    host.querySelectorAll('td.err, td.warn').forEach(td => {
+      td.classList.remove('err', 'warn'); td.removeAttribute('data-tip');
+      const i = td.querySelector('input'); if(i){ i.removeAttribute('data-tip'); i.removeAttribute('aria-invalid'); if(i.dataset.lab) i.setAttribute('aria-label', i.dataset.lab); }
+      if(td.dataset.lab){ td.setAttribute('aria-label', td.dataset.lab); }
+    });
+    const ck = c.inst && c.inst.check, xr = this.xrefHere(c); if(!ck && !xr) return;
+    const marks = {};
+    const put = (a, lvl, text) => { if(!a || a.t !== c.t.code) return; const k = a.r + '|' + a.g; const m = marks[k] || (marks[k] = { lvl, texts:[] }); if(lvl === 'err') m.lvl = 'err'; m.texts.push(text); };
+    if(ck){
+      (ck.errors || []).forEach(x => { put(x.a, 'err', x.text); put(x.b, 'err', x.text); });
+      (ck.warnings || []).forEach(x => { put(x.a, 'warn', x.text); put(x.b, 'warn', x.text); });
+    }
+    if(xr) put(xr.b, xr.lvl, `${xr.text} (по проверке таблицы ${xr.from}` + (xr.act !== undefined ? `, там ${xr.act}` : '') + ')');
+    Object.entries(marks).forEach(([k, m]) => {
+      const [r, g] = k.split('|');
+      const td = host.querySelector('td[data-r="' + r.replace(/"/g, '') + '"][data-g="' + g + '"]'); if(!td || td.classList.contains('cx')) return;
+      td.classList.add(m.lvl);
+      const tip = (m.lvl === 'err' ? 'Ошибка: ' : 'Предупреждение: ') + m.texts.join('; ');
+      const i = td.querySelector('input'), el = i || td;
+      const base = el.getAttribute('aria-label') || '';
+      el.dataset.lab = base;
+      el.setAttribute('data-tip', tip);
+      el.setAttribute('aria-label', base + (m.lvl === 'err' ? ', ошибка в ячейке: ' : ', предупреждение: ') + m.texts.join('; '));
+      if(i) i.setAttribute('aria-invalid', m.lvl === 'err' ? 'true' : 'false');
+    });
+  }
+  xrefHere(c){ const x = this.state.xref; return x && c && c.t && x.b && x.b.t === c.t.code ? x : null; }
+  focusCell(r, g){
+    const host = this.gridRef.current; if(!host) return false;
+    const td = host.querySelector('td[data-r="' + String(r).replace(/"/g, '') + '"][data-g="' + g + '"]'); if(!td) return false;
+    const card = this.cardRef.current;
+    if(card){ const top = card.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(card.closest('.tf')).getPropertyValue('--hdr')) || 72) - 8; if(Math.abs(window.scrollY - top) > 4) window.scrollTo({ top, behavior:'smooth' }); }
+    setTimeout(() => {
+      const h = host.getBoundingClientRect(), rr = td.getBoundingClientRect();
+      host.scrollTop += (rr.top - h.top) - host.clientHeight / 2 + rr.height / 2;
+      host.scrollLeft += (rr.left - h.left) - host.clientWidth / 2 + rr.width / 2;
+      const el = td.querySelector('input') || td;
+      try { el.focus({ preventScroll:true }); } catch(e){ el.focus(); }
+      td.classList.remove('hit'); void td.offsetWidth; td.classList.add('hit');
+      setTimeout(() => td.classList.remove('hit'), 2100);
+    }, card ? 260 : 0);
+    return true;
+  }
+  // xref — межтабличное замечание: на второй таблице ячейка размечается по проверке исходной таблицы, есть путь назад
+  goIssue(a, xref){
+    const c = this.ctx(); if(!c || !a) return;
+    if(a.t === c.t.code){ this.focusCell(a.r, a.g); return; }
+    this.goTab(a.t, a.r + '|' + a.g, xref);
+  }
+
+  // ——— навигация ———
+  goTab(code, cell, xref){
+    const c = this.ctx(); if(!c) return;
+    if(code === c.t.code && !cell) return;
+    if(this.state.dirty){ this.askLeave({ tab:code, cell, xref }); return; }
+    this.switchTab(code, cell, xref);
+  }
+  switchTab(code, cell, xref){
+    this._focusAfter = cell || null;
+    this.setState({ t:code, menuOpen:false, expOpen:false, checking:false, xref: xref || null });
+    this.url(code, null);
+    this.loadTable();
+  }
+  backToSource(){ const x = this.state.xref; if(!x) return; this._toRes = x.from; this.goTab(x.from); }
+  askLeave(p){ this._pending = p; this.openModal('unsaved'); }
+  proceed(){
+    const p = this._pending; this._pending = null; if(!p) return;
+    if(p.href){ this._leaving = true; location.href = p.href; return; }
+    if(p.tab) this.switchTab(p.tab, p.cell, p.xref);
+  }
+
+  // ——— действия ———
+  save(ev, then){
+    const c = this.ctx(); if(!c || this.state.saving) return;
+    this.setState({ saving:true, saveErr:'' });
+    setTimeout(() => {
+      const res = c.R.save(c.f.id, c.Y, c.t.code, norm(this.vals), ev || this._ev);
+      if(!res.ok){ this.setState({ saving:false, saveErr:res.reason }); if(then) then(false); return; }
+      this._ev = 'save';
+      this.setState({ saving:false, dirty:false });
+      if(!then) window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Сохранено', tone:'ok' } }));
+      if(then) then(true);
+    }, 520);
+  }
+  check(){
+    const c = this.ctx(); if(!c || this.state.checking) return;
+    this.setState({ checking:true });
+    setTimeout(() => {
+      c.R.check(c.f.id, c.Y, c.t.code, norm(this.vals));
+      this.setState({ checking:false });
+      setTimeout(() => { const r = this.resRef.current, h = this.resHRef.current; if(r) r.scrollIntoView({ behavior:'smooth', block:'start' }); if(h) try { h.focus({ preventScroll:true }); } catch(e){} }, 60);
+    }, 760);
+  }
+  fillExample(){
+    const c = this.ctx(); if(!c) return;
+    this.vals = { ...c.R.example(c.f.id, c.t.code, c.Y, { flaws: c.f.id === '17' && c.t.code === '1000' }) };
+    this._ver++; this.setState({ dirty:true, edits:this.state.edits + 1, modal:'' });
+  }
+  clearAll(){ this.vals = {}; this._ver++; this.setState({ dirty:true, edits:this.state.edits + 1, modal:'' }); this.restoreFocus(); }
+  toResults(){ const r = this.resRef.current, h = this.resHRef.current; if(r) r.scrollIntoView({ behavior:'smooth', block:'start' }); if(h) setTimeout(() => { try { h.focus({ preventScroll:true }); } catch(e){} }, 200); }
+
+  // ——— окна ———
+  openModal(id, extra){
+    this._back = document.activeElement;
+    this.setState({ modal:id, menuOpen:false, expOpen:false, demoOpen:false, busy:false, mErr:'', signW:false, ...(extra || {}) });
+    setTimeout(() => {
+      const el = id === 'return' ? this.retRef.current : id === 'excel' ? this.pickRef.current : this.cancelRef.current;
+      const box = this.boxRef.current;
+      if(el) el.focus(); else if(box){ const b = box.querySelector('button'); if(b) b.focus(); }
+    }, 40);
+  }
+  closeModal(){ if(this.state.busy) return; this.setState({ modal:'', mErr:'' }); this.restoreFocus(); }
+  restoreFocus(){ const b = this._back; this._back = null; if(b && b.focus && document.body.contains(b)) setTimeout(() => { try { b.focus(); } catch(e){} }, 20); }
+  closable(){ return !['example', 'clear', 'delete', 'approve'].includes(this.state.modal); }
+  onWinKey(e){
+    const s = this.state;
+    if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'ы') && !s.modal){
+      const c = this.ctx(); if(c && !c.isHead && c.editSt && s.dirty){ e.preventDefault(); this.save(); } else if(c && c.inst){ e.preventDefault(); }
+      return;
+    }
+    if(s.modal){
+      if(e.key === 'Escape'){ e.preventDefault(); if(this.closable()) this.closeModal(); return; }
+      if(e.key === 'Tab'){
+        const box = this.boxRef.current; if(!box) return;
+        const items = Array.from(box.querySelectorAll('button, textarea, a[href]')).filter(x => x.offsetParent !== null); if(!items.length) return;
+        const first = items[0], last = items[items.length - 1], a = document.activeElement;
+        if(e.shiftKey && (a === first || !box.contains(a))){ e.preventDefault(); last.focus(); }
+        else if(!e.shiftKey && (a === last || !box.contains(a))){ e.preventDefault(); first.focus(); }
+      }
+      return;
+    }
+    if(e.key === 'Escape' && (s.demoOpen || s.menuOpen || s.expOpen)) this.setState({ demoOpen:false, menuOpen:false, expOpen:false });
+  }
+  doSign(){
+    const c = this.ctx(); if(!c || this.state.busy) return;
+    this.setState({ busy:true, mErr:'' });
+    const fin = () => setTimeout(() => {
+      c.R.sign(c.f.id, c.Y, c.t.code);
+      this.setState({ busy:false, modal:'', dirty:false });
+      this._back = null;
+      window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Отчёт направлен руководителю', tone:'ok' } }));
+    }, 900);
+    if(this.state.dirty){
+      this.save('save', (ok) => { if(!ok){ this.setState({ busy:false, mErr:'Не удалось сохранить значения перед подписью: ' + (this.state.saveErr || 'сервер не отвечает') + '. Повторите попытку' }); return; } fin(); });
+    } else fin();
+  }
+  // загрузка Excel
+  takeFile(file){
+    if(!file) return;
+    const ok = /\.xlsx$/i.test(file.name);
+    if(!ok){ this.setState({ xl:{ ...this.state.xl, phase:'pick', name:file.name, bad:true, drag:false } }); return; }
+    this.setState({ xl:{ phase:'checking', name:file.name, size:file.size, res:null, drag:false, bad:false, err:'' } });
+    setTimeout(() => {
+      const c = this.ctx(); if(!c) return;
+      const res = c.R.excelCheck(c.f.id, c.Y, c.t.code);
+      this.setState({ xl:{ ...this.state.xl, phase:'result', res } });
+    }, 1100);
+  }
+  applyExcel(){
+    const c = this.ctx(), x = this.state.xl; if(!c || !x.res || !x.res.vals || this.state.busy) return;
+    const prev = this.vals;
+    this.vals = { ...x.res.vals }; this._ver++;
+    this.setState({ busy:true });
+    this.save('excel', (ok) => {
+      if(!ok){ this.vals = prev; this._ver++; this.setState({ busy:false, xl:{ ...this.state.xl, err:this.state.saveErr || 'Сервер не отвечает' }, saveErr:'' }); return; }
+      this.setState({ busy:false, modal:'' }); this.restoreFocus();
+      window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Значения из файла загружены в таблицу', tone:'ok' } }));
+    });
+  }
+
+  renderVals(){
+    const s = this.state, c = this.ctx(), R = c ? c.R : null;
+    const sc = R ? R.scn() : { table:'ok', save:'ok', excel:'warn' };
+    const f = c ? c.f : null;
+    const na = !!c && (!f || !f.avail || c.mode === 'list' || !c.t || sc.table === 'na');
+    const loading = !c || s.loading || sc.table === 'loading';
+    const show = !na;
+    const isHead = c ? c.isHead : false, st = c ? c.st : 'work', S = R ? R.STATUS[st] : { tone:'grey', icon:'', label:'' };
+    const inst = c ? c.inst : null;
+    const noRep = !!c && !na && !loading && !inst;
+    const work = !na && !noRep;
+    const editSt = c ? c.editSt : false, excel = c ? c.excel : false;
+    const lockWhy = st === 'agree' ? 'Отчёт на согласовании у руководителя' : st === 'sent' ? 'Отчёт отправлен' : '';
+    const ck = inst && inst.check ? inst.check : null;
+    // проверка без подписи значений (старые данные) устаревшей не считается
+    const stale = !!ck && !!ck.sig && !isHead && editSt && ck.sig !== sigOf(this.vals);
+    const filled = Object.keys(this.vals).some(k => this.vals[k] !== '' && this.vals[k] !== undefined);
+    const nErr = ck ? (ck.errors || []).length : 0, nWarn = ck ? (ck.warnings || []).length : 0;
+    const g = c ? c.g : null;
+    const addr = (a) => { if(!a) return ''; const gg = R ? R.grid(f.id, a.t) : null; return gg && gg.kind === 'fields' ? `Таблица ${a.t} · поле ${a.r}` : `Таблица ${a.t} · строка ${a.r} · графа ${a.g}`; };
+    const toast = (text, tone) => window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text, tone: tone || 'ok' } }));
+    // c — уровень сжатия панели: на узкой ширине подписи второстепенных кнопок уходят в подсказку (layout() подбирает уровень)
+    const lvl = s.cmp.lvl;
+    const btn = (o) => { const hid = !!o.c && lvl >= o.c, base = o.dis ? (o.why || '') : (o.tip || '');
+      return { cls:'rp-btn ' + (o.k || 'sec') + (o.c ? ' c' + o.c : ''), dis: o.dis ? 'true' : 'false', busy: o.spin ? 'true' : 'false', pop: o.pop || 'false', aria:o.label,
+        tip: hid ? o.label + (base ? ' · ' + base : '') : base,
+        spin: !!o.spin, ico: !o.spin && !!o.icon, icon:o.icon || '', label:o.label, fn: (e) => { if(o.dis){ if(o.onDis) o.onDis(e); return; } if(!o.spin) o.fn(e); } }; };
+
+    // ——— панель действий по матрицам 3.4 / 3.5 и таблице 3.6 ———
+    let acts = [], actsH = [], actsP = [], menu = [];
+    const exportItems = c && c.t ? [
+      { icon:'ri-file-excel-2-line', label:`Excel — таблица ${c.t.code}`, fn:() => { R.exportXlsx(f.id, c.Y, [c.t.code]); toast(`Выгрузка таблицы ${c.t.code} сформирована`); } },
+      { icon:'ri-file-excel-2-line', label:'Excel — все таблицы формы', fn:() => { R.exportXlsx(f.id, c.Y); toast(`Выгрузка ${f.idx} за ${c.Y} год сформирована`); } },
+      { icon:'ri-printer-line', label:'Печатный бланк', fn:() => { if(this.state.dirty){ this.askLeave({ href:'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + '&year=' + c.Y }); return; } location.href = 'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + '&year=' + c.Y; } },
+    ] : [];
+    if(c && inst && !isHead){
+      const editWhy = lockWhy;
+      if(!excel && editSt) acts.push(btn({ k:'demo', c:2, icon:'ri-magic-line', label:'Заполнить примером', tip:'Только в демонстрационной версии: подставляет согласованный набор значений', pop: filled ? 'dialog' : 'false',
+        fn:() => { if(filled) this.openModal('example'); else this.fillExample(); } }));
+      if(excel){
+        acts.push(btn({ c:2, icon:'ri-file-download-line', label:'Скачать шаблон', dis:!editSt, why:editWhy, tip:'Шаблон Excel со структурой таблицы ' + c.t.code, fn:() => { R.templateXlsx(f.id, c.t.code); toast('Шаблон таблицы ' + c.t.code + ' скачан'); } }));
+        acts.push(btn({ c:2, icon:'ri-upload-2-line', label:'Загрузить Excel', dis:!editSt, why:editWhy, pop:'dialog', tip:XL_CAP, fn:() => this.openModal('excel', { xl:{ phase:'pick', name:'', size:0, res:null, drag:false, bad:false, err:'' } }) }));
+      }
+      acts.push(btn({ icon:'ri-shield-check-line', label: s.checking ? 'Проверка…' : 'Проверить', spin:s.checking, dis:!editSt, why:editWhy, tip:'Арифметико-логический контроль таблицы', fn:() => this.check() }));
+      acts.push(btn({ icon:'ri-save-3-line', label: s.saving && !s.modal ? 'Сохранение…' : 'Сохранить', spin: s.saving && !s.modal, dis: !editSt || !s.dirty, why: !editSt ? editWhy : 'Нет несохранённых изменений', tip:'Ctrl + S', fn:() => this.save() }));
+      actsH.push(btn({ c:1, icon:'ri-history-line', label:'История', pop:'dialog', fn:() => this.openModal('history') }));
+      menu = [
+        { icon:'ri-eraser-line', label:'Очистить', dis: !editSt || !filled, why: !editSt ? editWhy : 'Таблица пуста', fn:() => this.openModal('clear') },
+        { icon:'ri-delete-bin-6-line', label:'Удалить отчёт', danger:true, dis: st !== 'work', why: st === 'rework' ? 'Удалить можно только отчёт в статусе «В работе»' : editWhy, fn:() => this.openModal('delete') },
+      ];
+      let signWhy = '', onDis = null;
+      if(!editSt) signWhy = editWhy;
+      else if(s.checking) signWhy = 'Идёт проверка';
+      else if(!ck) signWhy = 'Сначала выполните проверку';
+      else if(stale) signWhy = 'Значения изменились после проверки — проверьте снова';
+      else if(nErr){ signWhy = 'Исправьте ошибки проверки: ' + nErr; onDis = () => this.toResults(); }
+      actsP.push(btn({ k:'pri', icon:'ri-quill-pen-line', label:'Подписать и направить', dis:!!signWhy, why:signWhy, onDis, pop:'dialog', fn:() => this.openModal('sign') }));
+    }
+    if(c && inst && isHead){
+      const why = st === 'work' ? 'Отчёт ещё не направлен' : st === 'rework' ? 'Отчёт возвращён исполнителю' : st === 'sent' ? 'Отчёт отправлен' : '';
+      actsH.push(btn({ c:1, icon:'ri-history-line', label:'История', pop:'dialog', fn:() => this.openModal('history') }));
+      actsP.push(btn({ icon:'ri-arrow-go-back-line', label:'Вернуть на доработку', dis: st !== 'agree', why, pop:'dialog', fn:() => this.openModal('return', { retDraft:'' }) }));
+      actsP.push(btn({ k:'pri', icon:'ri-check-double-line', label:'Согласовать', dis: st !== 'agree', why, pop:'dialog', fn:() => this.openModal('approve') }));
+    }
+    const mi = (m) => ({ cls:'rp-mi' + (m.danger ? ' danger' : ''), dis: m.dis ? 'true' : 'false', tip: m.dis ? (m.why || '') : '', icon:m.icon, label:m.label,
+      fn: () => { if(m.dis) return; this.setState({ menuOpen:false, expOpen:false }); m.fn(); } });
+    const menuOut = menu.map(mi), expOut = c && inst ? exportItems.map(mi) : [];
+
+    // ——— плашка статуса ———
+    let stText = '';
+    if(st === 'agree') stText = isHead ? 'Требуется ваше решение' : 'Отчёт на согласовании у руководителя';
+    if(st === 'sent' && inst && inst.sentAt) stText = R.fmtDT(inst.sentAt);
+    const hasRet = st === 'rework' && !!(inst && inst.ret);
+
+    // ——— результаты проверки ———
+    const issue = (lvl) => (x) => {
+      const go = () => this.goIssue(x.a);
+      return { addr:addr(x.a), text:x.text, hasB:!!x.b, addrB:addr(x.b), bHref: x.b ? TURL(f.id, x.b.t, c.Y, x.b.r + '|' + x.b.g) : '#',
+        goB: (e) => { e.preventDefault(); e.stopPropagation(); this.goIssue(x.b, { from:c.t.code, lvl, a:x.a, b:x.b, text:x.text, act:x.act }); }, keyB: (e) => { e.stopPropagation(); },
+        hasExp: x.exp !== undefined && x.exp !== null && x.exp !== '', exp:x.exp, act:x.act,
+        aria: `${addr(x.a)}. ${x.text}` + (x.exp !== undefined ? `. Ожидается ${x.exp}, фактически ${x.act}` : '') + '. Перейти к ячейке',
+        go, key: (e) => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } } };
+    };
+    const errs = ck ? (ck.errors || []).map(issue('err')) : [], warns = ck ? (ck.warnings || []).map(issue('warn')) : [];
+    const xh = c ? this.xrefHere(c) : null;
+
+    // ——— окна ———
+    const m = s.modal, busy = s.busy;
+    const tName = c && c.t ? `таблица ${c.t.code} «${c.t.title.length > 90 ? c.t.title.slice(0, 90) + '…' : c.t.title}»` : '';
+    const cancel = (label) => ({ cls:'rp-btn sec', dis:'false', busy:'false', tip:'', spin:false, icon:'', label: label || 'Отмена', ref:this.cancelRef, fn:() => this.closeModal() });
+    const mb = (o) => ({ cls:'rp-btn ' + (o.k || 'pri'), dis: o.dis ? 'true' : 'false', busy: o.spin ? 'true' : 'false', tip: o.dis ? (o.why || '') : '', spin:!!o.spin, icon: o.spin ? '' : (o.icon || ''), label:o.label, ref:null, fn: (e) => { if(o.dis){ if(o.onDis) o.onDis(e); return; } if(!o.spin) o.fn(e); } });
+    let M = { title:'', sub:'', text:'', icon:'ri-information-line', ic:'', size:'', btns:[] };
+    if(m === 'example') M = { title:'Заполнить примером', text:'Введённые значения будут заменены примером', icon:'ri-magic-line', ic:'yellow', btns:[cancel(), mb({ label:'Заменить', fn:() => { this.fillExample(); this.restoreFocus(); } })] };
+    if(m === 'clear') M = { title:'Очистить таблицу', text:'Все значения таблицы будут удалены', icon:'ri-eraser-line', ic:'red', btns:[cancel(), mb({ k:'danger', label:'Очистить', fn:() => this.clearAll() })] };
+    if(m === 'delete') M = { title:'Удалить отчёт', sub: f ? `${f.idx}, ${tName}` : '', text:`Отчёт за ${c ? c.Y : ''} год и введённые значения будут удалены`, icon:'ri-delete-bin-6-line', ic:'red',
+      btns:[cancel(), mb({ k:'danger', label:'Удалить', fn:() => { R.remove(f.id, c.Y, c.t.code); R.flash('Отчёт удалён'); this._leaving = true; location.href = PASS(f.id, c.Y); } })] };
+    if(m === 'sign') M = { title:'Подписать и направить', sub: f ? `${f.idx}, ${tName}` : '', icon:'ri-quill-pen-line', ic:'', size:'md',
+      btns:[cancel(), mb({ label: busy ? 'Подписание…' : 'Подписать и направить', spin:busy, icon:'ri-quill-pen-line', fn:() => this.doSign() })] };
+    if(m === 'approve') M = { title:'Согласовать отчёт', sub: f ? `${f.idx}, ${tName}` : '', text:'Отчёт будет согласован и отправлен. Это действие нельзя отменить', icon:'ri-check-double-line', ic:'green',
+      btns:[cancel(), mb({ label:'Согласовать', icon:'ri-check-double-line', fn:() => { R.approve(f.id, c.Y, c.t.code); this.setState({ modal:'' }); this._back = null; toast('Отчёт согласован и отправлен'); } })] };
+    if(m === 'return'){ const empty = !s.retDraft.trim();
+      M = { title:'Вернуть на доработку', sub: f ? `${f.idx}, ${tName}` : '', icon:'ri-arrow-go-back-line', ic:'yellow', size:'md',
+        btns:[cancel(), mb({ label:'Вернуть', icon:'ri-arrow-go-back-line', dis:empty, why:'Укажите причину возврата', onDis:() => { const t = this.retRef.current; if(t) t.focus(); },
+          fn:() => { R.ret(f.id, c.Y, c.t.code, s.retDraft.trim()); this.setState({ modal:'', retDraft:'' }); this._back = null; toast('Отчёт возвращён на доработку'); } })] }; }
+    const x = s.xl, xr = x.res;
+    const xBlock = !!xr && (!!xr.conflict || !!xr.structure || (xr.errors || []).length > 0);
+    if(m === 'excel'){
+      const btns = [cancel()];
+      if(x.phase === 'result') btns.push(mb({ k:'sec', label: xr && xr.conflict ? 'Обновить данные' : 'Выбрать другой файл', icon: xr && xr.conflict ? 'ri-refresh-line' : 'ri-folder-open-line',
+        fn:() => { if(xr && xr.conflict){ this.loadTable(); this.setState({ xl:{ phase:'pick', name:'', size:0, res:null, drag:false, bad:false, err:'' } }); setTimeout(() => { const p = this.pickRef.current; if(p) p.focus(); }, 40); } else { const fi = this.fileRef.current; if(fi){ fi.value = ''; fi.click(); } } } }));
+      btns.push(mb({ label: busy ? 'Применение…' : 'Применить', spin:busy, icon:'ri-check-line', dis: x.phase !== 'result' || xBlock,
+        why: x.phase !== 'result' ? 'Выберите файл и дождитесь проверки' : xr && xr.conflict ? 'Отчёт изменён другим пользователем' : xr && xr.structure ? 'Структура файла изменена — применение запрещено' : 'Исправьте ошибки в файле и загрузите его снова',
+        fn:() => this.applyExcel() }));
+      M = { title:'Загрузить Excel', sub: c && c.t ? `${f.idx}, таблица ${c.t.code}` : '', icon:'ri-upload-2-line', ic:'green', size:'md', btns };
+    }
+    if(m === 'unsaved') M = { title:'Несохранённые изменения', text:`Изменения в таблице ${c && c.t ? c.t.code : ''} не сохранены`, icon:'ri-save-3-line', ic:'yellow', size:'md',
+      btns:[cancel('Остаться'), mb({ k:'sec', label:'Перейти без сохранения', fn:() => { this.setState({ modal:'', dirty:false }); this.proceed(); } }),
+        mb({ label: s.saving ? 'Сохранение…' : 'Сохранить и перейти', spin:s.saving, icon:'ri-save-3-line', fn:() => this.save('save', (ok) => { if(ok){ this.setState({ modal:'' }); this.proceed(); } else { this.setState({ modal:'' }); this._pending = null; } }) })] };
+    if(m === 'history') M = { title:'История', sub: c && c.t ? `${f.idx}, таблица ${c.t.code}, ${c.Y} год` : '', icon:'ri-history-line', ic:'', size:'md', btns:[cancel('Закрыть')] };
+    const hist = inst && inst.hist ? inst.hist.slice().reverse().map(h => { const e = EV[h.ev] || [h.ev, 'ri-time-line', '']; return { ev:e[0], icon:e[1], cls:'ic ' + e[2], when:R.fmtDT(h.at), who:h.who, note: h.ev === 'check' || h.ev === 'return' ? (h.note || '') : '' }; }) : [];
+
+    // ——— показ прототипа ———
+    const demo = [];
+    const lb = (label) => demo.push({ isLb:true, isSep:false, isItem:false, label });
+    const it = (label, on, fn, icon) => demo.push({ isLb:false, isSep:false, isItem:true, role:'menuitemradio', label, on: on ? 'true' : 'false', icon: icon || '', fn:() => { this.setState({ demoOpen:false }); fn(); } });
+    if(R && c){
+      lb('Роль пользователя');
+      it('Исполнитель', !isHead, () => { R.setRole('exec'); }, 'ri-edit-2-line');
+      it('Руководитель', isHead, () => { R.setRole('head'); }, 'ri-user-star-line');
+      if(c.t && !na){
+        lb(`Статус таблицы ${c.t.code}`);
+        ['none', 'work', 'agree', 'rework', 'sent'].forEach(k => it(R.STATUS[k].label, st === k, () => { R.demoStatus(f.id, c.Y, c.t.code, k); this.loadTable(); }));
+      }
+      lb('Состояние экрана');
+      SCN_TABLE.forEach(o => it(o.label, sc.table === o.id, () => { R.setScn({ table:o.id }); this.boot(); }));
+      lb('Ответ на сохранение');
+      SCN_SAVE.forEach(o => it(o.label, sc.save === o.id, () => R.setScn({ save:o.id })));
+      if(excel){ lb('Проверка файла Excel'); SCN_XL.forEach(o => it(o.label, sc.excel === o.id, () => R.setScn({ excel:o.id }))); }
+      demo.push({ isLb:false, isSep:true, isItem:false });
+      demo.push({ isLb:false, isSep:false, isItem:true, role:'menuitem', label:'Сбросить данные прототипа', on:'false', icon:'ri-restart-line', fn:() => { this.setState({ demoOpen:false }); R.reset(); this.boot(); toast('Данные прототипа сброшены', 'info'); } });
+    }
+
+    const tabs = c ? c.tables.map(t => {
+      const tst = R.st(f.id, c.Y, t.code), on = c.t && t.code === c.t.code;
+      return { code:t.code, href:TURL(f.id, t.code, c.Y), on: on ? 'true' : 'false', ti: '0', dot:'tf-dot ' + R.STATUS[tst].tone,
+        tip:`Таблица ${t.code} · ${R.STATUS[tst].label}. ${t.title}`, aria:`Таблица ${t.code} · ${R.STATUS[tst].label}`, go:(e) => { e.preventDefault(); this.goTab(t.code); } };
+    }) : [];
+
+    const title = c && c.t ? c.t.title : '';
+    return {
+      homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
+      passHref: f ? PASS(f.id, c.Y) : 'Отчётные формы.dc.html', idx: f ? f.idx : 'Форма', crumb: c && c.t ? 'Таблица ' + c.t.code : 'Таблица',
+      na, naHref: f && f.avail ? PASS(f.id, c.Y) : 'Отчётные формы.dc.html', naLink: f && f.avail ? 'К паспорту формы' : 'К списку форм',
+      naText: !f || !f.avail ? 'Страницы этой формы ещё не опубликованы. Доступны формы 12-ИППП, 17-Кадры и 26-Сеть'
+        : c.mode === 'list' ? `Таблицы формы ${f.idx} на портале не заполняются: доступны паспорт формы и печатный бланк`
+        : !c.t ? `В форме ${f.idx} нет таблицы ${s.t}. Откройте таблицу из паспорта формы`
+        : 'Сервис отчётности не вернул таблицу. Вернитесь к паспорту формы и повторите попытку позже',
+      show, code: c && c.t ? c.t.code : '', year: c ? c.Y : '', title, h1Tip: title.length > 140 ? title : '',
+      tabs, tabKey: (e) => {
+        if(e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const list = Array.from(e.currentTarget.querySelectorAll('.tf-tab')), i = list.indexOf(document.activeElement); if(i < 0) return;
+        e.preventDefault(); const n = list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length]; n.focus();
+      },
+      noRep, noRepText: isHead ? 'Исполнитель ещё не создал отчёт по этой таблице' : 'Создайте отчёт, чтобы заполнить таблицу',
+      canCreate: noRep && !isHead, create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:c.Y } })),
+      work, loading, ready: !loading, cardRef:this.cardRef, barRef:this.barRef, gridRef:this.gridRef, resRef:this.resRef, resHRef:this.resHRef,
+      cardAria: c && c.t ? `Таблица ${c.t.code}` : 'Таблица', gridAria: c && c.t ? `Таблица ${c.t.code}. ${title}` : 'Таблица',
+      gsCls: 'tf-gs' + (loading ? ' wait' : ''),
+      barCls: 'tf-bar t-' + (S.tone === 'none' ? 'grey' : S.tone) + (lvl ? ' cmp' + lvl : '') + (lvl >= 2 ? ' cmp1' : '') + (s.cmp.w ? ' cmpw' : ''), stCls:'rp-st ' + S.tone, stIcon:S.icon, stLabel:S.label, stText,
+      dirty: s.dirty && !isHead, hasRet, retText: hasRet ? inst.ret.reason : '', retBy: hasRet ? `${inst.ret.who} · ${R.fmtDT(inst.ret.at)}` : '',
+      acts, actsH, actsP, hasMenu: menu.length > 0, menu:menuOut, menuTip: lvl >= 1 ? 'Ещё: очистить, удалить отчёт' : '',
+      menuOpen: s.menuOpen ? 'true' : 'false', menuOpenB: s.menuOpen,
+      toggleMenu: () => this.setState(x => ({ menuOpen:!x.menuOpen, expOpen:false, demoOpen:false })),
+      hasExp: expOut.length > 0, expMenu:expOut, expTip: lvl >= 1 ? 'Выгрузить: Excel, печатный бланк' : '',
+      expOpen: s.expOpen ? 'true' : 'false', expOpenB: s.expOpen,
+      toggleExp: () => this.setState(x => ({ expOpen:!x.expOpen, menuOpen:false, demoOpen:false })),
+      stTip: s.cmp.cut ? stText : '',
+      hasXref: !!xh && work && !loading, xCls: 'tf-xref' + (xh && xh.lvl === 'warn' ? ' warn' : ''), xIcon: xh && xh.lvl === 'warn' ? 'ri-error-warning-fill' : 'ri-close-circle-fill',
+      xAddr: xh ? `Строка ${xh.b.r}, графа ${xh.b.g}` : '', xText: xh ? xh.text : '', xFrom: xh ? xh.from : '',
+      xHref: xh ? TURL(f.id, xh.from, c.Y) : '#', xGo: (e) => { e.preventDefault(); this.backToSource(); },
+      xCell: () => { if(xh) this.focusCell(xh.b.r, xh.b.g); },
+      saveErr: !!s.saveErr && !s.modal, saveErrText: (s.saveErr || '').toLowerCase(), retrySave: () => this.save(),
+      skel: [64, 52, 70, 46, 58, 66, 50, 60].map(w => ({ w:`width:${w}%;` })),
+      hasNotes: !!(g && g.notes && g.notes.length) && work, notes: g && g.notes ? g.notes : [],
+      hasRes: !!ck && work && !loading, resTitle: isHead || !editSt ? 'Результаты последней проверки' : 'Результаты проверки',
+      sumCls: 'tf-sum ' + (nErr ? 'bad' : nWarn ? 'mid' : 'ok'), sumIcon: nErr ? 'ri-close-circle-fill' : nWarn ? 'ri-error-warning-fill' : 'ri-checkbox-circle-fill',
+      sumText: `Ошибок: ${nErr}, предупреждений: ${nWarn}`, resAt: ck ? 'Проверка ' + R.fmtDT(ck.at) : '',
+      stale, clean: !!ck && !nErr && !nWarn, hasErr: nErr > 0, hasWarn: nWarn > 0, nErr, nWarn, errs, warns,
+      // окна
+      mOpen: !!m, mCls: 'rp-modal' + (M.size ? ' ' + M.size : ''), mIcCls: 'rp-m-ic' + (M.ic ? ' ' + M.ic : ''), mIcon:M.icon, mTitle:M.title, mSub:M.sub, mText:M.text,
+      mClosable: !!m && this.closable() && !busy, closeModal: () => this.closeModal(), ovClick: () => { if(this.closable()) this.closeModal(); },
+      boxRef:this.boxRef, mBtns:M.btns, mErr: s.mErr,
+      isSign: m === 'sign', hasWarnS: nWarn > 0, signWOpen: s.signW ? 'true' : 'false', signWOpenB: s.signW && nWarn > 0, signWLabel: s.signW ? 'Скрыть предупреждения' : 'Показать предупреждения',
+      toggleSignW: () => this.setState(z => ({ signW:!z.signW })),
+      isReturn: m === 'return', retDraft: s.retDraft, onRetDraft: (e) => this.setState({ retDraft:e.target.value }), retRef:this.retRef,
+      isExcel: m === 'excel', fileRef:this.fileRef, pickRef:this.pickRef,
+      xPick: x.phase === 'pick', xFile: x.phase !== 'pick', xChecking: x.phase === 'checking', xDone: x.phase === 'result',
+      xName: x.name, xSize: x.size ? (x.size > 1048576 ? (x.size / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(x.size / 1024)) + ' КБ') : '',
+      xBadType: x.bad, dzCls: 'tf-dz' + (x.drag ? ' on' : ''),
+      xConflict: !!(xr && xr.conflict), xStruct: !!(xr && xr.structure), xStructText: xr && xr.structure ? xr.structure : '',
+      xClean: !!xr && !xBlock && !(xr.warnings || []).length,
+      xHasErr: !!xr && !xr.conflict && !xr.structure && (xr.errors || []).length > 0, xNErr: xr ? (xr.errors || []).length : 0,
+      xHasWarn: !!xr && !xr.conflict && !xr.structure && (xr.warnings || []).length > 0, xNWarn: xr ? (xr.warnings || []).length : 0,
+      xErrs: xr ? (xr.errors || []).map(e => ({ addr:`Лист «${e.sheet}», таблица ${e.t}, ${g && g.kind === 'fields' ? 'поле ' + e.r : 'строка ' + e.r + ', графа ' + e.g}, ячейка ${e.cell}`, text: e.text + (e.act ? `: «${e.act}»` : '') })) : [],
+      xWarns: xr ? (xr.warnings || []).map(e => ({ addr:`Лист «${e.sheet}», таблица ${e.t}, ${g && g.kind === 'fields' ? 'поле ' + e.r : 'строка ' + e.r + ', графа ' + e.g}, ячейка ${e.cell}`, text:e.text })) : [],
+      xApplyErr: x.err || '',
+      pickFile: () => { const fi = this.fileRef.current; if(fi){ fi.value = ''; fi.click(); } },
+      onFile: (e) => this.takeFile(e.target.files && e.target.files[0]),
+      onDragOver: (e) => { e.preventDefault(); if(!this.state.xl.drag) this.setState({ xl:{ ...this.state.xl, drag:true } }); },
+      onDragLeave: () => this.setState({ xl:{ ...this.state.xl, drag:false } }),
+      onDrop: (e) => { e.preventDefault(); const fl = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null; this.takeFile(fl); },
+      isHist: m === 'history', hist,
+      // показ прототипа
+      demo, demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
+      toggleDemo: () => this.setState(z => ({ demoOpen:!z.demoOpen, menuOpen:false, expOpen:false })),
+      closeMenus: () => this.setState({ demoOpen:false, menuOpen:false, expOpen:false }),
+    };
+  }
+}
+</script>
+</body>
+</html>

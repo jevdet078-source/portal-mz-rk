@@ -24,7 +24,7 @@ const browser = await launch({ executablePath: chrome, headless: true, args: ['-
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const fails = [];
 
-async function open(file, { hash = '', w = 1440, h = 900 } = {}) {
+async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: w, height: h });
   const errors = [], online = [];
@@ -34,6 +34,7 @@ async function open(file, { hash = '', w = 1440, h = 900 } = {}) {
   await page.setRequestInterception(true);
   page.on('request', (r) => { const u = r.url(); if (/^https?:/.test(u)) { online.push(u.slice(0, 100)); r.abort(); } else r.continue(); });
   await page.evaluateOnNewDocument(() => { try { localStorage.setItem('mp-splash', 'off'); } catch (e) {} });
+  if (ls) await page.evaluateOnNewDocument((ls) => { try { Object.entries(ls).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)); } catch (e) {} }, ls);
   await page.goto(url(file) + hash, { waitUntil: 'load', timeout: 60000 });
   return { page, errors, online };
 }
@@ -41,7 +42,7 @@ async function open(file, { hash = '', w = 1440, h = 900 } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid)\.dc\.html$/;
 let ok = 0;
 for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);
@@ -161,6 +162,25 @@ await scenario('Путеводитель «Доработки после дем�
   const bad = hrefs.map((h) => h.split(/[?#]/)[0]).filter((f) => !existsSync(join(dir, f)));
   if (bad.length) throw new Error('нет страниц: ' + [...new Set(bad)].join(', '));
   return `ссылок ${hrefs.length}`;
+});
+
+await scenario('Отчётные формы: таблица 17/1000 → «Заполнить примером» → «Проверить»; печатный бланк', async () => {
+  const { page, errors } = await open('Таблица формы.dc.html?form=17&t=1000&year=2026', { ls: { 'mp-profile': 'medical', 'mp-repforms-role': 'exec', 'mp-repforms-db': null } });
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => x.textContent.trim() === 'Проверить'), { timeout: 30000 }).catch(() => {});
+  const btn = (re) => page.evaluate((s) => { const r = new RegExp(s); const b = [...document.querySelectorAll('button')].find((x) => r.test(x.textContent.trim()) || r.test(x.getAttribute('aria-label') || '')); if (!b) throw new Error('нет кнопки ' + s + ' среди: ' + [...document.querySelectorAll('button')].map((x) => x.textContent.trim() || x.getAttribute('aria-label')).join(' · ').slice(0, 400)); b.click(); }, re);
+  await btn('Заполнить примером'); await wait(500);
+  await btn('^Заменить$').catch(() => {}); await wait(500);
+  await btn('^Проверить$'); await wait(1800);
+  const res = await page.evaluate(() => (document.body.innerText.match(/Ошибок: \d+, предупреждений: \d+/) || [''])[0]);
+  if (res !== 'Ошибок: 1, предупреждений: 1') throw new Error('проверка: ' + (res || 'нет результатов'));
+  if (errors.length) throw new Error(errors[0]);
+  await page.close();
+  const pb = await open('Печатный бланк.dc.html?form=17&year=2026', { ls: { 'mp-profile': 'medical' } });
+  await pb.page.waitForSelector('.pb-sheet table', { timeout: 30000 });
+  const tables = await pb.page.$$eval('.pb-sheet table', (l) => l.length);
+  if (pb.errors.length) throw new Error(pb.errors[0]);
+  await pb.page.close();
+  return `${res}, в бланке 17 таблиц: ${tables}`;
 });
 
 await scenario('Главная J на телефоне 375 px — без горизонтальной прокрутки', async () => {

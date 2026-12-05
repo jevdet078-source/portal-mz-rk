@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  Данные раздела «Отчётные формы» (статические формы, ПЗ UI/UX 05.12.2026) — невидимый компонент.
+    <dc-import name="RepFormsSchema" hint-size="0px,0px"></dc-import>   ← структура таблиц из бланков
+    <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
+  Регистрирует window.mpRep, рассылает `mp-rep-ready` (когда схема загружена) и `mp-rep-change` (изменились отчёты или роль).
+
+  Каталог — 29 форм приказа МЗ РК от 22.12.2020 № ҚР ДСМ-313/2020: доступны 12-ИППП, 17-Кадры, 26-Сеть, остальные — «Недоступна».
+  Отчёт — экземпляр таблицы формы за год: статус относится к таблице, а не ко всей форме (ПЗ 3.3).
+    Хранилище — localStorage `mp-repforms-db`: { v, items:{ '<форма>:<год>:<таблица>': экземпляр } }
+    экземпляр — { st: work | agree | rework | sent, vals:{ '<код строки>|<графа>': 'цифры' }, savedAt, check, ret, sentAt, hist:[…], rev }
+  Роль — из авторизации: вошёл первый руководитель (mp-org-head) → руководитель, иначе исполнитель.
+    Для показа прототипа — localStorage `mp-repforms-role` (exec | head), пишет «Показ прототипа».
+  Сценарии показа — sessionStorage `mp-repforms-scn`: { list, pass, table: ok | loading | error | na, save: ok | fail, excel: ok | warn | err | struct | conflict }.
+  Сообщение для следующей страницы (после удаления, создания) — sessionStorage `mp-repforms-flash`.
+
+  Контроли форм 12 и 17 — арифметико-логический контроль из пояснений приказа (приложения 12 и 17) и правила «из них» / «в том числе»;
+  предупреждения (не блокируют отправку): форма 17 — сумма граф 8–13 больше графы 1; форма 12 — графа 2 таблицы 2100 не равна графе 6 прошлогоднего отчёта.
+-->
+<x-dc><div></div></x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:10,&quot;height&quot;:10}}">
+const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 4;
+const YEAR = 2026;
+const YEARS = [2026, 2025, 2024];
+const ORDER_REF = 'приказу МЗ РК от 22.12.2020 № ҚР ДСМ-313/2020';
+
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
+const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch(e){ return null; } };
+const ssSet = (k, v) => { try { if(v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch(e){} };
+const pad = (n) => String(n).padStart(2, '0');
+const fmtDate = (ts) => { const d = new Date(ts); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+const fmtDT = (ts) => { const d = new Date(ts); return `${fmtDate(ts)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const NB = ' ';
+const fmtNum = (s) => { if(s === undefined || s === null || s === '') return ''; const t = String(s).replace(/\D/g, ''); if(!t) return ''; return t.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, NB); };
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
+const T = (y, m, d, h, mi) => new Date(y, m - 1, d, h || 10, mi || 0).getTime();
+
+// ——— Каталог форм (приказ № ҚР ДСМ-313/2020, ред. 11.02.2025) ———
+const PER = { month:'Месячная', quarter:'Квартальная', year:'Годовая' };
+const CATALOG = [
+  ['1', '1-ОИПЗ', 'Отчет об отдельных инфекционных и паразитарных заболеваниях', 'month', 'до 8-го числа следующего месяца'],
+  ['2', '2-ВИЧ', 'Отчет о результатах лабораторного исследования крови методом иммуноферментного анализа на вирус иммунодефицита человека (ВИЧ – инфекцию)', 'month', 'до 15-го числа следующего месяца'],
+  ['3', '3-Вакцины', 'Отчет о движении вакцин и других иммунобиологических препаратов', 'month', 'до 13-го числа следующего месяца'],
+  ['4', '4-ОПП', 'Отчет об охвате профилактическими прививками', 'month', 'до 13-го числа следующего месяца'],
+  ['5', '5-ТВК', 'Отчет о количестве проведенных телемедицинских консультаций и сеансов видеоконференцсвязи', 'month', 'до 10-го числа следующего месяца'],
+  ['6', '6-КФ', 'Об использовании коечного фонда медицинских организаций, оказывающих стационарную и стационарозамещающую помощь', 'month', 'до 5-го числа следующего месяца'],
+  ['7', '7-ЧЗЗВЖУД', 'Отчет о числе заболеваний, зарегистрированных впервые в жизни установленным диагнозом', 'quarter', 'до 3-го числа следующего месяца'],
+  ['8', '8-МФК', 'Отчет о движении медицинских и фармацевтических кадров', 'quarter', 'до 3-го числа следующего месяца'],
+  ['9', '9-ОИПЗ', 'Отчет об отдельных инфекционных и паразитарных заболеваниях', 'year', 'до 10 января'],
+  ['10', '10-Новообразования', 'Отчет о больных и заболеваниях злокачественными новообразованиями', 'year', 'до 20 февраля'],
+  ['11', '11-ТБ', 'Отчет о больных туберкулезом', 'year', 'до 10 февраля'],
+  ['12', '12-ИППП', 'Отчет об инфекциях, передающихся преимущественно половым путем и кожных заболеваниях', 'year', 'до 10 февраля', true],
+  ['13', '13-ППР', 'Отчет о заболеваниях и контингентах больных психическими и поведенческими расстройствами', 'year', 'до 10 февраля'],
+  ['14', '14-Психоактив', 'Отчет о заболеваниях и контингентах больных психическими и поведенческими расстройствами, вызванными употреблением психоактивных веществ', 'year', 'до 10 февраля'],
+  ['15', '15-Заболевания', 'Отчет о числе заболеваний, зарегистрированных у больных, проживающих в районе обслуживания медицинской организации и контингентах больных, состоящих под диспансерным наблюдением', 'year', 'до 10 февраля'],
+  ['16', '16-Стационар', 'Отчет о контингентах больных, выбывших из стационара', 'year', 'до 10 февраля'],
+  ['17', '17-Кадры', 'Отчет о медицинских и фармацевтических кадрах', 'year', 'до 10 февраля', true],
+  ['18', '18-СЭС', 'Отчет о деятельности санитарно-эпидемиологической службы Республики Казахстан', 'year', 'до 20 марта'],
+  ['19', '19-ОМО', 'Отчет организации здравоохранения', 'year', 'до 10 февраля'],
+  ['20', '20-МПД', 'Отчет о медицинской помощи детям', 'year', 'до 10 февраля'],
+  ['21', '21-БРР', 'Отчет о медицинской помощи беременным, роженицам и родильницам', 'year', 'до 10 февраля'],
+  ['22', '22-СМП', 'Отчет организации скорой медицинской помощи', 'year', 'до 10 февраля'],
+  ['23', '23-Фельдшер', 'Отчет фельдшерско-акушерского, медицинского пункта и медицинского работника без содержания отдельного помещения', 'year', 'до 10 февраля'],
+  ['24', '24-Санатории', 'Отчет специализированного санатория', 'year', 'до 10 февраля'],
+  ['25', '25-ЗОЖ', 'Отчет о штатных должностях центра формирования здорового образа жизни, дезинфекционной станции, республиканского центра развития здравоохранения и их территориальных филиалов', 'year', 'до 10 февраля'],
+  ['26', '26-Сеть', 'О сети и деятельности организаций здравоохранения', 'year', 'до 10 февраля', true],
+  ['27', '27-ДИ', 'Отчет по детской инвалидности', 'year', 'до 10 февраля'],
+  ['28', '28-Травмы', 'Отчет о травмах, отравлениях и некоторых других последствиях воздействия внешних причин', 'year', 'до 10 февраля'],
+  ['28-1', '28-1-Скрининги детей', 'Отчет о результатах проведенных скринингов детям', 'quarter', 'до 10-го числа следующего месяца'],
+].map(([id, idx, name, per, due, avail]) => ({ id, idx, name, per, perLabel:PER[per], due, avail:!!avail }));
+const FORM = {}; CATALOG.forEach(f => { FORM[f.id] = f; });
+
+// Реквизиты паспорта (приказ: «Кто представляет», «Куда представляется», «Срок представления»)
+const REQ = {
+  app: (id) => `Приложение ${id} к ${ORDER_REF}`,
+  due: 'Один раз в год, 10 февраля, следующего за отчетным периодом',
+  who: 'Организации здравоохранения районов, областей, города республиканского значения и столицы',
+  to: 'Министерство здравоохранения Республики Казахстан',
+};
+// Как заполняется таблица: ввод в ячейки (17) или загрузка Excel (12); 26 — только паспорт и перечень
+const MODE = { '12':'excel', '17':'input', '26':'list' };
+
+// Организация и люди (демо: ЦРБ Аккольского района; руководитель — из авторизации)
+const ORG = { name:'ГКП на ПХВ «Центральная районная больница Аккольского района»', short:'ЦРБ Аккольского района', bin:'000140003818',
+  addr:'Акмолинская область, Аккольский район, г. Акколь, ул. Нурмагамбетова, 102', phone:'+7 716 382 05 14', email:'crb.akkol@zdrav.kz' };
+const EXEC = { fio:'Сарсенбаева Айжан Муратовна', short:'Сарсенбаева А. М.', post:'Медицинский статистик', phone:'+7 701 482 17 35' };
+function headPerson(){
+  let h = { fio:'Жакупова Гульмира Сапаровна', post:'Главный врач' };
+  try { const x = JSON.parse(lsGet('mp-org-head') || 'null'); if(x && x.fio) h = { fio:x.fio, post:x.post || h.post }; } catch(e){}
+  const p = h.fio.split(/\s+/);
+  return { ...h, short: p[0] + (p[1] ? ' ' + p[1][0] + '.' : '') + (p[2] ? ' ' + p[2][0] + '.' : '') };
+}
+
+const STATUS = {
+  none:   { key:'none',   label:'Нет отчёта',      icon:'ri-file-add-line',          tone:'none' },
+  work:   { key:'work',   label:'В работе',        icon:'ri-edit-2-line',            tone:'grey' },
+  agree:  { key:'agree',  label:'На согласовании', icon:'ri-time-line',              tone:'blue' },
+  rework: { key:'rework', label:'На доработке',    icon:'ri-arrow-go-back-line',     tone:'yellow' },
+  sent:   { key:'sent',   label:'Отправлено',      icon:'ri-checkbox-circle-line',   tone:'green' },
+};
+
+// ——— Схема таблиц (RepFormsSchema) ———
+const schema = () => (typeof window !== 'undefined' && window.mpRepSchema) ? window.mpRepSchema.forms : null;
+function tablesOf(fid){ const s = schema(); return s && s[fid] ? s[fid].tables : []; }
+function tableOf(fid, code){ return tablesOf(fid).find(t => t.code === code) || null; }
+
+// Таблица для экрана: части бланка («Продолжение таблицы») — одной сеткой; шапка выравнивается по глубине
+const gridCache = {};
+function grid(fid, code){
+  const k = fid + ':' + code; if(gridCache[k]) return gridCache[k];
+  const t = tableOf(fid, code); if(!t) return null;
+  if(t.kind === 'fields'){
+    const rows = [];
+    t.groups.forEach(g => {
+      if(g.t) rows.push({ kind:'group', text:g.t });
+      g.items.forEach(([n, label]) => rows.push({ kind:'field', code:String(n), label: label || (t.groups.length === 1 && t.groups[0].items.length === 1 ? t.title : ''), n }));
+    });
+    return gridCache[k] = { kind:'fields', code, title:t.title, rows, graphs:[1] };
+  }
+  const blocks = t.blocks.filter(b => b.cols.some(c => typeof c === 'string'));    // части без столбцов строк (0320 «Распределение…») — только в бланке
+  const b0 = blocks[0];
+  const labCols = b0.cols.map((c, i) => typeof c === 'string' ? i : -1).filter(i => i >= 0);
+  const depth = Math.max(...blocks.map(b => b.head.length), 1);
+  const cols = [];      // глобальные столбцы: { kind:'lab', letter } | { kind:'g', g }
+  const head = Array.from({ length:depth }, () => []);
+  blocks.forEach((b, bi) => {
+    const map = {};
+    b.cols.forEach((c, i) => {
+      if(typeof c === 'string'){ if(bi === 0){ map[i] = cols.length; cols.push({ kind:'lab', letter:c }); } }
+      else { map[i] = cols.length; cols.push({ kind:'g', g:c }); }
+    });
+    const d = b.head.length;
+    b.head.forEach((row, r) => row.forEach(([c, txt, rs, cs]) => {
+      // ячейка части, которая повторяет столбцы наименования, — пропускаем; объединение по ширине — по отображённым столбцам
+      const idx = []; for(let j = c; j < c + cs; j++) if(map[j] !== undefined) idx.push(map[j]);
+      if(!idx.length) return;
+      let rsx = rs; if(r + rs === d) rsx += depth - d;
+      head[r].push({ c:idx[0], cs:idx.length, rs:rsx, t:txt });
+    }));
+  });
+  // соседние ячейки шапки с одинаковым текстом (разрыв страницы в бланке) — одна
+  head.forEach(row => { row.sort((a, b) => a.c - b.c); for(let i = row.length - 1; i > 0; i--){ const a = row[i - 1], b = row[i]; if(a.t && a.t === b.t && a.rs === b.rs && a.c + a.cs === b.c){ a.cs += b.cs; row.splice(i, 1); } } });
+  // номер столбца строки: подпись «№ строки» в шапке, иначе последний столбец наименования
+  let codeLab = labCols.length - 1;
+  head.forEach(row => row.forEach(h => { if(/№\s*строки/i.test(h.t) && h.c < labCols.length) codeLab = h.c; }));
+  const graphs = cols.filter(c => c.kind === 'g').map(c => c.g);
+  const rows = b0.body.map((r, ri) => {
+    const x = new Set(); blocks.forEach(b => { const br = b.body[ri]; if(br && br.x) br.x.forEach(g => x.add(g)); });
+    const cells = r.l.map(c => c === null ? null : Array.isArray(c) ? { t:c[0], rs:c[1] } : { t:c });
+    const code = cells[codeLab] ? cells[codeLab].t : '';
+    return { kind: code ? 'row' : 'sub', code, cells, x:[...x], depth: code ? code.split('.').length : 0 };
+  });
+  return gridCache[k] = { kind:'grid', code, title:t.title, cols, head, rows, graphs, labCount:labCols.length, codeLab, nameLab:0, notes:t.notes || [] };
+}
+
+// ——— Хранилище ———
+const ikey = (f, y, t) => `${f}:${y}:${t}`;
+let DB = null;
+function load(){
+  if(DB) return DB;
+  try { DB = JSON.parse(lsGet(KEY) || 'null'); } catch(e){ DB = null; }
+  if(!DB || DB.v !== V){ DB = seed(); persist(); }
+  return DB;
+}
+function persist(){ lsSet(KEY, JSON.stringify(DB)); }
+function emit(){ try { window.dispatchEvent(new CustomEvent('mp-rep-change')); } catch(e){} }
+function commit(){ persist(); emit(); }
+
+// ——— Числа и проверки ———
+const num = (v) => (v === undefined || v === null || v === '') ? null : Number(String(v).replace(/\D/g, ''));
+const hasV = (v) => v !== undefined && v !== null && v !== '';
+// подпись значений для проверки: только заполненные ячейки, ключи по порядку (так же считает экран таблицы)
+const sigOf = (v) => { const o = {}; Object.keys(v || {}).sort().forEach(k => { if(hasV(v[k])) o[k] = v[k]; }); return JSON.stringify(o); };
+function range(list){ return list.length > 2 && list.every((x, i) => i === 0 || Number(x) === Number(list[i - 1]) + 1) ? `${list[0]}–${list[list.length - 1]}` : list.join(', '); }
+const r1 = (a, b) => Array.from({ length:b - a + 1 }, (_, i) => String(a + i));
+const pd = (n) => String(n).padStart(2, '0');
+const sub = (p, a, b) => Array.from({ length:b - a + 1 }, (_, i) => `${p}.${a + i}`);
+
+// Правила: возвращают замечания { lvl:'err'|'warn', a:{ t, r, g }, b?, text, exp?, act? }
+function rulesFor(fid, code){
+  const R = [];
+  const g13 = r1(1, 13).map(Number);
+  // сумма строк: target = Σ parts по графам
+  const sumRows = (t, target, parts, graphs, label) => R.push({ t, kind:'sumRows', target, parts, graphs, label: label || range(parts) });
+  const leRows = (t, child, parent, graphs, what) => R.push({ t, kind:'leRows', child, parent, graphs, what });
+  const leSumRows = (t, parts, parent, graphs, label) => R.push({ t, kind:'leSumRows', parts, parent, graphs, label: label || range(parts) });
+  const leCols = (t, child, parent, what) => R.push({ t, kind:'leCols', child, parent, what });
+  const eqColSum = (t, target, parts, label) => R.push({ t, kind:'eqColSum', target, parts, label });
+  const sumColsLe = (t, parts, parent, label, lvl) => R.push({ t, kind:'sumColsLe', parts, parent, label, lvl });
+  if(fid === '17'){
+    if(code === '1000'){
+      const g = g13, g_no6 = g13.filter(x => x !== 6);
+      sumRows('1000', '01', ['03', '04', '11'], g, '03, 04 и 11');
+      sumRows('1000', '01', r1(12, 15), g, '12–15');
+      sumRows('1000', '04', r1(5, 10).map(pd), g, '05–10');
+      sumRows('1000', '05', [...sub(5, 1, 4), ...sub(5, 6, 29)], g, '5.1–5.29');
+      sumRows('1000', '06', sub(6, 1, 2), g, '6.1 и 6.2');
+      sumRows('1000', '08', sub(8, 1, 2), g, '8.1 и 8.2');
+      sumRows('1000', '09', sub(9, 1, 16), g, '9.1–9.16');
+      sumRows('1000', '10', sub(10, 1, 3), g, '10.1–10.3');
+      sumRows('1000', '18', r1(20, 23), g_no6, '20–23');
+      leRows('1000', '02', '01', g, 'в том числе женщин');
+      leRows('1000', '17', '16', g, 'в том числе женщин');
+      leRows('1000', '19', '18', g, 'в том числе женщин');
+      leSumRows('1000', ['8.1.1', '8.1.2'], '8.1', g, '8.1.1 и 8.1.2');
+      leSumRows('1000', ['8.2.1', '8.2.2'], '8.2', g, '8.2.1 и 8.2.2');
+    }
+    if(code === '1001'){
+      const g = g13, g_no6 = g13.filter(x => x !== 6);
+      sumRows('1001', '1', r1(3, 9), g, '3–9');
+      sumRows('1001', '1', r1(10, 13), g, '10–13');
+      sumRows('1001', '14', r1(16, 19), g_no6, '16–19');
+      leRows('1001', '2', '1', g, 'в том числе женщин');
+      leRows('1001', '15', '14', g, 'в том числе женщин');
+    }
+    if(code === '1000' || code === '1001'){
+      leCols(code, 2, 1, 'из графы 1'); leCols(code, 3, 1, 'из графы 1');
+      [4, 5, 6, 7].forEach(c => leCols(code, c, 3, 'из графы 3'));
+      sumColsLe(code, [8, 9, 10, 11, 12, 13], 1, '8–13', 'warn');
+    }
+  }
+  if(fid === '12'){
+    const odd = r1(3, 19).filter(x => x % 2), even = r1(4, 20).filter(x => !(x % 2));
+    if(code === '1000'){
+      const all = [...r1(1, 21).map(Number), 23];
+      eqColSum('1000', 1, r1(2, 20).map(Number), '2–20');
+      leCols('1000', 21, 1, 'в том числе'); leCols('1000', 23, 1, 'в том числе');
+      sumRows('1000', '1', odd, all, '3, 5, 7, …, 19');
+      sumRows('1000', '2', even, all, '4, 6, 8, …, 20');
+      leRows('1000', '25', '23', all, 'в том числе хроническая'); leRows('1000', '26', '24', all, 'в том числе хроническая');
+    }
+    if(code === '1000' || code === '2100') R.push({ kind:'cross1000', t:code });
+    if(code === '2100'){
+      eqColSum('2100', 1, [3, 4], '3 и 4');
+      R.push({ t:'2100', kind:'balance' });
+      R.push({ t:'2100', kind:'prevYear' });
+      leRows('2100', '25', '23', r1(1, 6).map(Number), 'в том числе хроническая'); leRows('2100', '26', '24', r1(1, 6).map(Number), 'в том числе хроническая');
+    }
+    if(code === '2101'){ leRows('2101', '9', '8', [1], 'в том числе новорожденных'); leRows('2101', '19', '18', [1], 'в том числе новорожденных'); }
+    if(code === '2200'){
+      const g9 = r1(1, 9).map(Number);
+      leCols('2200', 2, 1, 'из числа контактов'); leCols('2200', 3, 2, 'в том числе');
+      leSumRows('2200', r1(2, 5), '1', g9, '2–5');
+    }
+    if(code === '2201') R.push({ t:'2201', kind:'cross2201' });
+  }
+  return R;
+}
+
+function runCheck(fid, y, code, live){
+  const g = grid(fid, code); if(!g) return { errors:[], warnings:[] };
+  const errors = [], warnings = [];
+  const own = (t) => t === code ? live : ((DB.items[ikey(fid, y, t)] || {}).vals || {});
+  const v = (t, r, gr) => { const x = own(t)[`${r}|${gr}`]; return hasV(x) ? num(x) : null; };
+  const isX = (t, r, gr) => { const gg = grid(fid, t); const row = gg && gg.rows && gg.rows.find(z => z.code === r); return !!(row && row.x && row.x.includes(gr)); };
+  const add = (lvl, it) => (lvl === 'warn' ? warnings : errors).push({ lvl, ...it });
+  const fmt = (n) => fmtNum(String(n));
+  const rowsOf = (t) => (grid(fid, t).rows || []).filter(r => r.kind === 'row' || r.kind === 'field');
+  rulesFor(fid, code).forEach(R => {
+    if(R.kind === 'sumRows'){
+      R.graphs.forEach(gr => {
+        if(isX(R.t, R.target, gr)) return;
+        const tv = v(R.t, R.target, gr), ps = R.parts.map(p => v(R.t, p, gr));
+        if(tv === null && ps.every(p => p === null)) return;
+        const s = ps.reduce((a, b) => a + (b || 0), 0);
+        if((tv || 0) !== s) add('err', { a:{ t:R.t, r:R.target, g:gr }, text:`Строка ${R.target} должна равняться сумме строк ${R.label}`, exp:fmt(s), act: tv === null ? 'пусто' : fmt(tv) });
+      });
+    }
+    if(R.kind === 'leRows' || R.kind === 'leSumRows'){
+      const parts = R.kind === 'leRows' ? [R.child] : R.parts;
+      R.graphs.forEach(gr => {
+        const pv = v(R.t, R.parent, gr), cs = parts.map(p => v(R.t, p, gr));
+        if(cs.every(c => c === null)) return;
+        const s = cs.reduce((a, b) => a + (b || 0), 0);
+        if(s > (pv || 0)) add('err', { a:{ t:R.t, r:parts[0], g:gr }, text: R.kind === 'leRows' ? `Строка ${R.child} (${R.what}) не может быть больше строки ${R.parent}` : `Сумма строк ${R.label} не может быть больше строки ${R.parent}`, exp:`не больше ${fmt(pv || 0)}`, act:fmt(s) });
+      });
+    }
+    if(R.kind === 'leCols' || R.kind === 'eqColSum' || R.kind === 'sumColsLe'){
+      rowsOf(R.t).forEach(row => {
+        const r = row.code;
+        if(R.kind === 'leCols'){
+          if(isX(R.t, r, R.child)) return;
+          const c = v(R.t, r, R.child), p = v(R.t, r, R.parent);
+          if(c !== null && c > (p || 0)) add('err', { a:{ t:R.t, r, g:R.child }, text:`Графа ${R.child} (${R.what}) не может быть больше графы ${R.parent}`, exp:`не больше ${fmt(p || 0)}`, act:fmt(c) });
+        } else if(R.kind === 'eqColSum'){
+          const tv = v(R.t, r, R.target), ps = R.parts.map(p => v(R.t, r, p));
+          if(tv === null && ps.every(p => p === null)) return;
+          const s = ps.reduce((a, b) => a + (b || 0), 0);
+          if((tv || 0) !== s) add('err', { a:{ t:R.t, r, g:R.target }, text:`Графа ${R.target} должна равняться сумме граф ${R.label}`, exp:fmt(s), act: tv === null ? 'пусто' : fmt(tv) });
+        } else {
+          const ps = R.parts.map(p => v(R.t, r, p)); if(ps.every(p => p === null)) return;
+          const s = ps.reduce((a, b) => a + (b || 0), 0), p = v(R.t, r, R.parent) || 0;
+          if(s > p) add(R.lvl || 'err', { a:{ t:R.t, r, g:R.parts[0] }, text:`Сумма граф ${R.label} больше графы ${R.parent}: проверьте квалификационные категории`, exp:`не больше ${fmt(p)}`, act:fmt(s) });
+        }
+      });
+    }
+    if(R.kind === 'cross1000'){
+      // АЛК формы 12: графа 1 таблицы 1000 = графа 1 таблицы 2100 (строки 1–36). Первый адрес — текущая таблица.
+      const other = code === '1000' ? '2100' : '1000';
+      if(code !== '1000' && !DB.items[ikey(fid, y, '1000')]) return;
+      if(code !== '2100' && !DB.items[ikey(fid, y, '2100')]) return;
+      r1(1, 36).forEach(r => {
+        const a = v(code, r, 1), b = v(other, r, 1);
+        if(a === null && b === null) return;
+        if((a || 0) !== (b || 0)) add('err', { a:{ t:code, r, g:1 }, b:{ t:other, r, g:1 }, text:'Графа 1 таблицы 1000 должна равняться графе 1 таблицы 2100', exp:fmt(b || 0), act: a === null ? 'пусто' : fmt(a) });
+      });
+    }
+    if(R.kind === 'balance'){
+      rowsOf('2100').forEach(row => { const r = row.code;
+        const g1 = v('2100', r, 1), g2 = v('2100', r, 2), g5 = v('2100', r, 5), g6 = v('2100', r, 6);
+        if([g1, g2, g5, g6].every(x => x === null)) return;
+        const e = (g1 || 0) + (g2 || 0) - (g5 || 0);
+        if((g6 || 0) !== e) add('err', { a:{ t:'2100', r, g:6 }, text:'Графа 6 должна равняться графам 1 + 2 − 5', exp:fmt(Math.max(e, 0)), act: g6 === null ? 'пусто' : fmt(g6) });
+      });
+    }
+    if(R.kind === 'prevYear'){
+      const prev = DB.items[ikey(fid, y - 1, '2100')]; if(!prev) return;
+      rowsOf('2100').forEach(row => { const r = row.code;
+        const a = v('2100', r, 2), p = hasV(prev.vals[`${r}|6`]) ? num(prev.vals[`${r}|6`]) : null;
+        if(a === null && p === null) return;
+        if((a || 0) !== (p || 0)) add('warn', { a:{ t:'2100', r, g:2 }, text:`Графа 2 не совпадает с графой 6 отчёта за ${y - 1} год`, exp:fmt(p || 0), act: a === null ? 'пусто' : fmt(a) });
+      });
+    }
+    if(R.kind === 'cross2201'){
+      if(!DB.items[ikey(fid, y, '2200')]) return;
+      [['1', '1', 'сифилиса'], ['2', '6', 'гонореи']].forEach(([f, r, what]) => {
+        const a = v('2201', f, 1), p = v('2200', r, 1);
+        if(a !== null && a > (p || 0)) add('err', { a:{ t:'2201', r:f, g:1 }, b:{ t:'2200', r, g:1 }, text:`Число лиц с профилактическим лечением ${what} не может быть больше числа обследованных (графа 1 таблицы 2200)`, exp:`не больше ${fmt(p || 0)}`, act:fmt(a) });
+      });
+    }
+  });
+  return { errors, warnings };
+}
+
+// ——— Демонстрационные наборы ———
+function rnd(seed){ let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function hashS(str){ let h = 7; for(let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
+
+// Строка «кадров» по графам 1–13 из численности n (части не больше целого, «из них» не больше графы 3)
+function staffRow(n, rand, xs){
+  const o = {};
+  if(n === 0){ o[1] = 0; return o; }
+  const g2 = Math.round(n * (0.2 + rand() * 0.2)), g3 = n - Math.round(n * rand() * 0.06);
+  const g4 = Math.min(g2, Math.round(g3 * (0.2 + rand() * 0.1))), g5 = Math.round(g3 * rand() * 0.05), g6 = Math.round(g3 * (0.78 + rand() * 0.12)), g7 = rand() < 0.18 ? 1 : 0;
+  const hi = Math.round(n * (0.18 + rand() * 0.1)), c1 = Math.round(n * (0.1 + rand() * 0.08)), c2 = Math.round(n * (0.06 + rand() * 0.06));
+  const sv = (a) => Math.round(a * (g2 / Math.max(n, 1)));
+  Object.assign(o, { 1:n, 2:g2, 3:g3, 4:g4, 5:g5, 6:g6, 7:g7, 8:hi - sv(hi), 9:sv(hi), 10:c1 - sv(c1), 11:sv(c1), 12:c2 - sv(c2), 13:sv(c2) });
+  (xs || []).forEach(g => { delete o[g]; });
+  return o;
+}
+const addRows = (rows, codes) => { const o = {}; codes.forEach(c => Object.entries(rows[c] || {}).forEach(([g, v]) => { o[g] = (o[g] || 0) + v; })); return o; };
+const womenOf = (row, k) => { const o = {}; Object.entries(row).forEach(([g, v]) => { o[g] = Math.floor(v * k); }); return o; };
+
+function example17(code, seedN, withFlaws){
+  const rand = rnd(seedN), vals = {}, put = (r, row) => Object.entries(row).forEach(([g, v]) => { vals[`${r}|${g}`] = String(v); });
+  if(code === '1000'){
+    const R = {};
+    const leaf = (c, n, xs) => { R[c] = staffRow(n, rand, xs); };
+    leaf('03', 24 + Math.floor(rand() * 8));
+    const t5 = [...sub(5, 1, 4), ...sub(5, 6, 29)], big5 = { '5.1':22, '5.2':6, '5.6':3, '5.9':3, '5.11':4, '5.13':3, '5.14':2, '5.15':4, '5.18':7, '5.20':5 };
+    t5.forEach(c => leaf(c, big5[c] !== undefined ? big5[c] + Math.floor(rand() * 3) : (rand() < 0.3 ? 1 : 0)));
+    leaf('6.1', 17 + Math.floor(rand() * 5)); leaf('6.2', 3 + Math.floor(rand() * 2));
+    leaf('07', 9 + Math.floor(rand() * 4));
+    // одно предупреждение: у акушеров-гинекологов категорий больше, чем врачей (графы 8–13) — до подсчёта итогов, чтобы суммы сошлись
+    if(withFlaws){ const r7 = R['07']; r7[12] = (r7[12] || 0) + Math.max(1, r7[1] - (r7[8] + r7[9] + r7[10] + r7[11] + r7[12] + r7[13]) + 1); }
+    leaf('8.1.1', 3); leaf('8.1.2', 2); leaf('8.2.1', 1); leaf('8.2.2', 0);
+    const t9 = sub(9, 1, 16), big9 = { '9.1':7, '9.2':8, '9.3':2, '9.9':5, '9.10':2, '9.11':3, '9.12':2, '9.13':1 };
+    t9.forEach(c => leaf(c, big9[c] !== undefined ? big9[c] + Math.floor(rand() * 2) : 0));
+    leaf('10.1', 3, [6]); leaf('10.2', 4, [6]); leaf('10.3', 2, [6]);
+    leaf('11', 8 + Math.floor(rand() * 4));
+    R['05'] = addRows(R, t5); R['06'] = addRows(R, sub(6, 1, 2));
+    R['8.1'] = addRows(R, ['8.1.1', '8.1.2']); R['8.2'] = addRows(R, ['8.2.1', '8.2.2']); R['08'] = addRows(R, ['8.1', '8.2']);
+    R['09'] = addRows(R, t9); R['10'] = addRows(R, sub(10, 1, 3));
+    R['04'] = addRows(R, r1(5, 10).map(pd)); R['01'] = addRows(R, ['03', '04', '11']);
+    R['02'] = womenOf(R['01'], 0.7);
+    // подчинённость: строки 12–15 = строке 01
+    const one = R['01']; R['12'] = {}; R['13'] = {}; R['14'] = {}; R['15'] = {};
+    Object.entries(one).forEach(([g, v]) => { const a = Math.round(v * 0.9), b = Math.round(v * 0.04); R['12'][g] = 0; R['13'][g] = a; R['14'][g] = b; R['15'][g] = v - a - b; });
+    R['16'] = staffRow(14, rand); R['17'] = womenOf(R['16'], 0.92);
+    R['20'] = staffRow(0, rand); R['21'] = staffRow(2, rand); R['22'] = staffRow(0, rand); R['23'] = staffRow(1, rand);
+    R['18'] = addRows(R, r1(20, 23)); R['19'] = womenOf(R['18'], 1);
+    if(withFlaws){
+      // одна ошибка: «в том числе женщин» (строка 02, графа 1) больше всех должностей (строка 01). Строка 02 ни во что не суммируется,
+      // поэтому исправление по подсказке «не больше …» не порождает новых ошибок
+      R['02'][1] = R['01'][1] + 10;
+    }
+    Object.entries(R).forEach(([c, row]) => put(c, row));
+  }
+  if(code === '1001'){
+    const R = {};
+    const n = { '3':28, '4':47, '5':21, '6':9, '7':6, '8':2, '9':382 };
+    Object.entries(n).forEach(([c, k]) => { R[c] = staffRow(k + Math.floor(rand() * 4), rand, c === '6' ? [7] : []); });
+    R['1'] = addRows(R, r1(3, 9)); R['2'] = womenOf(R['1'], 0.94);
+    const one = R['1']; ['10', '11', '12', '13'].forEach(c => { R[c] = {}; });
+    Object.entries(one).forEach(([g, v]) => { const a = Math.round(v * 0.92), b = Math.round(v * 0.03); R['10'][g] = 0; R['11'][g] = a; R['12'][g] = b; R['13'][g] = v - a - b; });
+    R['16'] = staffRow(0, rand, [7]); R['17'] = staffRow(9, rand, [7]); R['18'] = staffRow(0, rand, [7]); R['19'] = staffRow(4, rand, [7]);
+    R['14'] = addRows(R, r1(16, 19)); R['15'] = womenOf(R['14'], 0.85);
+    Object.entries(R).forEach(([c, row]) => put(c, row));
+  }
+  if(code === '1002') vals['1|1'] = String(9 + Math.floor(rand() * 5));
+  if(code === '1003'){ vals['1|1'] = String(31 + Math.floor(rand() * 6)); vals['2|1'] = String(16 + Math.floor(rand() * 4)); vals['3|1'] = '2'; }
+  return vals;
+}
+
+// Форма 12: значения как из Excel. g6 прошлого года передаётся, чтобы графа 2 таблицы 2100 совпала
+function example12(code, seedN, prev2100, opt){
+  const rand = rnd(seedN), vals = {}, put = (r, row) => Object.entries(row).forEach(([g, v]) => { vals[`${r}|${g}`] = String(v); });
+  const base1000 = () => {
+    const R = {}, ages = r1(2, 20).map(Number);
+    const mk = (n, young) => { const o = { 1:n }; ages.forEach(g => { o[g] = 0; }); let left = n; const w = young ? [0, 0, 0, 1, 2, 4, 4, 3, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2, 2, 2, 1, 1, 1, 0, 0, 0];
+      const sw = w.reduce((a, b) => a + b, 0); ages.forEach((g, i) => { const k = Math.min(left, Math.floor(n * w[i] / sw)); o[g] = k; left -= k; }); o[8] += left;
+      o[21] = Math.min(n, o[5] + o[6] + o[7] + o[8]); o[23] = Math.round(n * (0.25 + rand() * 0.15)); return o; };
+    const sizes = { '3':0, '4':1, '5':2, '6':1, '7':3, '8':2, '9':4, '10':3, '11':0, '12':1, '13':0, '14':0, '15':1, '16':0, '17':0, '18':0, '19':1, '20':1, '21':0, '22':1,
+      '23':9, '24':6, '25':2, '26':1, '27':7, '28':11, '29':5, '30':14, '31':3, '32':6, '33':2, '34':1, '35':4, '36':3,
+      '37':12, '38':10, '39':3, '40':4, '41':16, '42':19, '43':0, '44':1, '45':1, '46':2, '47':0, '48':0, '49':1, '50':2, '51':0, '52':1, '53':8, '54':9, '55':2, '56':3 };
+    Object.entries(sizes).forEach(([c, n]) => { R[c] = mk(n, Number(c) >= 23 && Number(c) <= 32); });
+    const odd = r1(3, 19).filter(x => x % 2), even = r1(4, 20).filter(x => !(x % 2));
+    const sumR = (codes) => { const o = {}; codes.forEach(c => Object.entries(R[c]).forEach(([g, v]) => { o[g] = (o[g] || 0) + v; })); return o; };
+    R['1'] = sumR(odd); R['2'] = sumR(even);
+    return R;
+  };
+  if(code === '1000'){ Object.entries(base1000()).forEach(([c, row]) => put(c, row)); }
+  if(code === '2100'){
+    const R = base1000();
+    r1(1, 36).forEach(c => {
+      const g1 = R[c][1], g4 = Math.round(g1 * 0.2), g2 = prev2100 ? (num(prev2100[`${c}|6`]) || 0) : Math.round(g1 * 0.4 + rand() * 2);
+      const g5 = Math.min(g1 + g2, Math.round((g1 + g2) * 0.6)), row = { 1:g1, 2:g2, 3:g1 - g4, 4:g4, 5:g5, 6:g1 + g2 - g5 };
+      if(opt && opt.cross && c === '23'){ row[1] = g1 - 1; row[3] = row[1] - g4; row[6] = row[1] + g2 - g5; }   // межтабличная ошибка для показа
+      put(c, row);
+    });
+  }
+  if(code === '2101'){ const f = [3, 2, 6, 4, 11, 17, 9, 0, 0, 1, 2, 1, 3, 2, 0, 1, 1, 0, 0, 1, 1, 2]; f.forEach((v, i) => { vals[`${i + 1}|1`] = String(v); }); }
+  if(code === '2200'){
+    const rows = { '1':[46, 9, 2, 3, 0, 1, 0, 2, 1], '2':[0, 0, 0, 0, 0, 0, 0, 0, 0], '3':[31, 6, 1, 2, 0, 1, 0, 1, 1], '4':[9, 2, 1, 1, 0, 0, 0, 1, 0], '5':[4, 1, 0, 0, 0, 0, 0, 0, 0],
+      '6':[38, 11, 3, 4, 2, 0, 0, 1, 2], '7':[52, 14, 4, 9, 1, 0, 0, 2, 3], '8':[27, 8, 2, 6, 0, 0, 0, 1, 1], '9':[18, 4, 1, 3, 1, 0, 0, 0, 1] };
+    Object.entries(rows).forEach(([c, a]) => a.forEach((v, i) => { vals[`${c}|${i + 1}`] = String(v); }));
+  }
+  if(code === '2201'){ vals['1|1'] = '12'; vals['2|1'] = '17'; }
+  return vals;
+}
+function example(fid, code, y, opt){
+  if(fid === '17') return example17(code, hashS(fid + code + y), opt && opt.flaws);
+  const prev = DB && DB.items[ikey(fid, y - 1, '2100')];
+  return example12(code, hashS(fid + (code === '2100' ? '1000' : code) + y), prev ? prev.vals : null, opt);
+}
+
+function seed(){
+  const items = {}, ex = EXEC.short, hd = headPerson().short;
+  DB = { v:V, items };
+  // проверка из засева хранит подпись значений — иначе экран считает её устаревшей («Значения изменились после проверки»)
+  const mk = (f, y, t, st, vals, hist, extra) => { const i = items[ikey(f, y, t)] = { st, vals, savedAt:hist[hist.length - 1].at, hist, rev:1, ...(extra || {}) }; if(i.check) i.check.sig = sigOf(vals); };
+  const okCheck = (at) => ({ at, errors:[], warnings:[] });
+  // 2025: всё отправлено
+  ['1000', '1001', '1002', '1003'].forEach((t, i) => { const at = T(2026, 2, 3 + i); mk('17', 2025, t, 'sent', example17(t, hashS('17' + t + 2025), false),
+    [{ at:T(2026, 1, 12), who:ex, ev:'create' }, { at:at - 864e5, who:ex, ev:'sign' }, { at, who:hd, ev:'approve' }], { sentAt:at, check:okCheck(at - 864e5) }); });
+  ['1000', '2100', '2101', '2200', '2201'].forEach((t, i) => { const at = T(2026, 2, 5 + (i % 3)); mk('12', 2025, t, 'sent', example12(t, hashS('12' + (t === '2100' ? '1000' : t) + 2025), null),
+    [{ at:T(2026, 1, 14), who:ex, ev:'create' }, { at:T(2026, 1, 20), who:ex, ev:'excel' }, { at:at - 864e5, who:ex, ev:'sign' }, { at, who:hd, ev:'approve' }], { sentAt:at, check:okCheck(at - 864e5), src:'excel' }); });
+  // 2026, форма 17: каждая таблица — в своём статусе
+  mk('17', 2026, '1000', 'work', {}, [{ at:T(2026, 11, 24, 9, 12), who:ex, ev:'create' }]);
+  mk('17', 2026, '1001', 'rework', example17('1001', hashS('171001' + 2026), false),
+    [{ at:T(2026, 11, 24, 9, 12), who:ex, ev:'create' }, { at:T(2026, 11, 27, 15, 40), who:ex, ev:'save' }, { at:T(2026, 11, 28, 11, 5), who:ex, ev:'sign' },
+     { at:T(2026, 12, 3, 16, 20), who:hd, ev:'return', note:'Уточните распределение среднего медперсонала по подчинённости: строки 10–13 не совпадают с данными кадровой службы' }],
+    { ret:{ reason:'Уточните распределение среднего медперсонала по подчинённости: строки 10–13 не совпадают с данными кадровой службы', who:hd, at:T(2026, 12, 3, 16, 20) }, check:okCheck(T(2026, 11, 28, 11, 2)) });
+  mk('17', 2026, '1002', 'agree', example17('1002', hashS('171002' + 2026), false),
+    [{ at:T(2026, 11, 24, 9, 12), who:ex, ev:'create' }, { at:T(2026, 12, 4, 10, 30), who:ex, ev:'sign' }], { check:okCheck(T(2026, 12, 4, 10, 28)), sigAt:T(2026, 12, 4, 10, 30) });
+  mk('17', 2026, '1003', 'sent', example17('1003', hashS('171003' + 2026), false),
+    [{ at:T(2026, 11, 24, 9, 12), who:ex, ev:'create' }, { at:T(2026, 11, 26, 12, 0), who:ex, ev:'sign' }, { at:T(2026, 12, 2, 9, 45), who:hd, ev:'approve' }], { check:okCheck(T(2026, 11, 26, 11, 58)), sentAt:T(2026, 12, 2, 9, 45) });
+  // 2026, форма 12: данные загружены из Excel; в 2100 — межтабличное расхождение с 1000 (строка 23)
+  mk('12', 2026, '1000', 'work', example12('1000', hashS('121000' + 2026), null), [{ at:T(2026, 11, 25, 10, 0), who:ex, ev:'create' }, { at:T(2026, 12, 1, 14, 20), who:ex, ev:'excel' }], { src:'excel' });
+  mk('12', 2026, '2100', 'work', example12('2100', hashS('121000' + 2026), items[ikey('12', 2025, '2100')].vals, { cross:true }), [{ at:T(2026, 11, 25, 10, 0), who:ex, ev:'create' }, { at:T(2026, 12, 1, 14, 24), who:ex, ev:'excel' }], { src:'excel' });
+  mk('12', 2026, '2101', 'work', example12('2101', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, ev:'create' }, { at:T(2026, 12, 1, 14, 26), who:ex, ev:'excel' }], { src:'excel' });
+  mk('12', 2026, '2200', 'agree', example12('2200', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, ev:'create' }, { at:T(2026, 12, 2, 9, 30), who:ex, ev:'excel' }, { at:T(2026, 12, 4, 17, 5), who:ex, ev:'sign' }], { src:'excel', check:okCheck(T(2026, 12, 4, 17, 2)), sigAt:T(2026, 12, 4, 17, 5) });
+  mk('12', 2026, '2201', 'work', {}, [{ at:T(2026, 11, 25, 10, 0), who:ex, ev:'create' }]);
+  return DB;
+}
+
+// ——— Excel (.xlsx без библиотек: ZIP без сжатия + SpreadsheetML) ———
+const CRC = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (u8) => { let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files){
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  });
+  const cl = central.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cl, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xesc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colL = (i) => { let s = ''; i++; while(i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+// стили: 0 обычный, 1 заголовок листа, 2 шапка, 3 номера граф, 4 подпись строки, 5 код строки, 6 число, 7 «Х», 8 подпись группы
+const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+  + '<fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts>'
+  + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6F8FA"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E4E9"/></patternFill></fill></fills>'
+  + '<borders count="2"><border/><border><left style="thin"><color rgb="FFB9BEC7"/></left><right style="thin"><color rgb="FFB9BEC7"/></right><top style="thin"><color rgb="FFB9BEC7"/></top><bottom style="thin"><color rgb="FFB9BEC7"/></bottom></border></borders>'
+  + '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="9">'
+  + '<xf/>'
+  + '<xf fontId="1" applyFont="1"><alignment wrapText="1" vertical="top"/></xf>'
+  + '<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+  + '<xf fillId="2" borderId="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>'
+  + '<xf borderId="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>'
+  + '<xf borderId="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>'
+  + '<xf numFmtId="3" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf>'
+  + '<xf fillId="3" borderId="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>'
+  + '<xf fontId="2" borderId="1" applyFont="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>'
+  + '</cellXfs></styleSheet>';
+function sheetXml(fid, code, vals, title){
+  const g = grid(fid, code), rows = [], merges = []; let R = 1;
+  const cell = (ci, r, v, s) => { const ref = colL(ci) + r; if(v === null || v === undefined || v === '') return `<c r="${ref}" s="${s}"/>`; if(typeof v === 'number') return `<c r="${ref}" s="${s}"><v>${v}</v></c>`; return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`; };
+  const ncols = g.kind === 'fields' ? 3 : g.cols.length;
+  rows.push(`<row r="${R}" ht="34" customHeight="1">${cell(0, R, title, 1)}</row>`); merges.push(`A${R}:${colL(ncols - 1)}${R}`); R += 2;
+  let widths;
+  if(g.kind === 'fields'){
+    widths = [8, 90, 18];
+    rows.push(`<row r="${R}">${cell(0, R, '№', 2)}${cell(1, R, 'Наименование', 2)}${cell(2, R, 'Значение', 2)}</row>`); R++;
+    g.rows.forEach(r => {
+      if(r.kind === 'group'){ rows.push(`<row r="${R}">${cell(0, R, r.text, 8)}${cell(1, R, '', 8)}${cell(2, R, '', 8)}</row>`); merges.push(`A${R}:C${R}`); R++; return; }
+      const v = vals[`${r.code}|1`];
+      rows.push(`<row r="${R}">${cell(0, R, r.n, 5)}${cell(1, R, r.label, 4)}${cell(2, R, hasV(v) ? num(v) : '', 6)}</row>`); R++;
+    });
+  } else {
+    widths = g.cols.map((c, i) => c.kind === 'g' ? 11 : i === g.nameLab ? 52 : 9);
+    const occ = {};
+    g.head.forEach((row, ri) => {
+      const r = R + ri, cells = [];
+      for(let ci = 0; ci < ncols; ci++){
+        const h = row.find(x => x.c === ci);
+        if(h){ cells.push(cell(ci, r, h.t, 2)); if(h.cs > 1 || h.rs > 1) merges.push(`${colL(ci)}${r}:${colL(ci + h.cs - 1)}${r + h.rs - 1}`); for(let a = 0; a < h.rs; a++) for(let b = 0; b < h.cs; b++) occ[(r + a) + ':' + (ci + b)] = 1; }
+        else if(!occ[r + ':' + ci]) cells.push(cell(ci, r, '', 2)); else cells.push(cell(ci, r, '', 2));
+      }
+      rows.push(`<row r="${r}" ht="${ri === g.head.length - 1 ? 52 : 30}" customHeight="1">${cells.join('')}</row>`);
+    });
+    R += g.head.length;
+    rows.push(`<row r="${R}">${g.cols.map((c, ci) => cell(ci, R, c.kind === 'g' ? c.g : c.letter, 3)).join('')}</row>`); R++;
+    g.rows.forEach(row => {
+      const cells = g.cols.map((c, ci) => {
+        if(c.kind === 'lab'){ const lc = row.cells[ci]; if(lc && lc.rs > 1) merges.push(`${colL(ci)}${R}:${colL(ci)}${R + lc.rs - 1}`); return cell(ci, R, lc ? lc.t : '', ci === g.nameLab ? 4 : 5); }
+        if(row.x.includes(c.g)) return cell(ci, R, 'Х', 7);
+        const v = vals[`${row.code}|${c.g}`]; return cell(ci, R, row.kind === 'row' && hasV(v) ? num(v) : '', 6);
+      });
+      rows.push(`<row r="${R}">${cells.join('')}</row>`); R++;
+    });
+  }
+  const colsXml = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
+  const freeze = g.kind === 'grid' ? `<sheetViews><sheetView workbookViewId="0"><pane xSplit="${g.labCount}" ySplit="${2 + g.head.length + 1}" topLeftCell="${colL(g.labCount)}${3 + g.head.length + 1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>` : '';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + freeze + colsXml + `<sheetData>${rows.join('')}</sheetData>` + (merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
+    + '<pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/></worksheet>';
+}
+function xlsx(fid, y, codes, blank){
+  const f = FORM[fid], sheets = codes.map((c, i) => {
+    const inst = blank ? null : (DB.items[ikey(fid, y, c)] || null);
+    const g = grid(fid, c);
+    return { name:`Таблица ${c}`, xml:sheetXml(fid, c, inst ? inst.vals : {}, `${f.idx}. ${f.name}. Таблица ${c}. ${g.title}${blank ? '' : ` · ${y} год · ${ORG.short}`}`) };
+  });
+  const files = [
+    { name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
+    { name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+      + sheets.map((s, i) => `<sheet name="${xesc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
+    { name:'xl/_rels/workbook.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name:'xl/styles.xml', data:STYLES },
+    ...sheets.map((s, i) => ({ name:`xl/worksheets/sheet${i + 1}.xml`, data:s.xml })),
+  ];
+  return zip(files);
+}
+function download(blob, name){
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  } catch(e){}
+}
+
+// ——— Сценарии загрузки Excel (результат «Проверки файла» для показа) ———
+function excelCheck(fid, y, code, scn){
+  const g = grid(fid, code), sheet = `Таблица ${code}`;
+  const firstRow = g.kind === 'grid' ? 3 + g.head.length + 2 : 5;
+  const addr = (r, gr) => {
+    if(g.kind === 'fields'){ const i = g.rows.findIndex(x => x.code === String(r)); return { sheet, t:code, r:String(r), g:1, cell:`C${firstRow + i}` }; }
+    const i = g.rows.findIndex(x => x.code === String(r)), ci = g.cols.findIndex(c => c.kind === 'g' && c.g === gr);
+    return { sheet, t:code, r:String(r), g:gr, cell:`${colL(ci)}${firstRow + i}` };
+  };
+  const rows = g.rows.filter(r => r.kind === 'row' || r.kind === 'field'), r0 = rows[0] ? rows[0].code : '1', r2 = rows[Math.min(4, rows.length - 1)] ? rows[Math.min(4, rows.length - 1)].code : r0;
+  const g0 = g.graphs[0], g1 = g.graphs[Math.min(2, g.graphs.length - 1)];
+  const vals = example(fid, code, y);
+  if(scn === 'conflict') return { conflict:true, errors:[], warnings:[] };
+  if(scn === 'struct') return { structure:'Изменена структура шаблона: на листе «' + sheet + '» удалена графа ' + g.graphs[g.graphs.length - 1] + '. Скачайте шаблон заново и перенесите значения, не добавляя и не удаляя таблицы, строки и графы', errors:[], warnings:[] };
+  if(scn === 'err') return { errors:[
+      { ...addr(r0, g0), text:'Значение не является целым числом', act:'12,5' },
+      { ...addr(r2, g1), text:'Отрицательное значение недопустимо', act:'−3' },
+    ], warnings:[{ ...addr(r2, g0), text:'Ячейка не заполнена — значение будет пустым' }], vals };
+  if(scn === 'ok') return { errors:[], warnings:[], vals };
+  return { errors:[], warnings:[{ ...addr(r2, g0), text:'Ячейка не заполнена — значение будет пустым' }, { ...addr(r0, g1), text:'Значение 0 — проверьте, что показатель действительно отсутствует' }], vals };
+}
+
+// ——— Состояние показа ———
+function scn(){ let o = {}; try { o = JSON.parse(ssGet(SCN_KEY) || '{}') || {}; } catch(e){} return { list:'ok', pass:'ok', table:'ok', save:'ok', excel:'warn', ...o }; }
+function setScn(p){ ssSet(SCN_KEY, JSON.stringify({ ...scn(), ...p })); emit(); }
+function role(){ const r = lsGet(ROLE_KEY); if(r === 'exec' || r === 'head') return r; return (lsGet('mp-org-head') && lsGet('mp-profile') === 'medical') ? 'head' : 'exec'; }
+
+const API = {
+  YEAR, YEARS, STATUS, ORG, EXEC, ORDER_REF, MODE, REQ,
+  ready: () => !!schema(),
+  catalog: () => CATALOG, form: (id) => FORM[id] || null,
+  tables: tablesOf, table: tableOf, grid,
+  head: headPerson, role, setRole: (r) => { lsSet(ROLE_KEY, r); emit(); },
+  scn, setScn,
+  fmtNum, fmtDate, fmtDT, plural, num, hasV,
+  inst: (f, y, t) => load().items[ikey(f, y, t)] || null,
+  st: (f, y, t) => { const i = load().items[ikey(f, y, t)]; return i ? i.st : 'none'; },
+  years: (f) => { const d = load(); const ys = new Set([YEAR]); Object.keys(d.items).forEach(k => { const [ff, yy] = k.split(':'); if(ff === f) ys.add(Number(yy)); }); return [...ys].sort((a, b) => b - a); },
+  hasReport: (f, y) => tablesOf(f).some(t => load().items[ikey(f, y, t.code)]),
+  missing: (f, y) => tablesOf(f).filter(t => !load().items[ikey(f, y, t.code)]).length,
+  // Создать отчёт: экземпляры всех таблиц формы за год (уже существующие не трогаем)
+  create(f, y){
+    const d = load(), at = Date.now();
+    tablesOf(f).forEach(t => { const k = ikey(f, y, t.code); if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, ev:'create' }], rev:1 }; });
+    commit();
+  },
+  remove(f, y, t){ delete load().items[ikey(f, y, t)]; commit(); },
+  save(f, y, t, vals, ev){
+    if(scn().save === 'fail') return { ok:false, reason:'Сервер не отвечает' };
+    const i = load().items[ikey(f, y, t)]; if(!i) return { ok:false, reason:'Отчёт не найден' };
+    const at = Date.now();
+    i.vals = { ...vals }; i.savedAt = at; i.rev = (i.rev || 1) + 1; i.hist.push({ at, who:EXEC.short, ev: ev || 'save' }); if(ev === 'excel') i.src = 'excel';
+    commit(); return { ok:true, at };
+  },
+  check(f, y, t, vals){
+    load();
+    const res = runCheck(f, y, t, vals), i = DB.items[ikey(f, y, t)], at = Date.now();
+    if(i){ i.check = { at, errors:res.errors, warnings:res.warnings, sig:sigOf(vals) }; i.hist.push({ at, who:EXEC.short, ev:'check', note:`Ошибок: ${res.errors.length}, предупреждений: ${res.warnings.length}` }); commit(); }
+    return { ...res, at };
+  },
+  sign(f, y, t){ const i = load().items[ikey(f, y, t)], at = Date.now(); i.st = 'agree'; i.sigAt = at; i.ret = null; i.hist.push({ at, who:EXEC.short, ev:'sign' }); commit(); },
+  approve(f, y, t){ const i = load().items[ikey(f, y, t)], at = Date.now(), h = headPerson(); i.st = 'sent'; i.sentAt = at; i.hist.push({ at, who:h.short, ev:'approve' }); commit(); },
+  ret(f, y, t, reason){ const i = load().items[ikey(f, y, t)], at = Date.now(), h = headPerson(); i.st = 'rework'; i.ret = { reason, who:h.short, at }; i.hist.push({ at, who:h.short, ev:'return', note:reason }); commit(); },
+  // Показ прототипа: перевести таблицу в нужный статус
+  demoStatus(f, y, t, st){
+    const d = load(), k = ikey(f, y, t), at = Date.now(), h = headPerson();
+    if(st === 'none'){ delete d.items[k]; commit(); return; }
+    if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, ev:'create' }], rev:1 };
+    const i = d.items[k];
+    if(st !== 'work' && !Object.keys(i.vals).length) i.vals = example(f, t, y);
+    i.st = st;
+    if(st === 'rework'){ i.ret = { reason:'Проверьте значения графы 3: профессионально-активных больше, чем по данным кадровой службы', who:h.short, at }; i.hist.push({ at, who:h.short, ev:'return', note:i.ret.reason }); }
+    if(st === 'agree'){ i.sigAt = at; i.hist.push({ at, who:EXEC.short, ev:'sign' }); }
+    if(st === 'sent'){ i.sentAt = at; i.hist.push({ at, who:h.short, ev:'approve' }); }
+    commit();
+  },
+  example: (f, t, y, opt) => { load(); return example(f, t, y, opt); },
+  excelCheck: (f, y, t) => { load(); return excelCheck(f, y, t, scn().excel); },
+  exportXlsx(f, y, codes){ load(); download(xlsx(f, y, codes || tablesOf(f).map(t => t.code), false), `${FORM[f].idx} ${y}${codes && codes.length === 1 ? ' Таблица ' + codes[0] : ''}.xlsx`); },
+  templateXlsx(f, t){ load(); download(xlsx(f, YEAR, [t], true), `Шаблон ${FORM[f].idx} Таблица ${t}.xlsx`); },
+  flash: (msg) => ssSet(FLASH_KEY, msg),
+  takeFlash: () => { const m = ssGet(FLASH_KEY); ssSet(FLASH_KEY, null); return m; },
+  reset(){ DB = null; try { localStorage.removeItem(KEY); sessionStorage.removeItem(SCN_KEY); } catch(e){} load(); emit(); },
+  waiting: (n) => { load(); return Object.entries(DB.items).filter(([k, i]) => i.st === 'agree' && (!n || k.startsWith(n + ':'))).length; },
+  // Статусы таблиц формы за год: [{ key, label, n }] — в списке форм показываем разбивку, а не «единый статус формы»
+  breakdown(f, y){
+    load(); const c = {};
+    tablesOf(f).forEach(t => { const i = DB.items[ikey(f, y, t.code)]; const s = i ? i.st : 'none'; c[s] = (c[s] || 0) + 1; });
+    return ['agree', 'rework', 'work', 'sent', 'none'].filter(k => c[k]).map(k => ({ ...STATUS[k], n:c[k] }));
+  },
+};
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    if(typeof window !== 'undefined' && !window.mpRep){
+      window.mpRep = API;
+      const go = () => { load(); window.dispatchEvent(new CustomEvent('mp-rep-ready')); };
+      if(schema()) setTimeout(go, 0); else window.addEventListener('mp-repschema-ready', go, { once:true });
+      window.addEventListener('storage', (e) => { if(e.key === KEY){ DB = null; load(); emit(); } if(e.key === ROLE_KEY) emit(); });
+    }
+  }
+  renderVals(){ return {}; }
+}
+</script>
+</body>
+</html>
