@@ -42,7 +42,7 @@ async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard)\.dc\.html$/;
 let ok = 0;
 for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);
@@ -181,6 +181,27 @@ await scenario('Отчётные формы: таблица 17/1000 → «Зап
   if (pb.errors.length) throw new Error(pb.errors[0]);
   await pb.page.close();
   return `${res}, в бланке 17 таблиц: ${tables}`;
+});
+
+await scenario('Госреестр ЛС и МИ: открытый реестр → карточка РУ по ссылке; АРМ КФ → журнал → карточка с историей', async () => {
+  const ls = { 'mp-gr-db': null, 'mp-gr-pub-scn': null, 'mp-gr-arm-scn': null };
+  let { page, errors } = await open('Государственный реестр.dc.html', { hash: '#ls', ls });
+  await page.waitForSelector('tbody tr .nm', { timeout: 30000 });
+  const rows = await page.$$eval('tbody tr', (l) => l.length);
+  const errs = [...errors]; await page.close();
+  ({ page, errors } = await open('Государственный реестр.dc.html', { hash: '#ru=' + encodeURIComponent('РК-ЛС-5№025022'), ls }));
+  await page.waitForSelector('[role=dialog]', { timeout: 30000 }); await wait(800);
+  const pub = await page.$eval('[role=dialog]', (d) => d.innerText.replace(/\s+/g, ' '));
+  need(pub, ['Калквенс', 'Документы', 'Регистрационное удостоверение'], 'карточка открытого реестра');
+  if (/НИКАД|История изменений/.test(pub)) throw new Error('в открытой карточке служебные сведения');
+  errs.push(...errors); await page.close();
+  ({ page, errors } = await open('АРМ КФ.dc.html', { hash: '#ls/' + encodeURIComponent('РК-ЛС-5№025022'), ls }));
+  await page.waitForSelector('[role=dialog]', { timeout: 30000 }); await wait(800);
+  need(await bodyText(page), ['Лекарственные средства', 'Действия', 'Регистрационные сведения', 'История изменений'], 'АРМ КФ');
+  errs.push(...errors); await page.close();
+  if (rows < 5) throw new Error('в открытом реестре строк: ' + rows);
+  if (errs.length) throw new Error(errs[0]);
+  return `строк на странице ${rows}, открытая карточка без служебных полей, карточка АРМ КФ`;
 });
 
 await scenario('Главная J на телефоне 375 px — без горизонтальной прокрутки', async () => {
