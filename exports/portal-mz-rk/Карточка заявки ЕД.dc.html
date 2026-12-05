@@ -1160,14 +1160,16 @@ class Component extends DCLogic {
     const CK = ED.clocks(app, now0);
     const tcell = (label, owner, x) => {
       const out = { label, owner, state:x.state, value:'', sub:'', tip:'' };
-      if(CK.fk){ out.state = 'off'; out.tip = 'На этапе Формулярной комиссии сроки ННЦРЗ и заявителя не идут'; return out; }
+      if(CK.fk){ out.state = 'off'; out.tip = 'На этапе Формулярной комиссии срок заявителя не идёт'; return out; }
       if(x.state === 'run'){ out.value = x.value; out.sub = 'до ' + ED.fmtD(x.deadline); out.tip = 'Срок — ' + ED.fmtDT(x.deadline) + ', ' + x.wd + ' ' + ED.wdWord(x.wd) + (x.note ? ' (' + x.note + ')' : ''); }
       else if(x.state === 'over'){ out.sub = ED.fmtD(x.deadline); out.tip = 'Срок истёк ' + ED.fmtDT(x.deadline); }
       else if(x.state === 'pause'){ out.value = x.value || ''; out.sub = x.value ? 'на паузе' : ''; out.tip = owner === 'applicant' ? 'Срок заявителя идёт, только пока заявка у вас' : 'Срок ННЦРЗ стоит, пока заявка у вас'; }
       else if(x.state === 'idle') out.tip = 'Срок ННЦРЗ на этом шаге не установлен';
       return out;
     };
-    const timers = [ tcell('Таймер заявителя', 'applicant', CK.applicant), tcell('Таймер эксперта ННЦРЗ', 'nncrz', CK.nncrz) ];
+    // этап ФК: вместо таймера ННЦРЗ — таймер Формулярной комиссии (ознакомление → голосование), EdArm.fkClock
+    const fkT = CK.fk && window.mpArm && window.mpArm.fkClock ? window.mpArm.fkClock(app.num, now0) : null;
+    const timers = [ tcell('Таймер заявителя', 'applicant', CK.applicant), fkT ? { label:'Таймер ФК', owner:'fk', ...fkT } : tcell('Таймер эксперта ННЦРЗ', 'nncrz', CK.nncrz) ];
 
     // ── срок завершения и история пересчётов (п. 13–14) ──
     const PL = ED.planOf(app);
