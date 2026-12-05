@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  Государственный реестр лекарственных средств и медицинских изделий — открытая часть на портале (без авторизации, 05.12.2026).
+  ТЗ и чек-лист: docs/tz/2026-12-05-gos-reestr.md (пункты О1–О7). Вход: пункт «Госреестр» компактной шапки (PortalHeader section="registry").
+  Данные — GosReestrData (window.mpGr, события mp-gr-ready / mp-gr-change): только публичные поля (mpGr.PUBLIC) и документы mpGr.docs(kind, rec, 'public').
+  Номер заявления, НИКАД, заявитель, история изменений и служебные документы — только в АРМ КФ.
+  Состав: крошки → H1, «Обновлено …» (источник — в подсказке), «Выгрузить в Excel» → сегмент ЛС / МИ + поиск → 3 частых фильтра + «Все фильтры» →
+  чипы → таблица (сортировка, «глаз», пагинация, «Строк на странице») → карточка РУ окном по центру с аккордеонами (документы RU / KZ — просмотр и скачивание).
+  Адрес: #ls / #mi — тип реестра; #ru=<№ РУ> — открытая карточка (ссылка «Поделиться»).
+  Панель «Прототип»: состояния Данные / Загрузка / Ничего не найдено / Сервис недоступен (sessionStorage mp-gr-pub-scn), «Сбросить данные» → mpGr.reset().
+-->
+<x-dc>
+<helmet>
+<style>
+  :root{
+    /* тона бейджей состояния РУ — AlignUI (как EdData.TONE) */
+    --gr-g-bg:#EFFAF6; --gr-g-fg:#176448; --gr-g-dot:#38C793;
+    --gr-b-bg:#EEF2FF; --gr-b-fg:#312D86; --gr-b-dot:#4D42E9;
+    --gr-o-bg:#FEF3EB; --gr-o-fg:#6E330C; --gr-o-dot:#F17B2C;
+    --gr-r-bg:#FDEDF0; --gr-r-fg:#710E21; --gr-r-dot:#DF1C41;
+    --gr-n-bg:#F6F8FA; --gr-n-fg:#525866; --gr-n-dot:#868C98;
+  }
+  body{ margin:0; background:#fff; }
+  .gr, .gr *, .gr *::before, .gr *::after{ box-sizing:border-box; }
+  .gr{ font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .gr-top{ position:sticky; top:0; z-index:40; }
+  .gr button, .gr input{ font-family:inherit; }
+  .gr :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .gr .tn{ font-variant-numeric:tabular-nums; }
+  .gr-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* ——— шапка раздела ——— */
+  .gr-head{ background:linear-gradient(180deg, color-mix(in srgb, var(--b50) 75%, #fff) 0%, #fff 100%); }
+  html[data-fill="flat"] .gr-head{ background:#fff; }
+  .gr-crumbs{ display:flex; align-items:center; gap:6px; margin:0; padding:clamp(16px,1.4vw,24px) 0 0; list-style:none; font-size:13.5px; line-height:20px; color:var(--n500); }
+  .gr-crumbs li{ display:inline-flex; align-items:center; gap:6px; }
+  .gr-crumbs a{ display:inline-flex; align-items:center; gap:6px; color:var(--n500); text-decoration:none; border-radius:6px; transition:color .15s; }
+  .gr-crumbs a:hover{ color:var(--b700); }
+  .gr-crumbs a i{ font-size:16px; }
+  .gr-crumbs > li > i{ font-size:16px; color:var(--n300); }
+  .gr-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
+  .gr-hero{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px clamp(20px,3vw,56px); padding:clamp(16px,1.6vw,28px) 0 clamp(18px,1.6vw,24px); }
+  .gr-h1{ margin:0; min-width:0; max-width:1440px; font-size:clamp(26px,.9vw + 14px,38px); line-height:1.16; font-weight:600; letter-spacing:-.026em; text-wrap:balance; }
+  .gr-hero-r{ flex:0 0 auto; display:flex; align-items:center; gap:16px; }
+  .gr-upd{ display:inline-flex; align-items:center; gap:6px; font-size:13.5px; line-height:20px; color:var(--n500); white-space:nowrap; cursor:help; border-radius:6px; }
+  .gr-upd i{ font-size:16px; color:var(--n400); }
+
+  /* кнопки */
+  .gr-btn{ height:40px; padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border:none; border-radius:10px; font-size:14px; font-weight:600; white-space:nowrap; cursor:pointer; text-decoration:none; transition:background .15s, color .15s, box-shadow .15s; }
+  .gr-btn i{ font-size:18px; }
+  .gr-btn.line{ background:#fff; color:var(--n700); box-shadow:inset 0 0 0 1px var(--n200); }
+  .gr-btn.line:hover{ background:var(--n100); color:var(--n900); box-shadow:inset 0 0 0 1px var(--n300); }
+  .gr-btn.line i{ color:var(--n500); }
+  .gr-btn.line .xl{ color:var(--green-d); }
+  .gr-btn.pri{ background:var(--b600); color:#fff; }
+  .gr-btn.pri:hover{ background:var(--b700); }
+  .gr-btn.soft{ background:var(--b50); color:var(--b800); }
+  .gr-btn.soft:hover{ background:var(--b100); }
+  .gr-btn.ghost{ background:none; color:var(--n600); padding:0 10px; }
+  .gr-btn.ghost:hover{ background:var(--n100); color:var(--n900); }
+  .gr-btn:disabled{ opacity:.5; cursor:default; }
+
+  .gr-body{ padding:clamp(4px,.6vw,8px) 0 clamp(48px,5vw,80px); }
+
+  /* ——— панель: тип, поиск, фильтры ——— */
+  .gr-panel{ position:relative; z-index:6; padding:clamp(14px,1.2vw,20px); border-radius:20px; background:#fff; border:1px solid var(--n200); }
+  .gr-row1{ display:flex; align-items:center; gap:12px 16px; }
+  .gr-seg{ flex:0 0 auto; display:inline-flex; gap:4px; padding:4px; border-radius:14px; background:var(--n100); box-shadow:inset 0 0 0 1px var(--n200); }
+  .gr-seg button{ height:44px; padding:0 16px; border:none; border-radius:10px; background:transparent; color:var(--n500); font-size:14.5px; font-weight:500; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:8px; transition:background .15s, color .15s, box-shadow .15s; }
+  .gr-seg button i{ font-size:18px; }
+  .gr-seg button:hover{ color:var(--n900); }
+  .gr-seg button[aria-pressed="true"]{ background:#fff; color:var(--b700); font-weight:600; box-shadow:0 1px 3px rgba(10,13,20,.1); }
+  .gr-seg em{ min-width:26px; height:22px; padding:0 7px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:var(--n200); color:var(--n600); font-style:normal; font-size:12.5px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .gr-seg button[aria-pressed="true"] em{ background:var(--b50); color:var(--b800); }
+  .gr-q{ position:relative; flex:1 1 auto; min-width:0; }
+  .gr-q > i{ position:absolute; left:16px; top:50%; transform:translateY(-50%); font-size:20px; color:var(--n400); pointer-events:none; transition:color .15s; }
+  .gr-q input{ width:100%; height:52px; padding:0 48px; border:none; border-radius:14px; background:var(--n100); box-shadow:inset 0 0 0 1px transparent; font:500 15.5px/1 'Inter',sans-serif; color:var(--n900); text-overflow:ellipsis; transition:box-shadow .15s, background .15s; }
+  .gr-q input::placeholder{ color:var(--n400); font-weight:400; }
+  .gr-q input::-webkit-search-cancel-button{ display:none; }
+  .gr-q input:hover{ box-shadow:inset 0 0 0 1px var(--n200); }
+  .gr-q input:focus{ outline:none; background:#fff; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .gr-q:focus-within > i{ color:var(--b600); }
+  .gr-x{ position:absolute; right:10px; top:50%; transform:translateY(-50%); width:32px; height:32px; border:none; border-radius:8px; background:none; color:var(--n400); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .gr-x:hover{ background:var(--n200); color:var(--n700); }
+
+  .gr-frow{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; align-items:end; margin-top:14px; }
+  .gr-frow .gr-more{ justify-self:start; }
+  .gr-f{ position:relative; min-width:0; }
+  .gr-f > label, .gr-f > .lb{ display:block; margin:0 0 6px 2px; font-size:12.5px; line-height:16px; font-weight:600; color:var(--n500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gr-sel{ width:100%; height:44px; padding:0 12px 0 14px; display:flex; align-items:center; gap:8px; border:none; border-radius:12px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n900); font-size:14.5px; font-weight:500; text-align:left; cursor:pointer; transition:box-shadow .15s, background .15s; }
+  .gr-sel span{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gr-sel > i{ flex:0 0 auto; font-size:18px; color:var(--n400); transition:transform .2s; }
+  .gr-sel:hover{ box-shadow:inset 0 0 0 1px var(--n300); background:var(--n50); }
+  .gr-sel[aria-expanded="true"]{ box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); background:#fff; }
+  .gr-sel[aria-expanded="true"] > i{ transform:rotate(180deg); color:var(--b600); }
+  .gr-sel.set{ box-shadow:inset 0 0 0 1px var(--b300); background:var(--b50); color:var(--b800); }
+  .gr-sel.set > i{ color:var(--b600); }
+  .gr-more{ height:44px; padding:0 14px 0 16px; display:inline-flex; align-items:center; gap:8px; border:none; border-radius:12px; background:var(--n100); color:var(--n700); font-size:14.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, color .15s; }
+  .gr-more > i{ font-size:18px; }
+  .gr-more .cv{ font-size:18px; color:var(--n400); transition:transform .2s; }
+  .gr-more[aria-expanded="true"] .cv{ transform:rotate(180deg); }
+  .gr-more:hover{ background:var(--n200); color:var(--n900); }
+  .gr-more em{ min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:var(--b600); color:#fff; font-style:normal; font-size:12px; display:inline-flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums; }
+
+  .gr-adv{ margin-top:16px; padding-top:16px; border-top:1px solid var(--n200); }
+  .gr-agrid{ display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px 12px; align-items:end; }
+  .gr-inp{ width:100%; height:44px; padding:0 14px; border:none; border-radius:12px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n900); font:500 14.5px/1 'Inter',sans-serif; transition:box-shadow .15s, background .15s; }
+  .gr-inp::placeholder{ color:var(--n400); font-weight:400; }
+  .gr-inp:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .gr-inp:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .gr-inp.set{ box-shadow:inset 0 0 0 1px var(--b300); background:var(--b50); color:var(--b800); }
+  .gr-inp[aria-invalid="true"]{ box-shadow:inset 0 0 0 1.5px var(--red); background:#fff; }
+  .gr-per{ display:flex; align-items:center; gap:6px; }
+  .gr-per > span{ flex:0 0 auto; color:var(--n500); }
+  .gr-di{ position:relative; flex:1 1 0; min-width:0; }
+  .gr-di .gr-inp{ padding:0 36px 0 12px; font-variant-numeric:tabular-nums; }
+  .gr-cal-b{ position:absolute; right:4px; top:50%; transform:translateY(-50%); width:32px; height:32px; border:none; border-radius:8px; background:none; color:var(--n400); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .gr-cal-b:hover, .gr-cal-b[aria-expanded="true"]{ background:var(--b50); color:var(--b700); }
+  .gr-flags{ display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:16px; }
+  .gr-chk{ display:inline-flex; align-items:center; gap:10px; min-height:36px; padding:0 10px 0 6px; margin-left:-6px; border:none; border-radius:10px; background:none; color:var(--n700); font-size:14.5px; font-weight:500; cursor:pointer; transition:background .12s; }
+  .gr-chk:hover{ background:var(--n100); }
+  .gr-chk .bx{ width:20px; height:20px; flex:0 0 auto; border-radius:6px; background:#fff; box-shadow:inset 0 0 0 1.5px var(--n300); color:#fff; font-size:15px; display:flex; align-items:center; justify-content:center; transition:background .12s, box-shadow .12s; }
+  .gr-chk[aria-checked="true"] .bx{ background:var(--b600); box-shadow:none; }
+  .gr-chk[aria-checked="true"]{ color:var(--n900); }
+
+  /* выпадающий список и календарь */
+  .gr-veil{ position:fixed; inset:0; z-index:59; }
+  .gr-menu{ position:absolute; left:0; top:calc(100% + 6px); z-index:60; min-width:100%; width:max(100%, 260px); max-width:min(420px, calc(100vw - 32px)); max-height:min(360px, 56vh); overflow-y:auto; padding:6px; border-radius:14px; background:#fff; box-shadow:0 0 0 1px rgba(10,13,20,.06), 0 20px 40px -16px rgba(10,13,20,.28); animation:gr-drop .16s ease; scrollbar-width:thin; }
+  .gr-menu.r{ left:auto; right:0; }
+  .gr-menu.up{ top:auto; bottom:calc(100% + 6px); width:auto; min-width:100%; }
+  @keyframes gr-drop{ from{ opacity:0; transform:translateY(-4px); } to{ opacity:1; transform:none; } }
+  .gr-ms{ position:sticky; top:-6px; z-index:1; margin:-6px -6px 6px; padding:6px 6px 6px; background:#fff; border-bottom:1px solid var(--n100); }
+  .gr-ms i{ position:absolute; left:17px; top:50%; transform:translateY(-50%); font-size:17px; color:var(--n400); pointer-events:none; }
+  .gr-ms input{ width:100%; height:38px; padding:0 12px 0 35px; border:none; border-radius:10px; background:var(--n100); font:500 14px/1 'Inter',sans-serif; color:var(--n900); }
+  .gr-ms input:focus{ outline:none; background:#fff; box-shadow:inset 0 0 0 1.5px var(--b500); }
+  .gr-opt{ width:100%; display:flex; align-items:center; gap:10px; padding:9px 10px; border:none; border-radius:9px; background:none; text-align:left; font-size:14px; line-height:1.35; font-weight:500; color:var(--n700); cursor:pointer; }
+  .gr-opt span{ flex:1; min-width:0; }
+  .gr-opt > i{ flex:0 0 auto; font-size:18px; color:var(--b600); visibility:hidden; }
+  .gr-opt:hover{ background:var(--n100); color:var(--n900); }
+  .gr-opt[aria-selected="true"]{ background:var(--b50); color:var(--b800); font-weight:600; }
+  .gr-opt[aria-selected="true"] > i{ visibility:visible; }
+  .gr-none{ padding:12px 10px; font-size:14px; color:var(--n500); }
+  .gr-cal{ position:absolute; left:0; top:calc(100% + 6px); z-index:60; width:300px; padding:12px; border-radius:14px; background:#fff; box-shadow:0 0 0 1px rgba(10,13,20,.06), 0 20px 40px -16px rgba(10,13,20,.28); animation:gr-drop .16s ease; }
+  .gr-cal.r{ left:auto; right:0; }
+  .gr-cal-hd{ display:flex; align-items:center; gap:2px; padding:4px; border-radius:8px; background:var(--n100); }
+  .gr-cal-hd b{ flex:1; text-align:center; font-size:14px; line-height:20px; font-weight:600; color:var(--n900); }
+  .gr-cal-nb{ width:30px; height:30px; border:none; border-radius:7px; background:none; color:var(--n500); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .gr-cal-nb:hover{ background:#fff; color:var(--n900); }
+  .gr-cal-g{ display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; margin-top:8px; }
+  .gr-cal-g > span{ height:28px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; color:var(--n500); }
+  .gr-day{ height:36px; border:none; border-radius:9px; background:none; font-size:13.5px; font-weight:500; color:var(--n900); font-variant-numeric:tabular-nums; cursor:pointer; transition:background .1s, color .1s; }
+  .gr-day:hover{ background:var(--b50); color:var(--b700); }
+  .gr-day.nil{ visibility:hidden; pointer-events:none; }
+  .gr-day.now{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .gr-day.rng{ background:var(--b50); color:var(--b800); }
+  .gr-day.on{ background:var(--b600); color:#fff; font-weight:600; }
+
+  /* чипы активных фильтров */
+  .gr-chips{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .gr-chip{ display:inline-flex; align-items:center; gap:4px; max-width:100%; height:32px; padding:0 6px 0 12px; border:none; border-radius:999px; background:var(--b50); box-shadow:inset 0 0 0 1px var(--b200); color:var(--b800); font-size:13.5px; font-weight:500; cursor:pointer; transition:background .12s, box-shadow .12s; }
+  .gr-chip span{ min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gr-chip i{ flex:0 0 auto; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; color:var(--b600); transition:background .12s; }
+  .gr-chip:hover{ background:var(--b100); }
+  .gr-chip:hover i{ background:#fff; }
+  .gr-clear{ height:32px; padding:0 10px; display:inline-flex; align-items:center; gap:6px; border:none; border-radius:8px; background:none; color:var(--n600); font-size:13.5px; font-weight:600; cursor:pointer; }
+  .gr-clear i{ font-size:16px; }
+  .gr-clear:hover{ background:var(--n100); color:var(--n900); }
+
+  /* ——— таблица ——— */
+  .gr-card{ position:relative; margin-top:clamp(14px,1.2vw,20px); border-radius:18px; background:#fff; border:1px solid var(--n200); }
+  .gr-tbl{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:14px; }
+  .gr-tbl th{ height:46px; padding:0 12px; text-align:left; vertical-align:middle; font-size:13px; line-height:18px; font-weight:500; color:var(--n500); background:var(--n50); border-bottom:1px solid var(--n200); }
+  .gr-tbl th:first-child{ padding-left:18px; border-top-left-radius:17px; }
+  .gr-tbl th:last-child{ padding-right:16px; border-top-right-radius:17px; }
+  .gr-tbl td{ padding:12px; border-bottom:1px solid var(--n200); vertical-align:middle; color:var(--n700); line-height:20px; overflow-wrap:break-word; }
+  .gr-tbl td:first-child{ padding-left:18px; }
+  .gr-tbl td:last-child{ padding-right:16px; }
+  .gr-tbl tbody tr{ cursor:pointer; transition:background .12s; }
+  .gr-tbl tbody tr:hover{ background:var(--n50); }
+  .gr-tbl tbody tr:hover .nm{ color:var(--b700); }
+  .gr-tbl tbody tr:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
+  .gr-tbl .sm{ display:block; margin-top:2px; font-size:13px; line-height:18px; color:var(--n500); }
+  .gr-tbl .nm{ font-weight:600; color:var(--n900); text-decoration:none; transition:color .12s; border-radius:4px; }
+  .gr-tbl .nm:hover{ color:var(--b700); text-decoration:underline; text-underline-offset:3px; }
+  .gr-tbl .nw{ white-space:nowrap; }
+  .gr-tbl .cd{ display:inline-flex; align-items:center; height:24px; padding:0 7px; border-radius:7px; box-shadow:inset 0 0 0 1px var(--n200); background:#fff; color:var(--n700); font:600 12.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:nowrap; }
+  .gr-tbl .ru{ white-space:nowrap; font-weight:500; color:var(--n900); font-variant-numeric:tabular-nums; }
+  .gr-tbl .c-act, .gr-tbl th.c-act{ text-align:right; }
+  .gr-sort{ display:inline-flex; align-items:center; gap:4px; max-width:calc(100% + 12px); margin:-4px -6px; padding:4px 6px; text-align:left; border:none; border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; transition:background .15s, color .15s; }
+  .gr-sort i{ flex:0 0 auto; font-size:16px; color:var(--n400); }
+  .gr-sort:hover{ background:var(--n200); color:var(--n900); }
+  .gr-sort[data-on="true"]{ color:var(--n900); }
+  .gr-sort[data-on="true"] i{ color:var(--b600); }
+  .gr-eye{ width:36px; height:36px; border:1px solid var(--n200); border-radius:10px; background:#fff; color:var(--n500); font-size:18px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s, border-color .12s; }
+  .gr-tbl tbody tr:hover .gr-eye, .gr-eye:hover{ border-color:var(--b300); color:var(--b700); background:var(--b50); }
+
+  /* бейдж состояния РУ */
+  .gr-st{ display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 9px 0 8px; border-radius:999px; font-size:13px; line-height:18px; font-weight:500; white-space:nowrap; }
+  .gr-st::before{ content:''; width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:currentColor; }
+  .gr-st.success{ background:var(--gr-g-bg); color:var(--gr-g-fg); } .gr-st.success::before{ background:var(--gr-g-dot); }
+  .gr-st.info{ background:var(--gr-b-bg); color:var(--gr-b-fg); } .gr-st.info::before{ background:var(--gr-b-dot); }
+  .gr-st.warning{ background:var(--gr-o-bg); color:var(--gr-o-fg); } .gr-st.warning::before{ background:var(--gr-o-dot); }
+  .gr-st.error{ background:var(--gr-r-bg); color:var(--gr-r-fg); } .gr-st.error::before{ background:var(--gr-r-dot); }
+  .gr-st.neutral{ background:var(--gr-n-bg); color:var(--gr-n-fg); box-shadow:inset 0 0 0 1px var(--n200); } .gr-st.neutral::before{ background:var(--gr-n-dot); }
+
+  /* подвал таблицы */
+  .gr-foot{ display:flex; align-items:center; justify-content:space-between; gap:12px 20px; flex-wrap:wrap; padding:12px 16px 12px 18px; }
+  .gr-shown{ font-size:14px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .gr-shown b{ color:var(--n900); font-weight:600; }
+  .gr-pages{ display:flex; align-items:center; gap:4px; }
+  .gr-pg{ min-width:36px; height:36px; padding:0 8px; border:none; border-radius:10px; background:none; color:var(--n700); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .gr-pg i{ font-size:19px; }
+  .gr-pg:hover:not(:disabled){ background:var(--n100); color:var(--n900); }
+  .gr-pg[aria-current="page"]{ background:var(--b600); color:#fff; }
+  .gr-pg[aria-current="page"]:hover{ background:var(--b700); color:#fff; }
+  .gr-pg:disabled{ color:var(--n300); cursor:default; }
+  .gr-gap{ min-width:24px; text-align:center; color:var(--n400); font-size:14px; }
+  .gr-per-pg{ position:relative; display:flex; align-items:center; gap:10px; font-size:14px; color:var(--n500); white-space:nowrap; }
+  .gr-per-pg .gr-sel{ width:76px; height:36px; padding:0 8px 0 12px; border-radius:10px; font-size:14px; }
+
+  /* скелет, пусто, ошибка */
+  .gr-ln{ display:block; height:12px; border-radius:6px; background:linear-gradient(90deg, var(--n100) 0%, var(--n200) 50%, var(--n100) 100%); background-size:200% 100%; animation:gr-shim 1.2s linear infinite; }
+  @keyframes gr-shim{ from{ background-position:100% 0; } to{ background-position:-100% 0; } }
+  .gr-tbl tr.sk{ pointer-events:none; }
+  .gr-state{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:clamp(40px,5vw,72px) 24px; }
+  .gr-state .ic{ width:64px; height:64px; border-radius:20px; display:flex; align-items:center; justify-content:center; background:var(--n100); color:var(--n500); font-size:30px; }
+  .gr-state.err .ic{ background:var(--red-l); color:var(--red); }
+  .gr-state h3{ margin:18px 0 0; max-width:46ch; font-size:18px; line-height:1.4; font-weight:600; letter-spacing:-.012em; }
+  .gr-state .gr-btn{ margin-top:20px; height:44px; padding:0 18px; }
+
+  /* ——— карточка РУ ——— */
+  .gr-ov{ position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(10,13,20,.48); animation:gr-fade .18s ease; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .gr-ov *, .gr-ov *::before, .gr-ov *::after{ box-sizing:border-box; }
+  .gr-ov button{ font-family:inherit; }
+  @keyframes gr-fade{ from{ opacity:0; } to{ opacity:1; } }
+  @keyframes gr-pop{ from{ opacity:0; transform:translateY(10px) scale(.99); } to{ opacity:1; transform:none; } }
+  .gr-dlg{ width:100%; max-width:var(--dw,960px); max-height:calc(100vh - 48px); display:flex; flex-direction:column; background:#fff; border-radius:20px; box-shadow:0 24px 48px -12px rgba(10,13,20,.28); overflow:hidden; outline:none; animation:gr-pop .22s ease; }
+  .gr-dlg-hd{ flex:0 0 auto; display:flex; align-items:flex-start; gap:14px; padding:18px 16px 16px 24px; }
+  .gr-dlg-ico{ width:44px; height:44px; flex:0 0 auto; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--b50); color:var(--b600); font-size:22px; }
+  .gr-dlg-tx{ flex:1; min-width:0; padding-top:1px; }
+  .gr-dlg-tx h2{ margin:0; font-size:20px; line-height:26px; font-weight:600; letter-spacing:-.016em; overflow-wrap:anywhere; }
+  .gr-dlg-tx p{ margin:2px 0 0; font-size:14px; line-height:20px; color:var(--n500); }
+  .gr-close{ flex:0 0 auto; width:40px; height:40px; margin-top:-4px; border:none; border-radius:10px; background:none; color:var(--n500); font-size:22px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .gr-close:hover{ background:var(--n100); color:var(--n900); }
+  .gr-sum{ flex:0 0 auto; display:grid; grid-template-columns:repeat(4, minmax(0,max-content)); gap:6px 40px; padding:0 24px 16px 82px; border-bottom:1px solid var(--n200); }
+  .gr-k{ font-size:12.5px; line-height:16px; color:var(--n500); }
+  .gr-v{ margin-top:4px; font-size:14px; line-height:20px; font-weight:600; color:var(--n900); overflow-wrap:anywhere; }
+  .gr-v.tn{ font-variant-numeric:tabular-nums; }
+  .gr-dlg-bd{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 24px 20px; display:flex; flex-direction:column; gap:10px; background:var(--n50); scrollbar-width:thin; scrollbar-color:var(--n200) transparent; }
+  .gr-box{ flex:0 0 auto; background:#fff; border:1px solid var(--n200); border-radius:14px; }
+  .gr-sec-h{ display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:10px 14px 10px 16px; border:none; border-radius:13px; background:none; text-align:left; cursor:pointer; transition:background .1s; }
+  .gr-sec-h:hover{ background:var(--n50); }
+  .gr-sec-h[aria-expanded="true"]{ border-radius:13px 13px 0 0; box-shadow:0 1px 0 var(--n200); }
+  .gr-sec-ico{ width:30px; height:30px; flex:0 0 auto; border-radius:8px; display:flex; align-items:center; justify-content:center; background:var(--b50); color:var(--b600); font-size:17px; }
+  .gr-sec-t{ font-size:14.5px; line-height:20px; font-weight:600; color:var(--n900); }
+  .gr-badge{ min-width:22px; height:20px; padding:0 7px; border-radius:999px; background:var(--n100); box-shadow:inset 0 0 0 1px var(--n200); color:var(--n600); font-size:12px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums; }
+  .gr-sec-chev{ margin-left:auto; flex:0 0 auto; font-size:20px; color:var(--n400); transition:transform .18s; }
+  .gr-sec-h[aria-expanded="true"] .gr-sec-chev{ transform:rotate(180deg); color:var(--n600); }
+  .gr-sec-b{ padding:14px 18px 16px; }
+  .gr-kv{ display:grid; grid-template-columns:repeat(var(--kv,4), minmax(0,1fr)); gap:14px 20px; margin:0; }
+  .gr-kv > div{ min-width:0; }
+  .gr-kv .w2{ grid-column:span 2; }
+  .gr-kv dd{ margin:0; }
+  .gr-yn{ display:flex; flex-wrap:wrap; gap:8px; }
+  .gr-yn > span{ display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px 0 10px; border-radius:10px; background:var(--n50); box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:500; color:var(--n700); white-space:nowrap; }
+  .gr-yn i{ font-size:17px; }
+  .gr-yn .y i{ color:var(--green); }
+  .gr-yn .n i{ color:var(--n400); }
+  .gr-yn b{ font-weight:600; color:var(--n900); }
+  .gr-yn .n b{ color:var(--n500); font-weight:500; }
+  .gr-st-tbl{ width:100%; border-collapse:separate; border-spacing:0; font-size:13.5px; line-height:19px; }
+  .gr-st-tbl th{ padding:8px 12px; text-align:left; font-size:12.5px; line-height:16px; font-weight:500; color:var(--n500); background:var(--n50); border-bottom:1px solid var(--n200); }
+  .gr-st-tbl th:first-child{ border-top-left-radius:10px; } .gr-st-tbl th:last-child{ border-top-right-radius:10px; }
+  .gr-st-tbl td{ padding:10px 12px; border-bottom:1px solid var(--n100); color:var(--n700); vertical-align:top; overflow-wrap:anywhere; }
+  .gr-st-tbl tr:last-child td{ border-bottom:none; }
+  .gr-st-tbl td:first-child{ color:var(--n900); font-weight:500; }
+  .gr-st-wrap{ border:1px solid var(--n200); border-radius:11px; }
+  .gr-docs{ display:flex; flex-direction:column; }
+  .gr-doc{ display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--n100); }
+  .gr-doc:first-child{ border-top:none; padding-top:0; }
+  .gr-doc:last-child{ padding-bottom:0; }
+  .gr-doc-ic{ width:36px; height:36px; flex:0 0 auto; border-radius:9px; background:var(--red-l); color:var(--red); display:flex; align-items:center; justify-content:center; font-size:19px; }
+  .gr-doc-tx{ flex:1; min-width:0; }
+  .gr-doc-t{ display:inline; padding:0; border:none; background:none; text-align:left; font-size:14px; line-height:20px; font-weight:600; color:var(--n900); cursor:pointer; border-radius:4px; }
+  .gr-doc-t:hover{ color:var(--b700); text-decoration:underline; text-underline-offset:3px; }
+  .gr-doc-m{ margin-top:2px; font-size:13px; line-height:18px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .gr-doc-a{ flex:0 0 auto; display:flex; align-items:center; gap:6px; }
+  .gr-dl{ height:34px; padding:0 10px 0 8px; display:inline-flex; align-items:center; gap:5px; border:none; border-radius:9px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n700); font-size:13.5px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .12s, box-shadow .12s, color .12s; }
+  .gr-dl i{ font-size:17px; color:var(--n500); }
+  .gr-dl:hover{ background:var(--b50); box-shadow:inset 0 0 0 1px var(--b300); color:var(--b800); }
+  .gr-dl:hover i{ color:var(--b600); }
+  .gr-dl.ic{ width:34px; padding:0; justify-content:center; }
+  .gr-nd{ font-size:13.5px; color:var(--n500); }
+  .gr-dlg-ft{ flex:0 0 auto; display:flex; align-items:center; justify-content:flex-end; gap:8px; padding:12px 24px; border-top:1px solid var(--n200); background:#fff; }
+
+  /* просмотр документа */
+  .gr-ov.vw{ z-index:100; background:rgba(10,13,20,.56); }
+  .gr-vw{ --dw:860px; }
+  .gr-vw .gr-dlg-hd{ align-items:center; padding:12px 12px 12px 20px; border-bottom:1px solid var(--n200); }
+  .gr-vw .gr-dlg-tx h2{ font-size:15.5px; line-height:22px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gr-vw .gr-dlg-tx p{ font-size:13px; line-height:18px; }
+  .gr-vw .gr-close{ margin-top:0; }
+  .gr-pdf{ width:36px; height:36px; flex:0 0 auto; border-radius:9px; background:var(--red-l); color:var(--red); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; letter-spacing:.02em; }
+  .gr-lang{ display:inline-flex; gap:2px; padding:3px; border-radius:10px; background:var(--n100); box-shadow:inset 0 0 0 1px var(--n200); }
+  .gr-lang button{ height:30px; padding:0 10px; border:none; border-radius:7px; background:none; color:var(--n500); font-size:13px; font-weight:600; cursor:pointer; }
+  .gr-lang button:hover{ color:var(--n900); }
+  .gr-lang button[aria-pressed="true"]{ background:#fff; color:var(--b700); box-shadow:0 1px 2px rgba(10,13,20,.1); }
+  .gr-vw-bd{ flex:1 1 auto; min-height:0; overflow-y:auto; padding:24px; background:var(--n100); }
+  .gr-paper{ position:relative; max-width:720px; margin:0 auto; padding:44px 52px 52px; border-radius:4px; background:#fff; box-shadow:0 0 0 1px var(--n200), 0 12px 32px -16px rgba(10,13,20,.22); font-family:'Times New Roman',Georgia,serif; color:var(--n700); font-size:14.5px; line-height:1.55; }
+  .gr-paper::before{ content:''; position:absolute; left:0; right:0; top:0; height:4px; border-radius:4px 4px 0 0; background:var(--b600); }
+  .gr-paper .org{ text-align:center; font-size:13px; line-height:1.45; text-transform:uppercase; letter-spacing:.04em; }
+  .gr-paper h3{ margin:28px 0 6px; font-size:18px; line-height:1.35; font-weight:700; text-align:center; }
+  .gr-paper .st{ margin:0 0 20px; text-align:center; font-size:14.5px; }
+  .gr-paper table{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  .gr-paper td{ padding:6px 8px; border:1px solid var(--n300); vertical-align:top; }
+  .gr-paper td:first-child{ width:38%; color:var(--n500); }
+  .gr-paper ol{ margin:0; padding:0 0 0 22px; line-height:1.9; }
+  .gr-paper p{ margin:0 0 12px; text-align:justify; }
+  .gr-paper .sig{ display:flex; justify-content:space-between; gap:16px; margin-top:36px; font-size:13.5px; }
+
+  /* уведомление */
+  .gr-toast{ position:fixed; left:50%; bottom:28px; z-index:120; transform:translateX(-50%); display:flex; align-items:center; gap:10px; max-width:calc(100vw - 32px); padding:12px 18px 12px 14px; border-radius:14px; background:var(--n900); color:#fff; font-family:'Inter',system-ui,sans-serif; font-size:14px; font-weight:500; line-height:1.4; box-shadow:0 18px 40px -16px rgba(10,13,20,.5); animation:gr-toast .25s ease; }
+  .gr-toast i{ flex:0 0 auto; font-size:20px; color:var(--green); }
+  .gr-toast.bad i{ color:var(--red); }
+  @keyframes gr-toast{ from{ opacity:0; transform:translate(-50%, 8px); } to{ opacity:1; transform:translate(-50%, 0); } }
+
+  /* панель «Прототип» */
+  .pp{ position:fixed; left:20px; bottom:20px; z-index:50; width:236px; background:#fff; border:1px solid var(--n200); border-radius:14px; box-shadow:0 16px 32px -12px rgba(10,13,20,.12); overflow:hidden; font-family:'Inter',system-ui,sans-serif; }
+  .pp *{ box-sizing:border-box; }
+  .pp-h{ width:100%; display:flex; align-items:center; gap:8px; padding:10px 12px; border:none; background:var(--n50); font-family:inherit; cursor:pointer; text-align:left; }
+  .pp-h:hover{ background:var(--n100); }
+  .pp-cap{ font-size:11px; line-height:14px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--n500); }
+  .pp-b{ padding:10px 12px 12px; display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--n200); }
+  .pp-btn{ min-height:30px; padding:6px 10px; border-radius:8px; border:1px solid var(--n200); background:#fff; font-family:inherit; font-size:12px; line-height:16px; font-weight:500; color:var(--n600); cursor:pointer; text-align:left; display:flex; align-items:center; gap:7px; transition:background .15s, border-color .15s; }
+  .pp-btn i{ font-size:15px; }
+  .pp-btn:hover{ background:var(--n50); border-color:var(--n300); }
+  .pp-btn[aria-checked="true"]{ background:var(--b50); border-color:var(--b200); color:var(--b800); }
+
+  @media (prefers-reduced-motion:reduce){ .gr *, .gr-ov, .gr-ov *{ animation:none !important; transition:none !important; } }
+
+  /* ——— адаптив ——— */
+  @media (min-width:1600px){ .gr-tbl th.c-w{ width:17% !important; } }
+  @media (min-width:2200px){ .gr-tbl th.c-w{ width:19% !important; } }
+  @media (min-width:1024px) and (max-width:1280px){ .gr-tbl .hide-l{ display:none; } }
+  @media (max-width:1180px){
+    .gr-frow{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+    .gr-more{ grid-column:1 / -1; justify-self:start; }
+    .gr-agrid{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+  }
+  @media (max-width:1023px){
+    .gr-row1{ flex-direction:column; align-items:stretch; }
+    .gr-seg{ display:flex; }
+    .gr-seg button{ flex:1 1 0; min-width:0; }
+    .gr-frow{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+    .gr-more{ grid-column:1 / -1; justify-self:start; }
+    .gr-agrid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+    /* таблица → список карточек */
+    .gr-tbl, .gr-tbl tbody, .gr-tbl tr, .gr-tbl td{ display:block; width:auto !important; }
+    .gr-tbl thead, .gr-tbl colgroup{ display:none; }
+    .gr-tbl tbody tr{ position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:14px 16px; border-bottom:1px solid var(--n200); }
+    .gr-tbl tbody tr.sk{ display:block; }
+    .gr-tbl td{ padding:0 !important; border:none; }
+    .gr-tbl td.c-main{ grid-column:1; grid-row:1; }
+    .gr-tbl td.c-st{ grid-column:2; grid-row:1; align-self:start; }
+    .gr-tbl td.c-o{ grid-column:1 / -1; display:flow-root; padding-left:144px !important; font-size:13.5px; overflow-wrap:anywhere; }
+    .gr-tbl td.c-o::before{ content:attr(data-label); float:left; width:132px; margin-left:-144px; color:var(--n500); font-size:13px; }
+    .gr-tbl td.c-o .sm{ display:inline; margin:0 0 0 4px; }
+    .gr-tbl td.c-o .sm::before{ content:'· '; }
+    .gr-tbl td.c-act{ display:none; }
+  }
+  @media (max-width:900px){
+    .gr-hero{ flex-direction:column; align-items:flex-start; }
+    .gr-hero-r{ width:100%; justify-content:space-between; }
+    .gr-sum{ grid-template-columns:repeat(2, minmax(0,1fr)); padding-left:24px; }
+    .gr-kv{ --kv:2 !important; }
+  }
+  @media (max-width:640px){
+    .gr-frow, .gr-agrid{ grid-template-columns:minmax(0,1fr); }
+    .gr-seg button{ height:auto; min-height:44px; padding:6px 8px; font-size:13.5px; line-height:1.25; gap:6px; white-space:normal; text-align:center; }
+    .gr-seg button i{ display:none; }
+    .gr-foot{ justify-content:center; }
+    .gr-shown{ width:100%; text-align:center; }
+    .gr-tbl td.c-o{ padding-left:122px !important; }
+    .gr-tbl td.c-o::before{ width:110px; margin-left:-122px; }
+    .gr-ov{ padding:0; }
+    .gr-dlg{ max-width:none; max-height:none; height:100%; border-radius:0; }
+    .gr-dlg-hd{ padding:14px 10px 12px 16px; }
+    .gr-dlg-ico{ display:none; }
+    .gr-sum{ padding:0 16px 14px; gap:10px 16px; }
+    .gr-dlg-bd{ padding:12px; }
+    .gr-sec-b{ padding:12px 14px 14px; }
+    .gr-kv{ --kv:1 !important; }
+    .gr-kv .w2{ grid-column:auto; }
+    .gr-doc{ flex-wrap:wrap; }
+    .gr-doc-a{ width:100%; padding-left:48px; }
+    .gr-dlg-ft{ padding:10px 12px; }
+    .gr-dlg-ft .gr-btn{ flex:1 1 0; }
+    .gr-vw{ height:100%; }
+    .gr-vw-bd{ padding:12px; }
+    .gr-paper{ padding:28px 20px 32px; }
+    .gr-vw .gr-dlg-hd{ flex-wrap:wrap; }
+    .pp{ left:12px; bottom:12px; }
+  }
+
+  /* печать карточки РУ */
+  @media print{
+    html, body{ overflow:visible !important; background:#fff !important; }
+    .gr-page, .pp, .gr-toast, .hm-tip{ display:none !important; }
+    .gr-ov{ position:static; display:block; padding:0; background:none; animation:none; }
+    .gr-ov.vw{ display:none !important; }
+    .gr-dlg{ max-width:none; max-height:none; box-shadow:none; border-radius:0; animation:none; overflow:visible; }
+    .gr-dlg-bd{ overflow:visible; background:#fff; padding:12px 0; }
+    .gr-dlg-ft, .gr-close, .gr-sec-chev, .gr-doc-a{ display:none !important; }
+    .gr-box, .gr-st-tbl tr{ break-inside:avoid; }
+    .gr-dlg-hd, .gr-sum{ padding-left:0; padding-right:0; }
+  }
+</style>
+</helmet>
+
+<div class="gr">
+  <div class="gr-page">
+    <dc-import name="HomeData" hint-size="0px,0px"></dc-import>
+    <dc-import name="GosReestrData" hint-size="0px,0px"></dc-import>
+    <div class="gr-top"><dc-import name="PortalHeader" look="light" section="registry" reports="1" hint-size="100%,72px"></dc-import></div>
+
+    <header class="gr-head">
+      <div class="hm-wrap">
+        <nav aria-label="Хлебные крошки">
+          <ol class="gr-crumbs">
+            <li><a href="{{ homeHref }}"><i class="ri-home-5-line" aria-hidden="true"></i>Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><span aria-current="page">Государственный реестр</span></li>
+          </ol>
+        </nav>
+        <div class="gr-hero">
+          <h1 class="gr-h1">Государственный реестр лекарственных средств и медицинских изделий</h1>
+          <div class="gr-hero-r">
+            <sc-if value="{{ hasUpd }}" hint-placeholder-val="{{ true }}">
+              <span class="gr-upd" tabIndex="0" data-tip="{{ srcTip }}"><i class="ri-time-line" aria-hidden="true"></i>Обновлено <span class="tn">{{ updatedAt }}</span></span>
+            </sc-if>
+            <button type="button" class="gr-btn line" onClick="{{ exportXls }}" disabled="{{ xlsOff }}" data-tip="{{ xlsTip }}"><i class="ri-file-excel-2-line xl" aria-hidden="true"></i>Выгрузить в Excel</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="hm-wrap gr-body">
+      <!-- ТИП, ПОИСК И ФИЛЬТРЫ -->
+      <section class="gr-panel" aria-label="Поиск и фильтры">
+        <div class="gr-row1">
+          <div class="gr-seg" role="group" aria-label="Тип реестра">
+            <sc-for list="{{ kinds }}" as="k" hint-placeholder-count="2">
+              <button type="button" aria-pressed="{{ k.on }}" onClick="{{ k.onClick }}"><i class="{{ k.icon }}" aria-hidden="true"></i>{{ k.label }}<sc-if value="{{ k.hasN }}" hint-placeholder-val="{{ true }}"><em>{{ k.n }}</em></sc-if></button>
+            </sc-for>
+          </div>
+          <div class="gr-q" role="search">
+            <i class="ri-search-line" aria-hidden="true"></i>
+            <input type="search" ref="{{ qRef }}" value="{{ qDraft }}" onChange="{{ onQ }}" onKeyDown="{{ onQKey }}" placeholder="{{ qPh }}" aria-label="{{ qPh }}" autoComplete="off" spellCheck="false" enterKeyHint="search">
+            <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="gr-x" onClick="{{ clearQ }}" aria-label="Очистить поиск" data-tip="Очистить"><i class="ri-close-line"></i></button></sc-if>
+          </div>
+        </div>
+
+        <div class="gr-frow">
+          <sc-for list="{{ compact }}" as="f" hint-placeholder-count="3">
+            <div class="gr-f">
+              <label id="{{ f.lid }}">{{ f.label }}</label>
+              <button type="button" class="{{ f.cls }}" onClick="{{ f.onToggle }}" aria-expanded="{{ f.open }}" aria-haspopup="listbox" aria-labelledby="{{ f.lid }}"><span>{{ f.value }}</span><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button>
+              <sc-if value="{{ f.show }}" hint-placeholder-val="{{ false }}">
+                <div class="gr-veil" onClick="{{ closeAll }}"></div>
+                <div class="{{ f.menuCls }}" role="listbox" aria-labelledby="{{ f.lid }}">
+                  <sc-if value="{{ f.hasSearch }}" hint-placeholder-val="{{ false }}"><div class="gr-ms"><i class="ri-search-line" aria-hidden="true"></i><input type="search" value="{{ mq }}" onChange="{{ onMq }}" placeholder="Найти" aria-label="Найти в списке" autoComplete="off" autoFocus></div></sc-if>
+                  <sc-for list="{{ f.options }}" as="o" hint-placeholder-count="4">
+                    <button type="button" class="gr-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line" aria-hidden="true"></i></button>
+                  </sc-for>
+                  <sc-if value="{{ f.none }}" hint-placeholder-val="{{ false }}"><div class="gr-none">Ничего не найдено</div></sc-if>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+          <button type="button" class="gr-more" onClick="{{ toggleAdv }}" aria-expanded="{{ advOpen }}" aria-controls="gr-adv"><i class="ri-equalizer-2-line" aria-hidden="true"></i>Все фильтры<sc-if value="{{ hasAdvN }}" hint-placeholder-val="{{ false }}"><em>{{ advN }}</em></sc-if><i class="ri-arrow-down-s-line cv" aria-hidden="true"></i></button>
+        </div>
+
+        <sc-if value="{{ advShow }}" hint-placeholder-val="{{ false }}">
+          <div class="gr-adv" id="gr-adv">
+            <div class="gr-agrid">
+              <sc-for list="{{ adv }}" as="f" hint-placeholder-count="8">
+                <div class="gr-f">
+                  <sc-if value="{{ f.isDd }}" hint-placeholder-val="{{ true }}">
+                    <label id="{{ f.lid }}">{{ f.label }}</label>
+                    <button type="button" class="{{ f.cls }}" onClick="{{ f.onToggle }}" aria-expanded="{{ f.open }}" aria-haspopup="listbox" aria-labelledby="{{ f.lid }}"><span>{{ f.value }}</span><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button>
+                    <sc-if value="{{ f.show }}" hint-placeholder-val="{{ false }}">
+                      <div class="gr-veil" onClick="{{ closeAll }}"></div>
+                      <div class="{{ f.menuCls }}" role="listbox" aria-labelledby="{{ f.lid }}">
+                        <sc-if value="{{ f.hasSearch }}" hint-placeholder-val="{{ false }}"><div class="gr-ms"><i class="ri-search-line" aria-hidden="true"></i><input type="search" value="{{ mq }}" onChange="{{ onMq }}" placeholder="Найти" aria-label="Найти в списке" autoComplete="off" autoFocus></div></sc-if>
+                        <sc-for list="{{ f.options }}" as="o" hint-placeholder-count="4">
+                          <button type="button" class="gr-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line" aria-hidden="true"></i></button>
+                        </sc-for>
+                        <sc-if value="{{ f.none }}" hint-placeholder-val="{{ false }}"><div class="gr-none">Ничего не найдено</div></sc-if>
+                      </div>
+                    </sc-if>
+                  </sc-if>
+                  <sc-if value="{{ f.isText }}" hint-placeholder-val="{{ false }}">
+                    <label for="{{ f.lid }}">{{ f.label }}</label>
+                    <input id="{{ f.lid }}" class="{{ f.cls }}" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.ph }}" autoComplete="off" spellCheck="false">
+                  </sc-if>
+                  <sc-if value="{{ f.isDate }}" hint-placeholder-val="{{ false }}">
+                    <span class="lb" id="{{ f.lid }}">{{ f.label }}</span>
+                    <div class="gr-per" role="group" aria-labelledby="{{ f.lid }}">
+                      <sc-for list="{{ f.dates }}" as="d" hint-placeholder-count="2">
+                        <sc-if value="{{ d.dash }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true">—</span></sc-if>
+                        <div class="gr-di">
+                          <input class="{{ d.cls }}" value="{{ d.value }}" onChange="{{ d.onChange }}" onBlur="{{ d.onBlur }}" placeholder="{{ d.ph }}" aria-label="{{ d.aria }}" aria-invalid="{{ d.invalid }}" inputMode="numeric" maxLength="10" autoComplete="off">
+                          <button type="button" class="gr-cal-b" onClick="{{ d.pick }}" aria-expanded="{{ d.open }}" aria-label="{{ d.pickAria }}" data-tip="Выбрать в календаре"><i class="ri-calendar-line"></i></button>
+                          <sc-if value="{{ d.show }}" hint-placeholder-val="{{ false }}">
+                            <div class="gr-veil" onClick="{{ closeAll }}"></div>
+                            <div class="{{ d.calCls }}" role="dialog" aria-label="{{ d.aria }}">
+                              <div class="gr-cal-hd">
+                                <button type="button" class="gr-cal-nb" onClick="{{ cal.prevY }}" aria-label="Предыдущий год"><i class="ri-arrow-left-double-line"></i></button>
+                                <button type="button" class="gr-cal-nb" onClick="{{ cal.prev }}" aria-label="Предыдущий месяц"><i class="ri-arrow-left-s-line"></i></button>
+                                <b>{{ cal.title }}</b>
+                                <button type="button" class="gr-cal-nb" onClick="{{ cal.next }}" aria-label="Следующий месяц"><i class="ri-arrow-right-s-line"></i></button>
+                                <button type="button" class="gr-cal-nb" onClick="{{ cal.nextY }}" aria-label="Следующий год"><i class="ri-arrow-right-double-line"></i></button>
+                              </div>
+                              <div class="gr-cal-g">
+                                <sc-for list="{{ cal.dow }}" as="w" hint-placeholder-count="7"><span>{{ w }}</span></sc-for>
+                                <sc-for list="{{ cal.days }}" as="c" hint-placeholder-count="30"><button type="button" class="{{ c.cls }}" onClick="{{ c.onClick }}" aria-label="{{ c.aria }}" aria-pressed="{{ c.on }}" tabIndex="{{ c.ti }}">{{ c.n }}</button></sc-for>
+                              </div>
+                            </div>
+                          </sc-if>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+            <sc-if value="{{ hasFlags }}" hint-placeholder-val="{{ true }}">
+              <div class="gr-flags">
+                <sc-for list="{{ flags }}" as="x" hint-placeholder-count="4">
+                  <button type="button" class="gr-chk" role="checkbox" aria-checked="{{ x.on }}" onClick="{{ x.onClick }}"><span class="bx"><i class="ri-check-line" aria-hidden="true"></i></span>{{ x.label }}</button>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ hasChips }}" hint-placeholder-val="{{ true }}">
+          <div class="gr-chips" aria-label="Активные фильтры">
+            <sc-for list="{{ chips }}" as="c" hint-placeholder-count="2">
+              <button type="button" class="gr-chip" onClick="{{ c.onClick }}" aria-label="{{ c.aria }}" data-tip="Снять фильтр"><span>{{ c.label }}</span><i class="ri-close-line" aria-hidden="true"></i></button>
+            </sc-for>
+            <sc-if value="{{ hasClear }}" hint-placeholder-val="{{ false }}"><button type="button" class="gr-clear" onClick="{{ resetAll }}"><i class="ri-refresh-line" aria-hidden="true"></i>Сбросить всё</button></sc-if>
+          </div>
+        </sc-if>
+      </section>
+
+      <!-- РЕЕСТР -->
+      <section class="gr-card" aria-label="{{ tblAria }}">
+        <sc-if value="{{ showTable }}" hint-placeholder-val="{{ true }}">
+          <table class="gr-tbl" aria-busy="{{ busy }}">
+
+            <thead><tr>
+              <sc-for list="{{ cols }}" as="c" hint-placeholder-count="8">
+                <th scope="col" class="{{ c.cls }}" style="{{ c.w }}" aria-sort="{{ c.ariaSort }}">
+                  <sc-if value="{{ c.sortable }}" hint-placeholder-val="{{ true }}"><button type="button" class="gr-sort" onClick="{{ c.onSort }}" data-on="{{ c.on }}" aria-label="{{ c.sortAria }}">{{ c.label }}<i class="{{ c.icon }}" aria-hidden="true"></i></button></sc-if>
+                  <sc-if value="{{ c.plain }}" hint-placeholder-val="{{ false }}">{{ c.label }}</sc-if>
+                </th>
+              </sc-for>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{ skelRows }}" as="k">
+                  <tr class="sk" aria-hidden="true">
+                    <td colSpan="{{ colN }}" style="padding-top:16px;padding-bottom:16px;">
+                      <div style="display:flex;gap:24px;align-items:center;">
+                        <span style="flex:0 0 22%;"><span class="gr-ln" style="{{ k.w1 }}"></span><span class="gr-ln" style="width:48%;height:10px;margin-top:8px;"></span></span>
+                        <span class="gr-ln" style="flex:1;max-width:220px;"></span>
+                        <span class="gr-ln" style="flex:1;max-width:180px;"></span>
+                        <span class="gr-ln" style="width:120px;"></span>
+                        <span class="gr-ln" style="width:96px;height:24px;border-radius:999px;margin-left:auto;"></span>
+                      </div>
+                    </td>
+                  </tr>
+                </sc-for>
+              <sc-for list="{{ lsRows }}" as="r">
+                  <tr onClick="{{ r.onOpen }}" onKeyDown="{{ r.onKey }}" tabIndex="0" aria-label="{{ r.aria }}">
+                    <td class="c-main"><a class="nm" href="{{ r.href }}" onClick="{{ r.onOpen }}" tabIndex="-1">{{ r.name }}</a><span class="sm">{{ r.mnn }}</span></td>
+                    <td class="c-o" data-label="Форма и дозировка">{{ r.form }}<span class="sm">{{ r.dose }}</span></td>
+                    <td class="c-o" data-label="Производитель">{{ r.maker }}<span class="sm">{{ r.country }}</span></td>
+                    <td class="c-o hide-l" data-label="Код АТХ"><span class="cd">{{ r.atc }}</span></td>
+                    <td class="c-o" data-label="№ РУ"><span class="ru">{{ r.regNo }}</span><span class="sm">{{ r.action }}</span></td>
+                    <td class="c-o" data-label="Дата регистрации"><span class="nw tn">{{ r.dateReg }}</span><span class="sm nw tn">{{ r.validTxt }}</span></td>
+                    <td class="c-st"><span class="{{ r.stCls }}">{{ r.state }}</span></td>
+                    <td class="c-act"><button type="button" class="gr-eye" onClick="{{ r.onOpen }}" aria-label="{{ r.eyeAria }}" data-tip="Открыть карточку" tabIndex="-1"><i class="ri-eye-line"></i></button></td>
+                  </tr>
+                </sc-for>
+              <sc-for list="{{ miRows }}" as="r">
+                  <tr onClick="{{ r.onOpen }}" onKeyDown="{{ r.onKey }}" tabIndex="0" aria-label="{{ r.aria }}">
+                    <td class="c-main"><a class="nm" href="{{ r.href }}" onClick="{{ r.onOpen }}" tabIndex="-1">{{ r.name }}</a><span class="sm">{{ r.category }}</span></td>
+                    <td class="c-o" data-label="Класс безопасности"><span class="nw">{{ r.safetyTxt }}</span></td>
+                    <td class="c-o" data-label="Производитель">{{ r.maker }}<span class="sm">{{ r.country }}</span></td>
+                    <td class="c-o hide-l" data-label="Уполномоченный представитель">{{ r.holder }}</td>
+                    <td class="c-o" data-label="№ РУ"><span class="ru">{{ r.regNo }}</span></td>
+                    <td class="c-o" data-label="Дата регистрации"><span class="nw tn">{{ r.dateReg }}</span><span class="sm nw tn">{{ r.validTxt }}</span></td>
+                    <td class="c-st"><span class="{{ r.stCls }}">{{ r.state }}</span></td>
+                    <td class="c-act"><button type="button" class="gr-eye" onClick="{{ r.onOpen }}" aria-label="{{ r.eyeAria }}" data-tip="Открыть карточку" tabIndex="-1"><i class="ri-eye-line"></i></button></td>
+                  </tr>
+                </sc-for>
+            </tbody>
+          </table>
+        </sc-if>
+
+        <sc-if value="{{ showEmpty }}" hint-placeholder-val="{{ false }}">
+          <div class="gr-state" role="status">
+            <span class="ic"><i class="ri-file-search-line" aria-hidden="true"></i></span>
+            <h3>По заданным параметрам записи не найдены</h3>
+            <sc-if value="{{ canReset }}" hint-placeholder-val="{{ true }}"><button type="button" class="gr-btn soft" onClick="{{ resetAll }}"><i class="ri-refresh-line" aria-hidden="true"></i>Сбросить фильтры</button></sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ showError }}" hint-placeholder-val="{{ false }}">
+          <div class="gr-state err" role="alert">
+            <span class="ic"><i class="ri-cloud-off-line" aria-hidden="true"></i></span>
+            <h3>Система недоступна, просим обратиться в службу поддержки.</h3>
+            <button type="button" class="gr-btn soft" onClick="{{ retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ showPager }}" hint-placeholder-val="{{ true }}">
+          <nav class="gr-foot" aria-label="Страницы реестра">
+            <span class="gr-shown">Показано <b>{{ shownFrom }}–{{ shownTo }}</b> из <b>{{ foundN }}</b></span>
+            <sc-if value="{{ multiPage }}" hint-placeholder-val="{{ true }}">
+              <div class="gr-pages">
+                <button type="button" class="gr-pg" onClick="{{ prevPage }}" disabled="{{ prevOff }}" aria-label="Предыдущая страница"><i class="ri-arrow-left-s-line"></i></button>
+                <sc-for list="{{ pages }}" as="g" hint-placeholder-count="3">
+                  <sc-if value="{{ g.gap }}" hint-placeholder-val="{{ false }}"><span class="gr-gap" aria-hidden="true">…</span></sc-if>
+                  <sc-if value="{{ g.num }}" hint-placeholder-val="{{ true }}"><button type="button" class="gr-pg" onClick="{{ g.onClick }}" aria-current="{{ g.cur }}" aria-label="{{ g.aria }}">{{ g.n }}</button></sc-if>
+                </sc-for>
+                <button type="button" class="gr-pg" onClick="{{ nextPage }}" disabled="{{ nextOff }}" aria-label="Следующая страница"><i class="ri-arrow-right-s-line"></i></button>
+              </div>
+            </sc-if>
+            <div class="gr-per-pg">
+              <span id="gr-per-l">Строк на странице</span>
+              <button type="button" class="gr-sel" onClick="{{ togglePer }}" aria-expanded="{{ perOpen }}" aria-haspopup="listbox" aria-labelledby="gr-per-l"><span class="tn">{{ per }}</span><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button>
+              <sc-if value="{{ perShow }}" hint-placeholder-val="{{ false }}">
+                <div class="gr-veil" onClick="{{ closeAll }}"></div>
+                <div class="gr-menu up r" role="listbox" aria-labelledby="gr-per-l" style="width:96px;min-width:0;">
+                  <sc-for list="{{ perOpts }}" as="o" hint-placeholder-count="3">
+                    <button type="button" class="gr-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span class="tn">{{ o.label }}</span><i class="ri-check-line" aria-hidden="true"></i></button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </nav>
+        </sc-if>
+      </section>
+    </main>
+
+    <dc-import name="PortalFooter" hint-size="100%,420px"></dc-import>
+
+    <!-- Панель прототипа: ответ сервиса реестра, сброс демо-правок АРМ КФ -->
+    <div class="pp">
+      <button type="button" class="pp-h" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}">
+        <i class="ri-flask-line" style="font-size:16px;color:var(--n400);" aria-hidden="true"></i>
+        <span class="pp-cap" style="flex:1;">Прототип · Госреестр</span>
+        <i class="{{ ppChev }}" style="font-size:18px;color:var(--n400);" aria-hidden="true"></i>
+      </button>
+      <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ false }}">
+        <div class="pp-b">
+          <span class="pp-cap" style="font-size:10.5px;color:var(--n500);">Ответ сервиса</span>
+          <div role="radiogroup" aria-label="Ответ сервиса" style="display:flex;flex-direction:column;gap:6px;">
+            <sc-for list="{{ scns }}" as="x" hint-placeholder-count="4">
+              <button type="button" class="pp-btn" role="radio" aria-checked="{{ x.on }}" onClick="{{ x.onClick }}"><i class="{{ x.icon }}" aria-hidden="true"></i>{{ x.label }}</button>
+            </sc-for>
+          </div>
+          <span class="pp-cap" style="font-size:10.5px;color:var(--n500);margin-top:6px;">Данные</span>
+          <button type="button" class="pp-btn" onClick="{{ ppReset }}" data-tip="Отменить изменения записей, сделанные в АРМ КФ"><i class="ri-refresh-line" aria-hidden="true"></i>Сбросить данные</button>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <!-- КАРТОЧКА РУ -->
+  <sc-if value="{{ hasCard }}" hint-placeholder-val="{{ false }}">
+    <div class="gr-ov" onClick="{{ closeCard }}">
+      <div class="gr-dlg" role="dialog" aria-modal="true" aria-labelledby="gr-dlg-t" tabIndex="-1" onClick="{{ stop }}">
+        <div class="gr-dlg-hd">
+          <span class="gr-dlg-ico" aria-hidden="true"><i class="{{ c.icon }}"></i></span>
+          <div class="gr-dlg-tx"><h2 id="gr-dlg-t">{{ c.name }}</h2><p>{{ c.sub }}</p></div>
+          <button type="button" class="gr-close" onClick="{{ closeCard }}" aria-label="Закрыть" data-tip="Закрыть · Esc"><i class="ri-close-line"></i></button>
+        </div>
+        <dl class="gr-sum" style="margin:0;">
+          <div><dt class="gr-k">Состояние РУ</dt><dd class="gr-v" style="margin:4px 0 0;"><span class="{{ c.stCls }}">{{ c.state }}</span></dd></div>
+          <div><dt class="gr-k">№ РУ</dt><dd class="gr-v tn" style="margin:4px 0 0;">{{ c.regNo }}</dd></div>
+          <div><dt class="gr-k">Дата регистрации</dt><dd class="gr-v tn" style="margin:4px 0 0;">{{ c.dateReg }}</dd></div>
+          <div><dt class="gr-k">Срок действия</dt><dd class="gr-v tn" style="margin:4px 0 0;">{{ c.validTxt }}</dd></div>
+        </dl>
+        <div class="gr-dlg-bd">
+          <sc-for list="{{ secs }}" as="sec" hint-placeholder-count="4">
+            <div class="gr-box">
+              <button type="button" class="gr-sec-h" aria-expanded="{{ sec.open }}" onClick="{{ sec.onToggle }}">
+                <span class="gr-sec-ico" aria-hidden="true"><i class="{{ sec.icon }}"></i></span>
+                <span class="gr-sec-t">{{ sec.title }}</span>
+                <sc-if value="{{ sec.hasN }}" hint-placeholder-val="{{ false }}"><span class="gr-badge">{{ sec.n }}</span></sc-if>
+                <i class="ri-arrow-down-s-line gr-sec-chev" aria-hidden="true"></i>
+              </button>
+              <sc-if value="{{ sec.show }}" hint-placeholder-val="{{ true }}">
+                <div class="gr-sec-b">
+                  <sc-if value="{{ sec.isKv }}" hint-placeholder-val="{{ true }}">
+                    <dl class="gr-kv">
+                      <sc-for list="{{ sec.fields }}" as="m" hint-placeholder-count="8"><div class="{{ m.cls }}"><dt class="gr-k">{{ m.label }}</dt><dd class="gr-v">{{ m.value }}</dd></div></sc-for>
+                    </dl>
+                  </sc-if>
+                  <sc-if value="{{ sec.isYn }}" hint-placeholder-val="{{ false }}">
+                    <div class="gr-yn">
+                      <sc-for list="{{ sec.items }}" as="y" hint-placeholder-count="5"><span class="{{ y.cls }}"><i class="{{ y.icon }}" aria-hidden="true"></i>{{ y.label }}: <b>{{ y.value }}</b></span></sc-for>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ sec.isTbl }}" hint-placeholder-val="{{ false }}">
+                    <div class="gr-st-wrap"><table class="gr-st-tbl">
+                      <thead><tr><sc-for list="{{ sec.cols }}" as="h" hint-placeholder-count="4"><th scope="col">{{ h }}</th></sc-for></tr></thead>
+                      <tbody><sc-for list="{{ sec.rows }}" as="row" hint-placeholder-count="3"><tr><sc-for list="{{ row }}" as="v" hint-placeholder-count="4"><td>{{ v }}</td></sc-for></tr></sc-for></tbody>
+                    </table></div>
+                  </sc-if>
+                  <sc-if value="{{ sec.isDocs }}" hint-placeholder-val="{{ false }}">
+                    <div class="gr-docs">
+                      <sc-for list="{{ sec.docs }}" as="d" hint-placeholder-count="4">
+                        <div class="gr-doc">
+                          <span class="gr-doc-ic" aria-hidden="true"><i class="ri-file-pdf-2-line"></i></span>
+                          <div class="gr-doc-tx"><button type="button" class="gr-doc-t" onClick="{{ d.onView }}" data-tip="Открыть для просмотра">{{ d.title }}</button><div class="gr-doc-m">{{ d.meta }}</div></div>
+                          <div class="gr-doc-a">
+                            <sc-for list="{{ d.dls }}" as="l" hint-placeholder-count="2"><button type="button" class="gr-dl" onClick="{{ l.onClick }}" aria-label="{{ l.aria }}" data-tip="{{ l.tip }}"><i class="ri-download-2-line" aria-hidden="true"></i>{{ l.label }}</button></sc-for>
+                            <button type="button" class="gr-dl ic" onClick="{{ d.onView }}" aria-label="{{ d.viewAria }}" data-tip="Открыть для просмотра"><i class="ri-eye-line"></i></button>
+                          </div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ sec.isEmpty }}" hint-placeholder-val="{{ false }}"><div class="gr-nd">Нет данных</div></sc-if>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <div class="gr-dlg-ft">
+          <button type="button" class="gr-btn line" onClick="{{ doPrint }}"><i class="ri-printer-line" aria-hidden="true"></i>Печать</button>
+          <button type="button" class="gr-btn line" onClick="{{ doShare }}" data-tip="Скопировать ссылку на карточку"><i class="ri-share-line" aria-hidden="true"></i>Поделиться</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ПРОСМОТР ДОКУМЕНТА -->
+  <sc-if value="{{ hasView }}" hint-placeholder-val="{{ false }}">
+    <div class="gr-ov vw" onClick="{{ closeView }}">
+      <div class="gr-dlg gr-vw" role="dialog" aria-modal="true" aria-labelledby="gr-vw-t" tabIndex="-1" onClick="{{ stop }}">
+        <div class="gr-dlg-hd">
+          <span class="gr-pdf" aria-hidden="true">PDF</span>
+          <div class="gr-dlg-tx"><h2 id="gr-vw-t">{{ v.title }}</h2><p class="tn">{{ v.meta }}</p></div>
+          <sc-if value="{{ v.bi }}" hint-placeholder-val="{{ true }}">
+            <div class="gr-lang" role="group" aria-label="Язык документа">
+              <sc-for list="{{ v.langs }}" as="l" hint-placeholder-count="2"><button type="button" aria-pressed="{{ l.on }}" onClick="{{ l.onClick }}" aria-label="{{ l.aria }}">{{ l.label }}</button></sc-for>
+            </div>
+          </sc-if>
+          <button type="button" class="gr-btn line" onClick="{{ v.onDl }}"><i class="ri-download-2-line" aria-hidden="true"></i>Скачать</button>
+          <button type="button" class="gr-close" onClick="{{ closeView }}" aria-label="Закрыть просмотр" data-tip="Закрыть · Esc"><i class="ri-close-line"></i></button>
+        </div>
+        <div class="gr-vw-bd">
+          <article class="gr-paper" aria-label="Документ">
+            <div class="org">{{ v.org }}</div>
+            <h3>{{ v.head }}</h3>
+            <p class="st">{{ v.sub }}</p>
+            <sc-if value="{{ v.hasRows }}" hint-placeholder-val="{{ true }}">
+              <table><tbody><sc-for list="{{ v.rows }}" as="r" hint-placeholder-count="8"><tr><td>{{ r.k }}</td><td>{{ r.v }}</td></tr></sc-for></tbody></table>
+            </sc-if>
+            <sc-if value="{{ v.hasText }}" hint-placeholder-val="{{ false }}">
+              <sc-for list="{{ v.text }}" as="t" hint-placeholder-count="2"><p>{{ t }}</p></sc-for>
+            </sc-if>
+            <sc-if value="{{ v.hasToc }}" hint-placeholder-val="{{ false }}">
+              <ol><sc-for list="{{ v.toc }}" as="t" hint-placeholder-count="8"><li>{{ t }}</li></sc-for></ol>
+            </sc-if>
+            <sc-if value="{{ v.hasSig }}" hint-placeholder-val="{{ true }}"><div class="sig"><span>{{ v.sigL }}</span><span>{{ v.sigR }}</span></div></sc-if>
+          </article>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div class="{{ toastCls }}" role="status"><i class="{{ toastIcon }}" aria-hidden="true"></i><span>{{ toast }}</span></div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+// ——— Справочники страницы ———
+const SCN_KEY = 'mp-gr-pub-scn';
+const SRC = 'Источник данных: РГП на ПХВ «Национальный центр экспертизы лекарственных средств и медицинских изделий» Комитета медицинского и фармацевтического контроля МЗ РК';
+const MONTHS_N = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const DOW = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const PER_OPTS = [10, 20, 50];
+const STATES_DEF = ['Действующее', 'На перерегистрации', 'Приостановлено', 'Отозвано', 'Истёк срок действия'];
+const ACTIONS = ['Регистрация', 'Перерегистрация', 'Внесение изменений'];
+const RTYPES = ['Национальная процедура', 'По правилам ЕАЭС'];
+const VALIDS = [['perm', 'Бессрочный'], ['term', 'Срочный'], ['soon', 'Истекает в течение года']];
+
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (d) => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[®™]/g, '');
+const dkey = (s) => { const p = String(s || '').slice(0, 10).split('.'); return p.length === 3 && p[2].length === 4 ? p[2] + p[1] + p[0] : ''; };
+const parseD = (s) => { const m = String(s || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); if(!m) return null; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1 ? d : null; };
+const maskD = (v) => { const d = String(v || '').replace(/\D/g, '').slice(0, 8); return d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d; };
+const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
+const sterileOf = (r) => /^не\s/i.test(String(r.sterile || '')) ? 'Не стерильно' : 'Стерильно';
+const validTxt = (v) => v === 'Бессрочно' ? 'Бессрочно' : 'до ' + v;
+const today0 = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const soon = (v) => { const d = parseD(v); if(!d) return false; const t = today0(), y = new Date(t); y.setFullYear(y.getFullYear() + 1); return d >= t && d <= y; };
+
+// Поля фильтров: compact — строка из трёх частых, остальные — в «Все фильтры»
+const FIELDS = {
+  ls: [
+    { k:'form', label:'Лекарственная форма', all:'Все формы', compact:true, get:(r) => r.form, chip:'' },
+    { k:'country', label:'Страна производителя', all:'Все страны', compact:true, search:true, get:(r) => r.country, chip:'Страна: ' },
+    { k:'state', label:'Состояние РУ', all:'Все состояния', compact:true, opts:STATES_DEF, get:(r) => r.state },
+    { k:'atc', label:'Код АТХ', type:'text', ph:'Например, L01EL02', chip:'АТХ: ' },
+    { k:'maker', label:'Производитель', all:'Все производители', search:true, get:(r) => r.maker, chip:'Производитель: ' },
+    { k:'holder', label:'Держатель РУ', all:'Все держатели', search:true, get:(r) => r.holder, chip:'Держатель РУ: ' },
+    { k:'action', label:'Вид регистрации', all:'Все виды', opts:ACTIONS, get:(r) => r.action, chip:'' },
+    { k:'rtype', label:'Процедура', all:'Все процедуры', opts:RTYPES, get:(r) => r.rtype, chip:'' },
+    { k:'cls', label:'Классификация ЛС', all:'Все классификации', get:(r) => r.cls, chip:'' },
+    { k:'date', label:'Дата регистрации', type:'date' },
+    { k:'valid', label:'Срок действия', all:'Любой', pairs:VALIDS, chip:'Срок действия: ' },
+  ],
+  mi: [
+    { k:'category', label:'Категория', all:'Все категории', compact:true, get:(r) => r.category, chip:'' },
+    { k:'safety', label:'Класс безопасности', all:'Все классы', compact:true, get:(r) => r.safety, fmt:(v) => 'Класс ' + v, chip:'' },
+    { k:'state', label:'Состояние РУ', all:'Все состояния', compact:true, opts:STATES_DEF, get:(r) => r.state },
+    { k:'maker', label:'Производитель', all:'Все производители', search:true, get:(r) => r.maker, chip:'Производитель: ' },
+    { k:'holder', label:'Уполномоченный представитель', all:'Все представители', search:true, get:(r) => r.holder, chip:'Представитель: ' },
+    { k:'country', label:'Страна производителя', all:'Все страны', search:true, get:(r) => r.country, chip:'Страна: ' },
+    { k:'action', label:'Вид регистрации', all:'Все виды', opts:ACTIONS, get:(r) => r.action, chip:'' },
+    { k:'rtype', label:'Процедура', all:'Все процедуры', opts:RTYPES, get:(r) => r.rtype, chip:'' },
+    { k:'sterile', label:'Стерильность', all:'Любая', opts:['Стерильно', 'Не стерильно'], get:sterileOf, chip:'' },
+    { k:'date', label:'Дата регистрации', type:'date' },
+    { k:'valid', label:'Срок действия', all:'Любой', pairs:VALIDS, chip:'Срок действия: ' },
+  ]
+};
+const FLAGS = { ls: [
+  { k:'gmp', label:'Наличие GMP', test:(r) => !!r.gmp },
+  { k:'rx', label:'Отпуск по рецепту', test:(r) => r.rx === 'По рецепту' },
+  { k:'dom', label:'Отечественное производство', test:(r) => r.country === 'Казахстан' },
+  { k:'gen', label:'Только генерики', test:(r) => !!r.generic },
+], mi: [] };
+const SEARCH = { ls:(r) => [r.name, r.nameKz, r.mnn, r.regNo], mi:(r) => [r.name, r.nameKz, r.regNo, r.maker] };
+const Q_PH = { ls:'Торговое наименование, МНН или № РУ', mi:'Наименование, № РУ или производитель' };
+const blankF = (kind) => {
+  const f = { q:'', from:'', to:'' };
+  FIELDS[kind].forEach((d) => { if(d.type !== 'date') f[d.k] = ''; });
+  FLAGS[kind].forEach((d) => { f[d.k] = false; });
+  f.state = 'Действующее';
+  return f;
+};
+
+// Столбцы таблицы: ширины на 1366 без горизонтальной прокрутки
+const COLS = {
+  ls: [
+    { k:'name', label:'Торговое наименование', w:'' },
+    { k:'form', label:'Форма и дозировка', w:'width:14%;', cw:1 },
+    { k:'maker', label:'Производитель', w:'width:14%;', cw:1 },
+    { k:'atc', label:'АТХ', w:'width:92px;', cls:'hide-l' },
+    { k:'regNo', label:'№ РУ', w:'width:158px;' },
+    { k:'dateReg', label:'Регистрация', w:'width:132px;' },
+    { k:'state', label:'Состояние', w:'width:180px;' },
+    { k:'', label:'Действие', w:'width:94px;', cls:'c-act' },
+  ],
+  mi: [
+    { k:'name', label:'Наименование', w:'' },
+    { k:'safety', label:'Класс', w:'width:92px;' },
+    { k:'maker', label:'Производитель', w:'width:14%;', cw:1 },
+    { k:'holder', label:'Уполномоченный представитель', w:'width:14%;', cw:1, cls:'hide-l' },
+    { k:'regNo', label:'№ РУ', w:'width:176px;' },
+    { k:'dateReg', label:'Регистрация', w:'width:132px;' },
+    { k:'state', label:'Состояние', w:'width:180px;' },
+    { k:'', label:'Действие', w:'width:94px;', cls:'c-act' },
+  ]
+};
+
+// Документ на листе: шапка, заголовок, состав
+const KZ_TITLE = {
+  'smpc':'Дәрілік препараттың жалпы сипаттамасы', 'pil':'Медициналық қолдану жөніндегі нұсқаулық (қосымша парақ)', 'ifu':'Медициналық бұйымды қолдану жөніндегі нұсқаулық'
+};
+const TOC = {
+  'smpc-RU':['Наименование лекарственного препарата','Качественный и количественный состав','Лекарственная форма','Клинические данные','Фармакологические свойства','Фармацевтические свойства','Держатель регистрационного удостоверения','Номер регистрационного удостоверения','Дата первичной регистрации','Дата пересмотра текста'],
+  'smpc-KZ':['Дәрілік препараттың атауы','Сапалық және сандық құрамы','Дәрілік түрі','Клиникалық деректер','Фармакологиялық қасиеттері','Фармацевтикалық қасиеттері','Тіркеу куәлігінің ұстаушысы','Тіркеу куәлігінің нөмірі','Алғашқы тіркеу күні','Мәтінді қайта қарау күні'],
+  'pil-RU':['Торговое наименование','Международное непатентованное название','Лекарственная форма, дозировка','Фармакотерапевтическая группа','Показания к применению','Перечень сведений, необходимых до начала применения','Необходимые инструкции по применению','Описание нежелательных реакций','Дополнительные сведения','Сведения о производителе'],
+  'pil-KZ':['Саудалық атауы','Халықаралық патенттелмеген атауы','Дәрілік түрі, дозалануы','Фармакотерапиялық тобы','Қолданылуы','Қолдануды бастағанға дейін қажетті мәліметтер тізбесі','Қолдану жөніндегі нұсқаулар','Жағымсыз реакциялардың сипаттамасы','Қосымша мәліметтер','Өндіруші туралы мәліметтер'],
+  'ifu-RU':['Наименование медицинского изделия','Назначение','Описание и состав','Показания и противопоказания','Порядок применения','Меры предосторожности','Условия хранения и транспортировки','Сведения о производителе'],
+  'ifu-KZ':['Медициналық бұйымның атауы','Мақсаты','Сипаттамасы мен құрамы','Көрсетілімдері мен қарсы көрсетілімдері','Қолдану тәртібі','Сақтық шаралары','Сақтау және тасымалдау шарттары','Өндіруші туралы мәліметтер'],
+};
+
+const readScn = () => { try { const v = sessionStorage.getItem(SCN_KEY); return ['ok','loading','empty','down'].includes(v) ? v : 'ok'; } catch(e){ return 'ok'; } };
+const parseHash = () => {
+  const h = (location.hash || '').replace(/^#/, '');
+  if(h.indexOf('ru=') === 0){ let n = h.slice(3); try { n = decodeURIComponent(n); } catch(e){} return { ru:n }; }
+  return { kind: h === 'mi' ? 'mi' : h === 'ls' ? 'ls' : '' };
+};
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.qRef = React.createRef();
+    const h = parseHash();
+    this.state = {
+      kind: h.kind || 'ls', f:{ ls:blankF('ls'), mi:blankF('mi') }, qDraft:{ ls:'', mi:'' }, bad:{},
+      sort:{ ls:{ k:'dateReg', dir:'desc' }, mi:{ k:'dateReg', dir:'desc' } }, page:1, per:10,
+      dd:'', mq:'', cal:null, adv:false, card:null, secs:{}, printAll:false, view:null,
+      toast:'', toastBad:false, ready:!!(window.mpGr && window.mpGr.ready), scn:readScn(), retrying:false, ppOpen:false, tick:0,
+    };
+    this._pendingRu = h.ru || '';
+  }
+  componentDidMount(){
+    this._ready = () => { this.setState({ ready:true, tick:Date.now() }); this.openPending(); };
+    this._chg = () => this.setState({ tick:Date.now() });
+    this._home = () => this.setState({ tick:Date.now() });
+    window.addEventListener('mp-gr-ready', this._ready);
+    window.addEventListener('mp-gr-change', this._chg);
+    window.addEventListener('mp-home-ready', this._home);
+    this._hash = () => {
+      const h = parseHash();
+      if(h.ru){ this._pendingRu = h.ru; this.openPending(); }
+      else { if(this.state.card) this.closeCard(true); if(h.kind && h.kind !== this.state.kind) this.setKind(h.kind, true); }
+    };
+    window.addEventListener('hashchange', this._hash);
+    this._key = (e) => {
+      if(e.key !== 'Escape') return;
+      const s = this.state;
+      if(s.dd || s.cal){ e.preventDefault(); this.setState({ dd:'', cal:null, mq:'' }); }
+      else if(s.view){ e.preventDefault(); this.setState({ view:null }); }
+      else if(s.card){ e.preventDefault(); this.closeCard(); }
+    };
+    document.addEventListener('keydown', this._key);
+    this._after = () => { if(this.state.printAll) this.setState({ printAll:false }); };
+    window.addEventListener('afterprint', this._after);
+    if(window.mpGr && window.mpGr.ready){ this.setState({ ready:true }); this.openPending(); }
+  }
+  componentWillUnmount(){
+    window.removeEventListener('mp-gr-ready', this._ready); window.removeEventListener('mp-gr-change', this._chg); window.removeEventListener('mp-home-ready', this._home);
+    window.removeEventListener('hashchange', this._hash); document.removeEventListener('keydown', this._key); window.removeEventListener('afterprint', this._after);
+    clearTimeout(this._qt); clearTimeout(this._tt); clearTimeout(this._rt);
+    if(this._dlgOpen) this.lock(false);
+  }
+  componentDidUpdate(){ this.syncDialog(); }
+
+  // Окно: страница под ним не прокручивается, фокус — в окно, после закрытия — туда, откуда открыли (как EpzView)
+  lock(on){
+    try { document.documentElement.style.overflow = on ? 'hidden' : ''; document.body.style.overflow = on ? 'hidden' : ''; } catch(e){}
+  }
+  syncDialog(){
+    const open = !!this.state.card;
+    if(open !== !!this._dlgOpen){
+      this._dlgOpen = open;
+      if(open){ this._ret = this._ret || document.activeElement; this.lock(true); setTimeout(() => { const d = document.querySelector('.gr-dlg:not(.gr-vw)'); if(d) d.focus(); }, 0); }
+      else { this.lock(false); const r = this._ret; this._ret = null; if(r && r.focus && document.contains(r)) try { r.focus(); } catch(e){} }
+    }
+    const vw = !!this.state.view;
+    if(vw !== !!this._vwOpen){
+      this._vwOpen = vw;
+      if(vw){ this._vRet = document.activeElement; setTimeout(() => { const d = document.querySelector('.gr-vw'); if(d) d.focus(); }, 0); }
+      else { const r = this._vRet; this._vRet = null; if(r && r.focus && document.contains(r)) try { r.focus(); } catch(e){} }
+    }
+  }
+
+  setHash(h){ try { history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); } catch(e){} }
+  openPending(){
+    const n = this._pendingRu; if(!n || !window.mpGr || !window.mpGr.ready) return;
+    this._pendingRu = '';
+    const hit = window.mpGr.find(n);
+    if(!hit){ this.flash('Запись недоступна для просмотра. Обновите данные и повторите попытку.', true); this.setHash(this.state.kind); return; }
+    this.setState({ kind:hit.kind });
+    this.openCard(hit.kind, hit.rec.regNo);
+  }
+  openCard(kind, regNo, e){
+    if(e){ e.preventDefault(); e.stopPropagation(); }
+    this._ret = document.activeElement;
+    this.setState({ card:{ kind, regNo }, secs:{ main:true, docs:true }, dd:'', cal:null, view:null });
+    this.setHash('ru=' + encodeURIComponent(regNo));
+  }
+  closeCard(fromHash){
+    this.setState({ card:null, view:null, printAll:false });
+    if(!fromHash) this.setHash(this.state.kind);
+  }
+  setKind(kind, fromHash){
+    if(kind === this.state.kind) return;
+    this.setState({ kind, page:1, dd:'', cal:null, mq:'' });
+    if(!fromHash) this.setHash(kind);
+  }
+  flash(t, bad){ clearTimeout(this._tt); this.setState({ toast:t, toastBad:!!bad }); this._tt = setTimeout(() => this.setState({ toast:'' }), 3000); }
+  setF(patch){
+    const s = this.state, k = s.kind;
+    this.setState({ f:{ ...s.f, [k]:{ ...s.f[k], ...patch } }, page:1, dd:'', cal:null, mq:'' });
+  }
+  setScn(v){ try { sessionStorage.setItem(SCN_KEY, v); } catch(e){} this.setState({ scn:v, retrying:false, page:1 }); }
+
+  match(r, f, kind){
+    const q = norm(f.q).trim();
+    if(q){ const hay = norm(SEARCH[kind](r).join(' ')); const hayN = hay.replace(/[\s-]/g, ''); if(!q.split(/\s+/).every((w) => hay.includes(w) || hayN.includes(w.replace(/-/g, '')))) return false; }
+    for(const d of FIELDS[kind]){
+      const v = f[d.k];
+      if(d.type === 'date'){
+        const k = dkey(r.dateReg), a = parseD(f.from) ? dkey(f.from) : '', b = parseD(f.to) ? dkey(f.to) : '';
+        if(a && k < a) return false; if(b && k > b) return false;
+        continue;
+      }
+      if(!v) continue;
+      if(d.type === 'text'){ if(norm(r[d.k]).indexOf(norm(v).trim()) !== 0) return false; continue; }
+      if(d.k === 'valid'){
+        if(v === 'perm' && r.valid !== 'Бессрочно') return false;
+        if(v === 'term' && r.valid === 'Бессрочно') return false;
+        if(v === 'soon' && !soon(r.valid)) return false;
+        continue;
+      }
+      if(d.get(r) !== v) return false;
+    }
+    for(const x of FLAGS[kind]) if(f[x.k] && !x.test(r)) return false;
+    return true;
+  }
+  sortList(list, kind){
+    const { k, dir } = this.state.sort[kind], m = dir === 'asc' ? 1 : -1;
+    const val = (r) => k === 'dateReg' ? dkey(r.dateReg) : k === 'state' ? String(STATES_DEF.indexOf(r.state)) : String(r[k] || '');
+    return list.slice().sort((a, b) => { const x = val(a), y = val(b); const c = k === 'dateReg' || k === 'state' ? (x < y ? -1 : x > y ? 1 : 0) : x.localeCompare(y, 'ru'); return c * m || a.name.localeCompare(b.name, 'ru'); });
+  }
+
+  download(){ this.flash('Файл сохранён в «Загрузки»'); }
+  share(regNo){
+    const url = location.origin + location.pathname + '#ru=' + encodeURIComponent(regNo);
+    const ok = () => this.flash('Ссылка на карточку скопирована');
+    const fallback = () => { try { const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } catch(e){} ok(); };
+    try { if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(ok, fallback); else fallback(); } catch(e){ fallback(); }
+  }
+  print(){ this.setState({ printAll:true }); setTimeout(() => { try { window.print(); } catch(e){} setTimeout(() => this.setState({ printAll:false }), 300); }, 60); }
+
+  // Лист документа для просмотра
+  paper(kind, rec, doc, lang){
+    const base = doc.id.split(':').pop().replace(/-(ru|kz)$/, '');
+    const kz = lang === 'KZ', ls = kind === 'ls';
+    const org = kz ? 'Қазақстан Республикасы Денсаулық сақтау министрлігі' : 'Министерство здравоохранения Республики Казахстан';
+    const nm = kz ? (rec.nameKz || rec.name) : rec.name;
+    const what = ls ? rec.name + ' (' + rec.mnn + '), ' + String(rec.form).toLowerCase() + ' ' + rec.dose : rec.name;
+    const dec = String(rec.decision || '');
+    if(base === 'ru'){
+      const rows = ls ? [
+        ['Торговое наименование', rec.name], ['МНН', rec.mnn], ['Лекарственная форма, дозировка', rec.form + ', ' + rec.dose], ['Код АТХ', rec.atc],
+        ['Держатель регистрационного удостоверения', rec.holder], ['Производитель', rec.maker + ', ' + rec.country], ['Нормативный документ', rec.nd],
+        ['Дата регистрации', rec.dateReg], ['Срок действия', rec.valid === 'Бессрочно' ? 'Бессрочно' : 'до ' + rec.valid], ['Основание', 'Приказ ' + dec],
+      ] : [
+        ['Наименование', rec.name], ['Класс безопасности', rec.safety], ['Код номенклатуры', rec.code], ['Назначение', rec.purpose],
+        ['Уполномоченный представитель', rec.holder], ['Производитель', rec.maker + ', ' + rec.country],
+        ['Дата регистрации', rec.dateReg], ['Срок действия', rec.valid === 'Бессрочно' ? 'Бессрочно' : 'до ' + rec.valid], ['Основание', 'Приказ ' + dec],
+      ];
+      return { org, head:'Регистрационное удостоверение', sub:'№ ' + rec.regNo, rows:rows.map(([k, v]) => ({ k, v:v || '—' })), text:[], toc:[], sigL:'Руководитель', sigR:'Подписано ЭЦП' };
+    }
+    if(base === 'order'){
+      return { org, head:'Приказ ' + dec, sub:'О государственной регистрации ' + (ls ? 'лекарственного средства' : 'медицинского изделия'), rows:[], toc:[],
+        text:[
+          'В соответствии с Кодексом Республики Казахстан «О здоровье народа и системе здравоохранения» и на основании заключения экспертизы ПРИКАЗЫВАЮ:',
+          '1. Зарегистрировать ' + (ls ? 'лекарственное средство ' : 'медицинское изделие ') + '«' + what + '», производитель ' + rec.maker + ' (' + rec.country + '), и выдать регистрационное удостоверение № ' + rec.regNo + (rec.valid === 'Бессрочно' ? ' бессрочно.' : ' сроком до ' + rec.valid + '.'),
+          '2. Внести сведения в Государственный реестр лекарственных средств и медицинских изделий.',
+        ], sigL:'Руководитель', sigR:'Подписано ЭЦП' };
+    }
+    const tocKey = base + '-' + (kz ? 'KZ' : 'RU');
+    const head = kz ? (KZ_TITLE[base] || doc.title) : doc.title.replace(/\s*\(ОХЛП\)$/, '').replace(/\s*\(листок-вкладыш\)$/, '');
+    return { org, head, sub:'«' + nm + '»' + (ls ? ' (' + rec.mnn + ')' : ''), rows:[], text:[], toc:TOC[tocKey] || [], sigL:'', sigR:'' };
+  }
+
+  renderVals(){
+    const s = this.state, G = window.mpGr, kind = s.kind, f = s.f[kind];
+    const ready = !!(G && G.ready);
+    const loading = !ready || s.scn === 'loading' || s.retrying;
+    const down = ready && s.scn === 'down' && !s.retrying;
+    const all = ready ? G.list(kind) : [];
+    const totals = ready ? { ls:G.list('ls').length, mi:G.list('mi').length } : { ls:0, mi:0 };
+    const found = s.scn === 'empty' ? [] : this.sortList(all.filter((r) => this.match(r, f, kind)), kind);
+    const N = found.length, per = s.per, pagesN = Math.max(1, Math.ceil(N / per)), page = Math.min(s.page, pagesN);
+    const from = (page - 1) * per, slice = found.slice(from, from + per);
+    const homeHref = (() => { try { return localStorage.getItem('mp-home-page') || 'Главная J - Итоговый.dc.html'; } catch(e){ return 'Главная J - Итоговый.dc.html'; } })();
+
+    // ——— выпадающие списки ———
+    const dd = (id) => () => this.setState({ dd: s.dd === id ? '' : id, mq:'', cal:null });
+    const ddField = (d, compactRow) => {
+      const v = f[d.k];
+      let opts = d.pairs ? d.pairs.map(([id, label]) => ({ id, label })) : (d.opts || uniq(all.map(d.get))).map((x) => ({ id:x, label: d.fmt ? d.fmt(x) : x }));
+      if(d.k === 'safety') opts = opts.sort((a, b) => a.id.localeCompare(b.id, 'ru'));
+      const q = norm(s.mq).trim();
+      const shown = d.search && q ? opts.filter((o) => norm(o.label).includes(q)) : opts;
+      const cur = opts.find((o) => o.id === v);
+      const options = [{ id:'', label:d.all }, ...shown].filter((o) => !(q && !o.id)).map((o) => ({ label:o.label, on: v === o.id ? 'true' : 'false', onClick: () => this.setF({ [d.k]:o.id }) }));
+      return { isDd:true, isText:false, isDate:false, k:d.k, label:d.label, lid:'gr-f-' + kind + '-' + d.k, value: cur ? cur.label : d.all,
+        cls:'gr-sel' + (v ? ' set' : ''), open: s.dd === d.k ? 'true' : 'false', show: s.dd === d.k, onToggle: dd(d.k),
+        hasSearch: !!d.search, options, none: options.length === 0, menuCls:'gr-menu' + (d.k === 'state' && compactRow ? ' r' : '') };
+    };
+    const compact = FIELDS[kind].filter((d) => d.compact).map((d) => ddField(d, true));
+
+    // календарь
+    const calOf = () => {
+      const c = s.cal; if(!c) return { title:'', dow:DOW, days:[], prev:null, next:null, prevY:null, nextY:null };
+      const base = new Date(c.y, c.m, 1), first = (base.getDay() + 6) % 7, dim = new Date(c.y, c.m + 1, 0).getDate();
+      const a = parseD(f.from), b = parseD(f.to), sel = parseD(f[c.k]), t0 = today0();
+      const days = [];
+      for(let i = 0; i < first; i++) days.push({ n:'', cls:'gr-day nil', on:'false', ti:'-1', aria:'', onClick:null });
+      for(let d = 1; d <= dim; d++){
+        const dt = new Date(c.y, c.m, d), on = sel && +sel === +dt, rng = a && b && dt > a && dt < b;
+        days.push({ n:String(d), on: on ? 'true' : 'false', ti:'0', aria:fmt(dt), cls:'gr-day' + (on ? ' on' : rng ? ' rng' : '') + (+dt === +t0 ? ' now' : ''),
+          onClick: () => { const patch = { [c.k]:fmt(dt) }; const o = c.k === 'from' ? parseD(f.to) : parseD(f.from);
+            if(o && (c.k === 'from' ? dt > o : dt < o)){ patch.from = c.k === 'from' ? fmt(o) : fmt(dt); patch.to = c.k === 'from' ? fmt(dt) : fmt(o); }
+            this.setState({ bad:{ ...s.bad, [c.k]:false } }); this.setF(patch); } });
+      }
+      const mv = (dm) => () => { const d = new Date(c.y, c.m + dm, 1); this.setState({ cal:{ ...c, y:d.getFullYear(), m:d.getMonth() } }); };
+      return { title: MONTHS_N[c.m] + ' ' + c.y, dow:DOW, days, prev:mv(-1), next:mv(1), prevY:mv(-12), nextY:mv(12) };
+    };
+    const dateField = (d) => ({ isDd:false, isText:false, isDate:true, k:d.k, label:d.label, lid:'gr-f-' + kind + '-date',
+      dates: ['from', 'to'].map((k, i) => {
+        const val = f[k], bad = !!s.bad[k], open = !!(s.cal && s.cal.k === k);
+        return { dash: i === 1, value:val, ph: i ? 'по' : 'с', aria: d.label + (i ? ' по' : ' с'), pickAria: d.label + (i ? ' по' : ' с') + ': выбрать в календаре',
+          cls:'gr-inp' + (parseD(val) ? ' set' : ''), invalid: bad ? 'true' : 'false', open: open ? 'true' : 'false', show: open, calCls:'gr-cal' + (i ? ' r' : ''),
+          onChange: (e) => { const m = maskD(e.target.value); this.setState({ bad:{ ...s.bad, [k]:false } }); this.setF({ [k]:m }); },
+          onBlur: () => { const v = this.state.f[kind][k]; this.setState({ bad:{ ...this.state.bad, [k]: !!v && !parseD(v) } }); },
+          pick: () => { if(open){ this.setState({ cal:null }); return; } const cur = parseD(val) || parseD(i ? f.from : f.to) || today0(); this.setState({ dd:'', mq:'', cal:{ k, y:cur.getFullYear(), m:cur.getMonth() } }); } };
+      }) });
+    const adv = FIELDS[kind].filter((d) => !d.compact).map((d) => d.type === 'date' ? dateField(d) : d.type === 'text'
+      ? { isDd:false, isText:true, isDate:false, k:d.k, label:d.label, lid:'gr-f-' + kind + '-' + d.k, value:f[d.k], ph:d.ph, cls:'gr-inp' + (f[d.k] ? ' set' : ''),
+          onChange: (e) => this.setF({ [d.k]: e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 7) }) }
+      : ddField(d, false));
+    const flags = FLAGS[kind].map((x) => ({ label:x.label, on: f[x.k] ? 'true' : 'false', onClick: () => this.setF({ [x.k]: !f[x.k] }) }));
+
+    // активные фильтры: чипы (поиск виден в поле — не дублируется)
+    const chips = [];
+    FIELDS[kind].forEach((d) => {
+      if(d.type === 'date'){
+        const a = parseD(f.from) ? f.from : '', b = parseD(f.to) ? f.to : '';
+        if(a || b) chips.push({ label:'Дата регистрации: ' + (a && b ? a + ' – ' + b : a ? 'с ' + a : 'по ' + b), drop:{ from:'', to:'' }, adv:true });
+        return;
+      }
+      const v = f[d.k]; if(!v) return;
+      let label;
+      if(d.k === 'state') label = v === 'Действующее' ? 'Только действующие' : 'Состояние: ' + v;
+      else if(d.pairs) label = d.chip + ((d.pairs.find((p) => p[0] === v) || [])[1] || v);
+      else label = (d.chip || '') + (d.fmt ? d.fmt(v) : v);
+      chips.push({ label, drop:{ [d.k]:'' }, adv: !d.compact });
+    });
+    FLAGS[kind].forEach((x) => { if(f[x.k]) chips.push({ label:x.label, drop:{ [x.k]:false }, adv:true }); });
+    const advN = chips.filter((c) => c.adv).length;
+    const resetAll = () => { this.setState({ qDraft:{ ...s.qDraft, [kind]:'' }, bad:{} }); this.setF({ ...blankF(kind), state:'', q:'' }); };
+
+    // ——— таблица ———
+    const srt = s.sort[kind];
+    const cols = COLS[kind].map((c) => {
+      const on = c.k && srt.k === c.k;
+      return { label:c.label, w:c.w, cls:(c.cls || '') + (c.cw ? ' c-w' : '') + (c.k === 'state' ? ' c-st' : ''), sortable: !!c.k, plain: !c.k, on: on ? 'true' : 'false',
+        icon: on ? (srt.dir === 'asc' ? 'ri-arrow-up-line' : 'ri-arrow-down-line') : 'ri-arrow-up-down-line',
+        ariaSort: on ? (srt.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+        sortAria: c.label + ': сортировать' + (on && srt.dir === 'asc' ? ' по убыванию' : ' по возрастанию'),
+        onSort: () => this.setState({ sort:{ ...s.sort, [kind]:{ k:c.k, dir: on ? (srt.dir === 'asc' ? 'desc' : 'asc') : (c.k === 'dateReg' ? 'desc' : 'asc') } }, page:1 }) };
+    });
+    const rows = slice.map((r) => {
+      const open = (e) => this.openCard(kind, r.regNo, e);
+      return { ...r, stCls:'gr-st ' + G.tone(r.state), validTxt:validTxt(r.valid), safetyTxt:'Класс ' + r.safety,
+        href:'#ru=' + encodeURIComponent(r.regNo), onOpen:open, onKey:(e) => { if(e.key === 'Enter' || e.key === ' '){ open(e); } },
+        aria: r.name + ', ' + r.regNo + ', ' + r.state, eyeAria:'Открыть карточку: ' + r.name };
+    });
+    const pages = [];
+    const pushN = (n) => pages.push({ num:true, gap:false, n:String(n), cur: n === page ? 'page' : 'false', aria:'Страница ' + n, onClick: () => this.setState({ page:n }) });
+    if(pagesN <= 7){ for(let i = 1; i <= pagesN; i++) pushN(i); }
+    else { const set = [...new Set([1, pagesN, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pagesN))].sort((a, b) => a - b); set.forEach((n, i) => { if(i && n - set[i - 1] > 1) pages.push({ num:false, gap:true }); pushN(n); }); }
+
+    // ——— карточка РУ ———
+    const cr = s.card && ready ? G.get(s.card.kind, s.card.regNo) : null;
+    const ck = s.card ? s.card.kind : kind;
+    let c = { icon:'', name:'', sub:'', stCls:'', state:'', regNo:'', dateReg:'', validTxt:'' }, secs = [];
+    if(cr){
+      const isLs = ck === 'ls';
+      c = { icon: isLs ? 'ri-capsule-line' : 'ri-stethoscope-line', name:cr.name, sub:(isLs ? 'Лекарственное средство · ' + cr.mnn : 'Медицинское изделие · ' + cr.category),
+        stCls:'gr-st ' + G.tone(cr.state), state:cr.state, regNo:cr.regNo, dateReg:cr.dateReg, validTxt: cr.valid === 'Бессрочно' ? 'Бессрочно' : 'до ' + cr.valid };
+      const kv = (title, icon, id, list) => ({ id, title, icon, isKv:true, fields:list.filter((x) => x[1] !== undefined).map(([label, value, w]) => ({ label, value:value || '—', cls: w ? 'w2' : '' })) });
+      const tbl = (title, icon, id, cols, data) => ({ id, title, icon, isTbl: !!(data && data.length), isEmpty: !(data && data.length), cols, rows:data || [], n:(data || []).length });
+      const docsAll = G.docs(ck, cr, 'public');
+      const groups = [];
+      docsAll.forEach((d) => { const key = d.title; let g = groups.find((x) => x.title === key); if(!g){ g = { title:key, items:[] }; groups.push(g); } g.items.push(d); });
+      const docs = groups.map((g) => {
+        const bi = g.items.length > 1 || !!g.items[0].lang;
+        return { title:g.title,
+          meta: 'PDF · ' + g.items.map((d) => (bi && d.lang ? d.lang + ' ' : '') + d.size).join(' · '),
+          dls: g.items.map((d) => ({ label: bi && d.lang ? d.lang : 'Скачать', onClick: () => this.download(),
+            aria:'Скачать: ' + g.title + (d.lang ? ', ' + (d.lang === 'KZ' ? 'на казахском языке' : 'на русском языке') : '') + ', PDF, ' + d.size,
+            tip: (d.lang ? (d.lang === 'KZ' ? 'На казахском языке' : 'На русском языке') + ' · ' : '') + 'PDF, ' + d.size })),
+          onView: () => this.setState({ view:{ title:g.title, ids:g.items.map((d) => d.id), lang:g.items[0].lang || '' } }),
+          viewAria:'Открыть для просмотра: ' + g.title };
+      });
+      const docSec = { id:'docs', title:'Документы', icon:'ri-folder-open-line', isDocs:true, docs, n:docs.length, isEmpty: !docs.length };
+      if(isLs){
+        secs = [
+          kv('Основные сведения', 'ri-capsule-line', 'main', [
+            ['Торговое наименование (KZ)', cr.nameKz], ['Лекарственная форма', cr.form], ['Дозировка', cr.dose], ['Код АТХ', cr.atc],
+            ['Классификация', cr.cls], ['Условия отпуска', cr.rx], ['Срок хранения', cr.shelf], ['Условия хранения', cr.storage],
+          ]),
+          docSec,
+          kv('Регистрация', 'ri-file-list-3-line', 'reg', [
+            ['Вид регистрации', cr.action], ['Процедура', cr.rtype], ['Приказ (решение)', cr.decision], ['Нормативный документ', cr.nd], ['Держатель РУ', cr.holder, true],
+          ]),
+          { id:'signs', title:'Признаки', icon:'ri-checkbox-multiple-line', isYn:true, items:[
+            ['GMP', cr.gmp], ['Генерик', cr.generic], ['Контрольный список', cr.control], ['Торговая марка', cr.tm], ['Патент', cr.patent],
+          ].map(([label, v]) => ({ label, value: v ? 'Да' : 'Нет', cls: v ? 'y' : 'n', icon: v ? 'ri-checkbox-circle-fill' : 'ri-close-circle-line' })) },
+          tbl('Состав', 'ri-flask-line', 'comp', ['Вещество', 'Роль', 'Количество', 'Единица измерения'], cr.composition),
+          tbl('Упаковки', 'ri-box-3-line', 'pack', ['Первичная упаковка', 'Вторичная упаковка', 'Количество в упаковке', 'Штрих-код'], cr.packs),
+          tbl('Производители', 'ri-building-2-line', 'makers', ['Наименование', 'Стадия производства', 'Страна', 'Адрес'], cr.makers),
+        ];
+      } else {
+        secs = [
+          kv('Основные сведения', 'ri-stethoscope-line', 'main', [
+            ['Наименование (KZ)', cr.nameKz, true], ['Класс безопасности', cr.safety], ['Код номенклатуры', cr.code],
+            ['Назначение', cr.purpose, true], ['Срок службы', cr.shelf], ['Стерильность', cr.sterile],
+            ['Условия хранения', cr.storage, true], ['Наличие программного обеспечения', cr.software, true],
+          ]),
+          docSec,
+          kv('Регистрация', 'ri-file-list-3-line', 'reg', [
+            ['Вид регистрации', cr.action], ['Процедура', cr.rtype], ['Приказ (решение)', cr.decision], ['Уполномоченный представитель', cr.holder],
+          ]),
+          tbl('Производители', 'ri-building-2-line', 'makers', ['Наименование', 'Стадия производства', 'Страна', 'Адрес'], cr.makers),
+          tbl('Варианты исполнения', 'ri-shapes-line', 'variants', ['Наименование варианта', 'Артикул', 'Типоразмер', 'Комплектация'], cr.variants),
+        ];
+        if(cr.parts && cr.parts.length) secs.push(tbl('Составные части', 'ri-puzzle-line', 'parts', ['Наименование', 'Артикул', 'Количество', 'Назначение'], cr.parts));
+      }
+      secs = secs.map((x) => {
+        const open = s.printAll || !!s.secs[x.id];
+        return { isKv:false, isYn:false, isTbl:false, isDocs:false, isEmpty:false, fields:[], items:[], cols:[], rows:[], docs:[], ...x,
+          hasN: x.n !== undefined && x.n > 0, n:String(x.n || ''), open: open ? 'true' : 'false', show:open,
+          onToggle: () => this.setState({ secs:{ ...this.state.secs, [x.id]: !this.state.secs[x.id] } }) };
+      });
+    }
+
+    // ——— просмотр документа ———
+    let v = { title:'', meta:'', bi:false, langs:[], onDl:null, org:'', head:'', sub:'', rows:[], text:[], toc:[], hasRows:false, hasText:false, hasToc:false, hasSig:false, sigL:'', sigR:'' };
+    if(s.view && cr){
+      const docsAll = G.docs(ck, cr, 'public'), items = s.view.ids.map((id) => docsAll.find((d) => d.id === id)).filter(Boolean);
+      const doc = items.find((d) => (d.lang || '') === s.view.lang) || items[0];
+      if(doc){
+        const p = this.paper(ck, cr, doc, doc.lang);
+        v = { ...v, ...p, title:s.view.title, meta:(doc.lang ? (doc.lang === 'KZ' ? 'Казахский язык' : 'Русский язык') + ' · ' : '') + 'PDF, ' + doc.size,
+          bi: items.length > 1, langs: items.map((d) => ({ label:d.lang, on: d.id === doc.id ? 'true' : 'false', aria: d.lang === 'KZ' ? 'На казахском языке' : 'На русском языке',
+            onClick: () => this.setState({ view:{ ...s.view, lang:d.lang } }) })),
+          onDl: () => this.download(), hasRows: p.rows.length > 0, hasText: p.text.length > 0, hasToc: p.toc.length > 0, hasSig: !!p.sigL };
+      }
+    }
+
+    const scns = [['ok', 'Данные', 'ri-database-2-line'], ['loading', 'Загрузка', 'ri-loader-4-line'], ['empty', 'Ничего не найдено', 'ri-file-search-line'], ['down', 'Сервис недоступен', 'ri-cloud-off-line']]
+      .map(([id, label, icon]) => ({ label, icon, on: s.scn === id ? 'true' : 'false', onClick: () => this.setScn(id) }));
+    const upd = ready ? G.updatedAt() : '';
+
+    return {
+      homeHref, hasUpd: !!upd && !down, updatedAt:upd, srcTip:SRC,
+      exportXls: () => this.flash('Файл сохранён в «Загрузки»'), xlsOff: loading || down || !N,
+      xlsTip: loading || down ? 'Выгрузка недоступна' : 'Текущий список: ' + N + ' ' + plural(N, 'запись', 'записи', 'записей'),
+      kinds: [['ls', 'Лекарственные средства', 'ri-capsule-line'], ['mi', 'Медицинские изделия', 'ri-stethoscope-line']].map(([id, label, icon]) => ({ label, icon,
+        on: kind === id ? 'true' : 'false', hasN: ready && !down && s.scn !== 'loading', n:String(totals[id]), onClick: () => this.setKind(id) })),
+      qRef:this.qRef, qDraft:s.qDraft[kind], qPh:Q_PH[kind], hasQ: !!s.qDraft[kind],
+      onQ: (e) => { const val = e.target.value; this.setState({ qDraft:{ ...this.state.qDraft, [kind]:val } }); clearTimeout(this._qt); this._qt = setTimeout(() => this.setF({ q:val }), 280); },
+      onQKey: (e) => { if(e.key === 'Enter'){ e.preventDefault(); clearTimeout(this._qt); this.setF({ q:this.state.qDraft[kind] }); } },
+      clearQ: () => { clearTimeout(this._qt); this.setState({ qDraft:{ ...s.qDraft, [kind]:'' } }); this.setF({ q:'' }); const i = this.qRef.current; if(i) i.focus(); },
+      compact, adv, flags, hasFlags: flags.length > 0, mq:s.mq, onMq: (e) => this.setState({ mq:e.target.value }), cal:calOf(),
+      advOpen: s.adv ? 'true' : 'false', advShow:s.adv, toggleAdv: () => this.setState({ adv:!s.adv, dd:'', cal:null }),
+      hasAdvN: advN > 0, advN:String(advN),
+      // чипы — только для фильтров из «Все фильтры»: значение компактного фильтра уже видно в его поле (не дублируем)
+      chips: chips.filter((x) => x.adv).map((x) => ({ label:x.label, aria:'Снять фильтр: ' + x.label, onClick: () => this.setF(x.drop) })), hasChips: advN > 0, hasClear: advN > 0 && chips.length > 1,
+      resetAll, canReset: s.scn !== 'empty' && (chips.length > 0 || !!f.q),
+      closeAll: () => this.setState({ dd:'', cal:null, mq:'' }),
+
+      tblAria: kind === 'ls' ? 'Реестр лекарственных средств' : 'Реестр медицинских изделий', busy: loading ? 'true' : 'false',
+      showTable: ready && (loading || (!down && N > 0)), showSkel:loading, isLs: !loading && kind === 'ls', isMi: !loading && kind === 'mi',
+      cols, colN:String(cols.length), skel:[62, 48, 70, 54, 66, 44, 58, 50].map((w) => ({ w1:'width:' + w + '%;height:14px;' })), rows: loading ? [] : rows, skelRows: loading ? [0,1,2,3,4,5,6,7].map((i) => ({ w1:'width:' + [62, 48, 70, 54, 66, 44, 58, 50][i] + '%;height:14px;' })) : [],
+      lsRows: !loading && kind === 'ls' ? rows : [], miRows: !loading && kind === 'mi' ? rows : [],
+      showEmpty: !loading && !down && N === 0, showError:down,
+      showPager: !loading && !down && N > 0, shownFrom:String(N ? from + 1 : 0), shownTo:String(Math.min(N, from + per)), foundN:String(N),
+      multiPage: pagesN > 1, pages, prevOff: page <= 1, nextOff: page >= pagesN,
+      prevPage: () => this.setState({ page:Math.max(1, page - 1) }), nextPage: () => this.setState({ page:Math.min(pagesN, page + 1) }),
+      per:String(per), perOpen: s.dd === 'per' ? 'true' : 'false', perShow: s.dd === 'per', togglePer: dd('per'),
+      perOpts: PER_OPTS.map((n) => ({ label:String(n), on: n === per ? 'true' : 'false', onClick: () => this.setState({ per:n, page:1, dd:'' }) })),
+      retry: () => { this.setState({ retrying:true }); clearTimeout(this._rt); this._rt = setTimeout(() => this.setScn('ok'), 900); },
+
+      hasCard: !!cr, c, secs, stop: (e) => e.stopPropagation(), closeCard: () => this.closeCard(),
+      doPrint: () => this.print(), doShare: () => cr && this.share(cr.regNo),
+      hasView: !!(s.view && cr && v.title), v, closeView: () => this.setState({ view:null }),
+
+      hasToast: !!s.toast, toast:s.toast, toastCls:'gr-toast' + (s.toastBad ? ' bad' : ''), toastIcon: s.toastBad ? 'ri-error-warning-fill' : 'ri-checkbox-circle-fill',
+      ppOpen:s.ppOpen, ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line', ppToggle: () => this.setState({ ppOpen:!s.ppOpen }), scns,
+      ppReset: () => { if(G) G.reset(); this.setState({ f:{ ls:blankF('ls'), mi:blankF('mi') }, qDraft:{ ls:'', mi:'' }, bad:{}, page:1 }); this.flash('Демо-данные сброшены'); },
+    };
+  }
+}
+</script>
+</body></html>

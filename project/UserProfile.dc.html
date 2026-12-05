@@ -17,10 +17,11 @@
     • адрес организации — только просмотр (вместо адреса регистрации), замок с подсказкой;
     • фото — необязательное: окно «Изменение фото профиля» (как в меню кабинета гражданина).
   Подключение — в основной области страницы кабинета:
-    <dc-import name="UserProfile" cab="biz | nn | fk | ncels | head" hint-size="100%,640px"></dc-import>
+    <dc-import name="UserProfile" cab="biz | nn | fk | ncels | head | kf" hint-size="100%,640px"></dc-import>
   Проп h — размер заголовка под соседние страницы кабинета: md (18/500, по умолчанию), m (20/600), lg (24/600).
   Кто вошёл: biz / ncels / head — демо-пользователь кабинета (head — window.mpOrgRep.head()),
-  nn / fk — текущий сотрудник АРМ (window.mpArm.current(arm), переключатель «Работать от имени»).
+  nn / fk — текущий сотрудник АРМ (window.mpArm.current(arm), переключатель «Работать от имени»);
+  kf — сотрудник Комитета фармации в «АРМ КФ» (window.mpGr.STAFF, выбор — localStorage mp-arm-user-kf, иначе по mp-iin).
   Хранение (вместо сервера):
     localStorage mp-user-profile — { "<кабинет>[:<id сотрудника>]": { phone, email } }, нет записи — демо-значения;
     localStorage mp-user-photo:<кабинет>[:<id>] — фото (JPEG 400×400, data URL), событие window mp-user-photo-change
@@ -459,6 +460,7 @@ const ORG = {
   nn:    { bin:'110340017483', ru:'010000, г. Астана, район Есиль, ул. Мәңгілік Ел, 20, н. п. 3', kz:'010000, Астана қ., Есіл ауданы, Мәңгілік Ел көшесі, 20, 3-үй-жай' },
   fk:    { bin:'060140011846', ru:'010000, г. Астана, район Есиль, пр. Мәңгілік Ел, 8, административное здание «Дом министерств», подъезд 5', kz:'010000, Астана қ., Есіл ауданы, Мәңгілік Ел даңғылы, 8, «Министрліктер үйі» әкімшілік ғимараты, 5-кіреберіс' },
   ncels: { bin:'980240003251', ru:'010000, г. Астана, район Байконур, ул. А. Иманова, 13', kz:'010000, Астана қ., Байқоңыр ауданы, Ә. Иманов көшесі, 13' },
+  kf:    { bin:'170440027153', ru:'010000, г. Астана, район Есиль, пр. Мәңгілік Ел, 8, административное здание «Дом министерств», подъезд 5', kz:'010000, Астана қ., Есіл ауданы, Мәңгілік Ел даңғылы, 8, «Министрліктер үйі» әкімшілік ғимараты, 5-кіреберіс' },
   head:  { bin:'000140003818', ru:'020100, Акмолинская обл., Аккольский район, г. Акколь, ул. Нурмагамбетова, 98', kz:'020100, Ақмола обл., Ақкөл ауданы, Ақкөл қ., Нұрмағамбетов көшесі, 98' },
 };
 // Демо-пользователи кабинетов без своего справочника сотрудников
@@ -466,7 +468,7 @@ const DEMO = {
   biz:   { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', phone:'7015552418', email:'a.seitzhanova@astanagroup.kz' },
   ncels: { last:'Сейткали', first:'Асель', middle:'Бериковна', phone:'7019874512', email:'a.seitkali@ndda.kz' },
 };
-const DOMAIN = { nn:'nnczr.kz', fk:'dsm.gov.kz', head:'crb-akkol.kz' };
+const DOMAIN = { nn:'nnczr.kz', fk:'dsm.gov.kz', kf:'dsm.gov.kz', head:'crb-akkol.kz' };
 const LAT = { а:'a',ә:'a',б:'b',в:'v',г:'g',ғ:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'i',к:'k',қ:'k',л:'l',м:'m',н:'n',ң:'n',о:'o',ө:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ұ:'u',ү:'u',ф:'f',х:'kh',һ:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',і:'i',ь:'',э:'e',ю:'yu',я:'ya' };
 const lat = (s) => String(s || '').toLowerCase().split('').map(c => LAT[c] != null ? LAT[c] : (/[a-z0-9-]/.test(c) ? c : '')).join('');
 const splitFio = (fio) => { const p = String(fio || '').trim().split(/\s+/); return { last:p[0] || '', first:p[1] || '', middle:p.slice(2).join(' ') }; };
@@ -480,6 +482,15 @@ const whoAmI = (cab) => {
     if(!u) return null;
     return { key:cab + ':' + id, last:u.last, first:u.first, middle:u.middle,
       phone:'77' + String(u.iin || '').slice(-8), email:lat(u.first[0]) + '.' + lat(u.last) + '@' + DOMAIN[cab] };
+  }
+  if(cab === 'kf'){
+    const G = window.mpGr;
+    if(!G || !G.STAFF) return null;
+    let id = '', iin = '';
+    try { id = localStorage.getItem('mp-arm-user-kf') || ''; iin = localStorage.getItem('mp-iin') || ''; } catch(e){}
+    const u = G.STAFF.find(x => x.id === id) || G.STAFF.find(x => x.iin === iin) || G.STAFF[0];
+    const f = splitFio(u.fio);
+    return { key:'kf:' + u.id, ...f, phone:'77' + String(u.iin || '').slice(-8), email:lat(f.first[0]) + '.' + lat(f.last) + '@' + DOMAIN.kf };
   }
   if(cab === 'head'){
     const R = window.mpOrgRep;
@@ -561,7 +572,7 @@ class Component extends DCLogic {
       scn:readScn(), toast:'', live:'', ppOpen:false, flash:false,
       dlg:false, sel:null, z:1, x:0, y:0, dErr:null, drag:false, phSaving:false, prog:0 };
   }
-  cab(){ const c = (this.props || {}).cab; return ['biz', 'nn', 'fk', 'ncels', 'head'].indexOf(c) !== -1 ? c : 'biz'; }
+  cab(){ const c = (this.props || {}).cab; return ['biz', 'nn', 'fk', 'ncels', 'head', 'kf'].indexOf(c) !== -1 ? c : 'biz'; }
   // Кто вошёл и его контакты; у АРМ сотрудник меняется переключателем «Работать от имени»
   sync(){
     const me = whoAmI(this.cab());
@@ -572,7 +583,7 @@ class Component extends DCLogic {
   componentDidMount(){
     try { installTips(); } catch(e){}
     this._sync = () => this.sync();
-    ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', PHOTO_EVT].forEach(n => window.addEventListener(n, this._sync));
+    ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', 'mp-gr-ready', PHOTO_EVT].forEach(n => window.addEventListener(n, this._sync));
     this._lang = () => this.setState({ lang:readLang() });
     window.addEventListener('mp-lang-change', this._lang);
     this._storage = (e) => { if(e.key === 'mp-lang') this._lang(); else if(e.key === STORE || (e.key || '').indexOf(PHOTO) === 0) this.sync(); };
@@ -585,7 +596,7 @@ class Component extends DCLogic {
     window.addEventListener('beforeunload', this._unload);
   }
   componentWillUnmount(){
-    ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', PHOTO_EVT].forEach(n => window.removeEventListener(n, this._sync));
+    ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', 'mp-gr-ready', PHOTO_EVT].forEach(n => window.removeEventListener(n, this._sync));
     window.removeEventListener('mp-lang-change', this._lang);
     window.removeEventListener('storage', this._storage);
     window.removeEventListener('beforeunload', this._unload);
