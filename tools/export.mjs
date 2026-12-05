@@ -182,9 +182,9 @@ const GROUPS = [
   { title: 'Портал', desc: 'Публичная часть для граждан, бизнеса и медперсонала', icon: 'ri-government-line', pages: [
     'Портал Минздрава - Главная', 'Здоровье на каждом этапе жизни', 'Инструкции', 'Вход', 'Регистрация', 'Паспорт услуги', 'Каталог услуг', 'Медорганизации', 'ОСМС', 'Лекарства',
     'Заболевания', 'Вакцинация', 'Беременность', 'Здоровье детей', 'Экстренная помощь', 'Новости',
-    'Клинические протоколы', 'Отчётные формы', 'Присвоение категории', 'Государственные услуги' ] },
+    'Клинические протоколы', 'Присвоение категории', 'Государственные услуги' ] },
   { title: 'Статистическая отчётность', desc: 'Отчётные формы, журнал и администрирование назначений организациям', icon: 'ri-file-chart-line', pages: [
-    'Журнал отчётных форм', 'Администрирование отчётности', 'Профиль руководителя' ] },
+    'Отчётные формы', 'Паспорт формы', 'Таблица формы', 'Печатный бланк', 'Журнал отчётных форм', 'Администрирование отчётности', 'Профиль руководителя' ] },
   { title: 'Кабинет бизнеса · «Единое окно»', desc: 'Подача заявок на лекарственные средства и медицинские изделия', icon: 'ri-briefcase-4-line', pages: [
     'Кабинет бизнеса', 'Профиль пользователя', 'Мои заявки', 'Услуги', 'Паспорт услуги ЗОБ', 'Паспорт регистрации цены', 'Заявка на регистрацию цены', 'Паспорт услуги КНФ', 'Заявление КНФ',
     'Прочие услуги', 'Паспорт услуги ЕД', 'Паспорт услуги АЛО', 'Заявка ЕД', 'Карточка заявки ЕД', 'Карточка заявки',
@@ -195,7 +195,7 @@ const GROUPS = [
   { title: 'Компоненты', desc: 'Общие блоки и витрины компонентов дизайн-системы', icon: 'ri-shapes-line', pages: [
     'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'TileGrid', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'ChildEpzData', 'AttachData', 'CitizenBell',
     'HomeData', 'PortalHeader', 'PortalFooter', 'SearchBox', 'AiPanel', 'HomeFaq', 'HomeNews', 'Splash', 'ThemeKit', 'HomeArt', 'HomeBanners', 'HomeAssist',
-    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'UserProfile' ] },
+    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'UserProfile' ] },
 ];
 
 // «Что нового» на стартовой странице выгрузки — обновлять при каждой сборке для коллег

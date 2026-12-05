@@ -137,6 +137,10 @@ const tabs = data.map(t => ({
 | `mp-citizen-fio` (sessionStorage) | `long` — длинное ФИО демо-гражданина для проверки переноса | панель «Прототип» `Профиль гражданина` → `Header`, `CitizenNav` (событие `mp-citizen-change`) |
 | `mp-org-head` | `{ iin, fio, post, bin, org }` — вошёл первый руководитель медорганизации (профиль с `firstHead`) | `Вход` → `PortalHeader`, `OrgRepData`, страницы отчётности руководителя |
 | `mp-orgrep-db` | `{ v:2, forms:[id], assigns:[{ id, emp, role, forms, at }] }` — формы организации и назначения | `OrgRepData` (window.mpOrgRep) ↔ `Администрирование отчётности`, `OrgReportsNav` (событие `mp-orgrep-change`) |
+| `mp-repforms-db` | `{ v, items:{ '<форма>:<год>:<таблица>': экземпляр } }` — экземпляры таблиц статических форм 12, 17, 26: значения, статус, проверка, история | `RepFormsData` (window.mpRep) ↔ `Отчётные формы`, `Паспорт формы`, `Таблица формы`, `Печатный бланк` |
+| `mp-repforms-role` | `exec` / `head` — роль для показа (исполнитель / руководитель) | «Показ прототипа» страниц статических форм |
+| `mp-repforms-scn` (sessionStorage) | `{ list, pass, table, save, excel }` — состояния для показа (загрузка, ошибка, недоступна, сбой сохранения, сценарии Excel) | «Показ прототипа» страниц статических форм |
+| `mp-repforms-flash` (sessionStorage) | сообщение для следующей страницы (после удаления / создания отчёта) | `Таблица формы` → `Паспорт формы` |
 | `mp-orgrep-scn` (sessionStorage) | состояние для показа: `ok` / `loading` / `error` / `noEmp` / `saveErr` / `empty` | «Показ прототипа» на страницах отчётности руководителя |
 | `mp-epz-child-scn` (sessionStorage) | ответ сервиса ЭПЗ ребёнка в прототипе: `data` / `partial` / `empty` / `slow` / `error` / `denied` | `ЭПЗ ребёнка` (панель «Прототип») |
 | `mp-epz-child-flt` (sessionStorage) | `{ "<ИИН>:<подраздел>": { q, dd, page } }` — поиск, фильтры и страница реестров ЭПЗ ребёнка | `ЭПЗ ребёнка` |
