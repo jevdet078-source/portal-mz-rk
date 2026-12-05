@@ -37,6 +37,8 @@
   Подписание в Figma — системное окно NCALayer; здесь — общее окно EdSign, как в ЕД и КНФ.
   #ls / #mi — новая заявка; #ls-result / #mi-result — отправленная (перенаправляет в Карточка заявки.dc.html?n=000001&cat=ls|mi).
   Статус отправленной — localStorage['mp-price-<id>'] = pending | ok | no.
+  «Сохранить черновик» — остаёмся в мастере; черновик — localStorage['mp-price-draft-<id>'], строка в «Моих заявках»,
+  открывается как ?n=000001#ls|mi с тем же разделом и вводом.
 -->
 <x-dc>
 <helmet>
@@ -276,6 +278,8 @@ const PAY = {
   mi: [ ['IFR-223456781', ''], ['IFR-223456782', '6640547'], ['IFR-223456783', ''], ['IFR-223456784', '6640548'] ],
 };
 const NUM = '000001';
+// сохранённый черновик: localStorage['mp-price-draft-ls|mi'] (строка «Черновик» в «Моих заявках»)
+const DKEY = 'mp-price-draft-';
 const SVC = { ls:{ trade:'Хилак форте', short:'Регистрация цены производителя', name:'Регистрация цены производителя лекарственного средства', cat:'ЛС', catLong:'Лекарственные средства' },
               mi:{ short:'Регистрация цены производителя', name:'Регистрация цены производителя медицинского изделия', cat:'МИ', catLong:'Медицинские изделия' } };
 // этапы — как в карточке заявки на цену (Карточка заявки, RU_STAGES): первый этап «Подача заявки» идёт сейчас
@@ -311,8 +315,20 @@ class Component extends DCLogic {
     try { if(localStorage.getItem('mp-pending-service') === 'price-' + id) localStorage.removeItem('mp-pending-service'); } catch(e){}
     // старые адреса отправленной заявки (#ls-result / #mi-result) — единая карточка заявки (AppCard, доработки 04.12.2026)
     if(/-result$/.test(h)){ location.replace('Карточка заявки.dc.html?n=' + NUM + '&cat=' + id); return; }
-    this.setState({ id, step:0, maxStep:0, tried:false, payReq:false, payNum:'', payOpen:false, ru:null, ptype:null, draftAt:'', leave:false, savedSig:this.sig({ payNum:'', ru:null, ptype:null }) });
+    // черновик из «Моих заявок» (?n=000001#ls|mi) — раздел и ввод, как при сохранении
+    let d = null;
+    try { if(new URLSearchParams(location.search).get('n') === NUM) d = JSON.parse(localStorage.getItem(DKEY + id) || 'null'); } catch(e){}
+    const v = d ? { step:d.step || 0, maxStep:d.maxStep || 0, payReq:!!d.payReq, payNum:d.payNum || '', ru:d.ru == null ? null : d.ru, ptype:d.ptype == null ? null : d.ptype, draftAt:d.draftAt || '' }
+                : { step:0, maxStep:0, payReq:false, payNum:'', ru:null, ptype:null, draftAt:'' };
+    this.setState({ id, ...v, tried:false, payOpen:false, leave:false, savedSig:this.sig(v) });
     window.scrollTo(0, 0);
+  }
+  // черновик сохраняется, пользователь остаётся в мастере; повторное сохранение — тот же номер
+  saveDraft(){
+    const s = this.state, draftAt = this.now();
+    try { localStorage.setItem(DKEY + s.id, JSON.stringify({ at:Date.now(), draftAt, step:s.step, maxStep:s.maxStep, payReq:s.payReq, payNum:s.payNum, ru:s.ru, ptype:s.ptype })); } catch(e){}
+    try { if(new URLSearchParams(location.search).get('n') !== NUM) history.replaceState(null, '', location.pathname + '?n=' + NUM + location.hash); } catch(e){}
+    this.setState({ draftAt, savedSig:this.sig(s) });
   }
   // уход из мастера: при несохранённых изменениях — то же окно, что в ЕД
   isDirty(){ return this.sig(this.state) !== this.state.savedSig; }
@@ -322,7 +338,7 @@ class Component extends DCLogic {
     return { leave: !!s.leave, stay: () => this.setState({ leave:false }),
       leaveKey: (e) => { if(e.key === 'Escape') this.setState({ leave:false }); },
       leaveNow: () => { location.href = to; },
-      saveAndLeave: () => { this.setState({ leave:false, savedSig:this.sig(s), draftAt:this.now() }); location.href = to; } };
+      saveAndLeave: () => { this.saveDraft(); this.setState({ leave:false }); location.href = to; } };
   }
   toast(kind, title, text){
     clearTimeout(this._t2);
@@ -352,7 +368,7 @@ class Component extends DCLogic {
     const id = this.state.id;
     this.setState({ sending:true });
     this._t1 = setTimeout(() => {
-      try { localStorage.setItem('mp-price-' + id, 'pending'); localStorage.setItem('mp-price-' + id + '-at', this.now().replace(' ', ' · ')); } catch(e){}
+      try { localStorage.setItem('mp-price-' + id, 'pending'); localStorage.setItem('mp-price-' + id + '-at', this.now().replace(' ', ' · ')); localStorage.removeItem(DKEY + id); } catch(e){}
       location.href = 'Карточка заявки.dc.html?n=' + NUM + '&cat=' + id + '&sent=1';
     }, 900);
   }
@@ -567,7 +583,7 @@ class Component extends DCLogic {
       crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html', onClick: (e) => { if(this.isDirty()){ if(e && e.preventDefault) e.preventDefault(); this.requestLeave('Мои заявки.dc.html'); } } }, { label:'Заявка № ' + NUM } ],
       title:'Заявка № ' + NUM, badge:{ label:'Черновик', tone:'gray' },
       meta:[ { text:V.short, tip:V.name }, { text:V.cat, tip:V.catLong } ].concat(V.trade ? [ { text:V.trade, strong:true } ] : []),
-      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.setState({ draftAt:this.now(), savedSig:this.sig(s) }); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
+      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.saveDraft(); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
       stages:[ { label:'Подача заявки', state:'fill' }, ...STAGES.map(label => ({ label, state:'next' })) ],
       wiz:{ cur:s.step, steps:wsteps,
         onGo: (i) => this.go(i), onBack: () => this.go(s.step - 1), onNext: () => this.next(), onCancel: () => this.requestLeave('Мои заявки.dc.html'),
