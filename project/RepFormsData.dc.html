@@ -25,7 +25,7 @@
 -->
 <x-dc><div></div></x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:10,&quot;height&quot;:10}}">
-const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 3;
+const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 4;
 const YEAR = 2026;
 const YEARS = [2026, 2025, 2024];
 const ORDER_REF = 'приказу МЗ РК от 22.12.2020 № ҚР ДСМ-313/2020';
@@ -176,6 +176,8 @@ function commit(){ persist(); emit(); }
 // ——— Числа и проверки ———
 const num = (v) => (v === undefined || v === null || v === '') ? null : Number(String(v).replace(/\D/g, ''));
 const hasV = (v) => v !== undefined && v !== null && v !== '';
+// подпись значений для проверки: только заполненные ячейки, ключи по порядку (так же считает экран таблицы)
+const sigOf = (v) => { const o = {}; Object.keys(v || {}).sort().forEach(k => { if(hasV(v[k])) o[k] = v[k]; }); return JSON.stringify(o); };
 function range(list){ return list.length > 2 && list.every((x, i) => i === 0 || Number(x) === Number(list[i - 1]) + 1) ? `${list[0]}–${list[list.length - 1]}` : list.join(', '); }
 const r1 = (a, b) => Array.from({ length:b - a + 1 }, (_, i) => String(a + i));
 const pd = (n) => String(n).padStart(2, '0');
@@ -385,8 +387,9 @@ function example17(code, seedN, withFlaws){
     R['20'] = staffRow(0, rand); R['21'] = staffRow(2, rand); R['22'] = staffRow(0, rand); R['23'] = staffRow(1, rand);
     R['18'] = addRows(R, r1(20, 23)); R['19'] = womenOf(R['18'], 1);
     if(withFlaws){
-      // одна ошибка: строка 5.2 «Кардиология» на 1 больше, а итог терапевтической группы (строка 05) не пересчитан
-      R['5.2'][1] = (R['5.2'][1] || 0) + 1;
+      // одна ошибка: «в том числе женщин» (строка 02, графа 1) больше всех должностей (строка 01). Строка 02 ни во что не суммируется,
+      // поэтому исправление по подсказке «не больше …» не порождает новых ошибок
+      R['02'][1] = R['01'][1] + 10;
     }
     Object.entries(R).forEach(([c, row]) => put(c, row));
   }
@@ -451,7 +454,8 @@ function example(fid, code, y, opt){
 function seed(){
   const items = {}, ex = EXEC.short, hd = headPerson().short;
   DB = { v:V, items };
-  const mk = (f, y, t, st, vals, hist, extra) => { items[ikey(f, y, t)] = { st, vals, savedAt:hist[hist.length - 1].at, hist, rev:1, ...(extra || {}) }; };
+  // проверка из засева хранит подпись значений — иначе экран считает её устаревшей («Значения изменились после проверки»)
+  const mk = (f, y, t, st, vals, hist, extra) => { const i = items[ikey(f, y, t)] = { st, vals, savedAt:hist[hist.length - 1].at, hist, rev:1, ...(extra || {}) }; if(i.check) i.check.sig = sigOf(vals); };
   const okCheck = (at) => ({ at, errors:[], warnings:[] });
   // 2025: всё отправлено
   ['1000', '1001', '1002', '1003'].forEach((t, i) => { const at = T(2026, 2, 3 + i); mk('17', 2025, t, 'sent', example17(t, hashS('17' + t + 2025), false),
@@ -643,7 +647,7 @@ const API = {
   check(f, y, t, vals){
     load();
     const res = runCheck(f, y, t, vals), i = DB.items[ikey(f, y, t)], at = Date.now();
-    if(i){ i.check = { at, errors:res.errors, warnings:res.warnings, sig:JSON.stringify(vals) }; i.hist.push({ at, who:EXEC.short, ev:'check', note:`Ошибок: ${res.errors.length}, предупреждений: ${res.warnings.length}` }); commit(); }
+    if(i){ i.check = { at, errors:res.errors, warnings:res.warnings, sig:sigOf(vals) }; i.hist.push({ at, who:EXEC.short, ev:'check', note:`Ошибок: ${res.errors.length}, предупреждений: ${res.warnings.length}` }); commit(); }
     return { ...res, at };
   },
   sign(f, y, t){ const i = load().items[ikey(f, y, t)], at = Date.now(); i.st = 'agree'; i.sigAt = at; i.ret = null; i.hist.push({ at, who:EXEC.short, ev:'sign' }); commit(); },
