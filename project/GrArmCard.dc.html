@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  Карточка РУ закрытой части Государственного реестра ЛС и МИ и окна действий — для «АРМ КФ.dc.html» (Комитет фармации МЗ РК).
+    <dc-import name="GrArmCard" hint-size="0px,0px"></dc-import>   (рядом с <dc-import name="GosReestrData">)
+  Открывается по адресу страницы #ls/<№ РУ> / #mi/<№ РУ> (ссылкой можно поделиться), закрывается — #ls / #mi.
+  Окно по центру, как EpzModal в EpzView: затемнение, Esc и клик по фону закрывают, фокус внутри, страница не прокручивается.
+    • шапка: тип и № РУ, наименование, бейдж состояния, «Действия» (меню);
+    • ключевое: дата регистрации, срок действия, дата последнего изменения, держатель РУ / уполномоченный представитель;
+    • аккордеоны по разделам референса (MENU_LS / MENU_MI): Регистрационные сведения (открыт), Сведения о ЛС / МИ, Состав, Упаковки,
+      Производители, Варианты исполнения и Составные части (пустые не показываются), Документы (все, служебные — с замком),
+      История изменений (последняя запись сверху, «Поле / Было / Стало», основание). Служебные поля — с замком «Не публикуется в открытом реестре».
+  Действия (window.mpGr — изменения сразу видны в открытом реестре): «Изменить состояние РУ», «Внести изменения»,
+  «Исправить техническую ошибку» — только администратор; «Перейти к заявлению» (ИС «Единое окно»), «Скачать РУ» — все.
+  Подтверждение — только для необратимого: смена состояния на «Отозвано».
+  Сотрудник — localStorage mp-arm-user-kf (id из mpGr.STAFF; без выбора — по mp-iin), событие window mp-arm-change.
+  Ответ реестра — sessionStorage mp-gr-arm-scn (событие mp-gr-arm-scn): карточка открывается только при «Данные» (ok).
+-->
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet">
+<style>
+  .gc{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
+    --green:#38C793;--green-l:#EFFAF6;--green-d:#176448;--red:#DF1C41;--red-l:#FDEDF0;--red-d:#AF1D38;--orange:#F17B2C;--orange-l:#FEF3EB;
+    --stroke:#E2E4E9;--sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-lg:0 16px 32px -12px rgba(10,13,20,.12);--sh-modal:0 24px 48px -12px rgba(14,18,27,.24);
+    font-family:'Inter',sans-serif;color:var(--n900);
+  }
+  .gc *,.gc *::before,.gc *::after{box-sizing:border-box;}
+  .gc button{font-family:inherit;}
+  @keyframes gc-fade{from{opacity:0}to{opacity:1}}
+  @keyframes gc-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes gc-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .gc-tnum{font-variant-numeric:tabular-nums;}
+
+  /* окно */
+  .gc-ov{position:fixed;inset:0;z-index:80;background:rgba(10,13,20,.48);display:flex;align-items:center;justify-content:center;padding:24px;animation:gc-fade .18s ease;}
+  .gc-ov.top{z-index:90;background:rgba(10,13,20,.32);}
+  .gc-ov.cf{z-index:100;background:rgba(10,13,20,.32);}
+  .gc-dlg{width:100%;max-width:var(--dw,960px);max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:var(--n0);border-radius:20px;box-shadow:var(--sh-modal);overflow:hidden;outline:none;animation:gc-pop .22s ease;}
+  .gc-head{flex:0 0 auto;display:flex;align-items:flex-start;gap:14px;padding:16px 16px 16px 24px;border-bottom:1px solid var(--stroke);}
+  .gc-ico{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:22px;background:var(--primary-lighter);color:var(--primary);}
+  .gc-ttl{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:1px;}
+  .gc-sub{font-size:13px;line-height:18px;color:var(--n500);}
+  .gc-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0;}
+  .gc-h2{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere;}
+  .gc-pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px 0 8px;border-radius:999px;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;flex:0 0 auto;}
+  .gc-pill .d{width:6px;height:6px;border-radius:50%;flex:0 0 auto;}
+  .gc-close{width:40px;height:40px;border:none;border-radius:10px;background:transparent;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .gc-close:hover{background:var(--n100);color:var(--n600);}
+  .gc-close i{font-size:22px;}
+  .gc-hact{display:flex;align-items:center;gap:6px;flex:0 0 auto;}
+  .gc-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px;background:var(--n50);scrollbar-width:thin;scrollbar-color:var(--n200) transparent;}
+  .gc-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:14px 24px;border-top:1px solid var(--stroke);background:var(--n0);flex-wrap:wrap;}
+  .gc-box{background:var(--n0);border:1px solid var(--stroke);border-radius:14px;}
+  .gc-box-p{padding:16px 18px;}
+
+  /* поле — значение */
+  .gc-kv{display:grid;grid-template-columns:repeat(var(--kv,3),minmax(0,1fr));gap:14px 20px;}
+  .gc-kv .w{grid-column:1 / -1;}
+  .gc-k{display:flex;align-items:center;gap:4px;font-size:12.5px;line-height:16px;color:var(--n500);}
+  .gc-v{margin-top:3px;font-size:14px;line-height:20px;font-weight:600;color:var(--n900);overflow-wrap:break-word;}
+  .gc-v.nd{color:var(--n400);font-weight:500;}
+  .gc-lock{font-size:13px;color:var(--n400);cursor:help;border-radius:4px;}
+  .gc-lock:hover{color:var(--n600);}
+
+  /* аккордеоны */
+  .gc-sec-h{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 14px 10px 16px;border:none;border-radius:14px;background:none;text-align:left;cursor:pointer;transition:background .1s;}
+  .gc-sec-h:hover{background:var(--n50);}
+  .gc-sec-h[aria-expanded="true"]{border-radius:14px 14px 0 0;box-shadow:0 1px 0 var(--stroke);}
+  .gc-sec-ico{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:17px;background:var(--n100);color:var(--n500);}
+  .gc-sec-h[aria-expanded="true"] .gc-sec-ico{background:var(--primary-lighter);color:var(--primary);}
+  .gc-sec-t{font-size:14.5px;line-height:20px;font-weight:600;color:var(--n900);}
+  .gc-badge{min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:var(--n100);box-shadow:inset 0 0 0 1px var(--stroke);color:var(--n600);font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;}
+  .gc-info{font-size:16px;color:var(--n400);cursor:help;}
+  .gc-info:hover{color:var(--n600);}
+  .gc-chev{margin-left:auto;font-size:20px;color:var(--n400);transition:transform .18s;flex:0 0 auto;}
+  .gc-sec-h[aria-expanded="true"] .gc-chev{transform:rotate(180deg);color:var(--n600);}
+  .gc-sec-b{padding:14px 18px 16px;animation:gc-in .16s ease;}
+  .gc-t{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;line-height:19px;border:1px solid var(--stroke);border-radius:10px;overflow:hidden;}
+  .gc-t th{padding:8px 12px;background:var(--n50);border-bottom:1px solid var(--stroke);font-size:12.5px;line-height:16px;font-weight:500;color:var(--n500);text-align:left;}
+  .gc-t td{padding:10px 12px;border-top:1px solid var(--stroke);color:var(--n600);vertical-align:top;overflow-wrap:break-word;}
+  .gc-t tr:first-child td{border-top:none;}
+  .gc-t td:first-child{color:var(--n900);font-weight:500;}
+
+  /* документы */
+  .gc-doc{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 0;border-top:1px solid var(--stroke);}
+  .gc-doc:first-child{border-top:none;padding-top:0;}
+  .gc-doc:last-child{padding-bottom:0;}
+  .gc-ext{width:36px;height:36px;border-radius:8px;background:var(--red-l);color:var(--red-d);font-size:10.5px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .gc-doc-t{font-size:14px;line-height:20px;font-weight:500;color:var(--n900);}
+  .gc-doc-m{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:17px;color:var(--n500);}
+  .gc-lang{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:var(--n100);color:var(--n600);font-size:11px;font-weight:600;}
+
+  /* история изменений */
+  .gc-hi{position:relative;display:flex;gap:14px;padding:0 0 18px;}
+  .gc-hi:last-child{padding-bottom:0;}
+  .gc-hi::before{content:'';position:absolute;left:5px;top:18px;bottom:0;width:2px;background:var(--stroke);}
+  .gc-hi:last-child::before{display:none;}
+  .gc-hi-dot{width:12px;height:12px;margin-top:4px;border-radius:50%;flex:0 0 auto;border:2px solid #fff;box-shadow:0 0 0 1px var(--n300);background:var(--n300);}
+  .gc-hi:first-child .gc-hi-dot{background:var(--primary);box-shadow:0 0 0 1px var(--primary);}
+  .gc-hi-a{font-size:14px;line-height:20px;font-weight:600;color:var(--n900);}
+  .gc-hi-m{font-size:12.5px;line-height:17px;color:var(--n500);margin-top:1px;}
+  .gc-hi-b{margin-top:6px;font-size:13.5px;line-height:20px;color:var(--n600);}
+  .gc-hi .gc-t{margin-top:8px;}
+  .gc-was{color:var(--n500);text-decoration:line-through;text-decoration-color:var(--n300);}
+
+  /* кнопки, меню */
+  .gc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n700);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;flex:0 0 auto;transition:background .12s,border-color .12s,color .12s;box-shadow:var(--sh-xs);}
+  .gc-btn:hover{background:var(--n100);}
+  .gc-btn i{font-size:18px;color:var(--n500);}
+  .gc-btn[aria-expanded="true"]{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .gc-btn.pri{border-color:var(--primary);background:var(--primary);color:#fff;font-weight:600;}
+  .gc-btn.pri i{color:#fff;}
+  .gc-btn.pri:hover{background:var(--primary-dark);border-color:var(--primary-dark);}
+  .gc-btn.dng{border-color:var(--red);background:var(--red);color:#fff;font-weight:600;}
+  .gc-btn.dng:hover{background:var(--red-d);border-color:var(--red-d);}
+  .gc-btn:disabled{background:var(--n100);border-color:var(--n100);color:var(--n300);box-shadow:none;cursor:not-allowed;}
+  .gc-btn:disabled i{color:var(--n300);}
+  .gc-ib{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:var(--n500);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;transition:background .12s,color .12s;}
+  .gc-ib:hover{background:var(--n100);color:var(--n900);}
+  .gc-ib i{font-size:18px;}
+  .gc-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:max-content;min-width:280px;max-width:420px;background:var(--n0);border:1px solid var(--stroke);border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.18);padding:6px;animation:gc-in .12s ease;}
+  .gc-mi{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 10px;border:none;border-radius:8px;background:none;color:var(--n700);font-size:14px;line-height:20px;text-align:left;cursor:pointer;}
+  .gc-mi:hover,.gc-mi:focus-visible{background:var(--n100);outline:none;}
+  .gc-mi>i{font-size:18px;color:var(--n500);flex:0 0 auto;}
+  .gc-mi .x{margin-left:auto;font-size:16px;color:var(--n400);}
+  .gc-mi .m{margin-left:auto;font-size:12px;color:var(--n400);font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .gc-mi>span:not(.m){white-space:nowrap;}
+  .gc-mi .m+.x{margin-left:6px;}
+  .gc-sep{height:1px;margin:6px 4px;background:var(--stroke);}
+
+  /* формы окон действий */
+  .gc-form{display:flex;flex-direction:column;gap:16px;}
+  .gc-f{display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .gc-l{font-size:13px;line-height:18px;font-weight:500;color:var(--n600);}
+  .gc-l .rq{color:var(--primary);}
+  .gc-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+  .gc-inp{width:100%;height:40px;border:1px solid var(--stroke);border-radius:10px;padding:0 12px;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);background:#fff;outline:none;transition:border-color .15s,box-shadow .15s,background .15s;}
+  .gc-inp::placeholder{color:var(--n400);}
+  .gc-inp:hover{border-color:var(--n300);}
+  .gc-inp:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .gc-inp[aria-invalid="true"]{border-color:var(--red);}
+  .gc-inp[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--red-l);}
+  textarea.gc-inp{height:auto;min-height:76px;padding:10px 12px;resize:vertical;display:block;}
+  .gc-inp.ch{border-color:var(--primary-light);background:var(--primary-lighter);}
+  .gc-ro{min-height:40px;padding:10px 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--n100);font-size:14px;line-height:20px;color:var(--n600);overflow-wrap:anywhere;}
+  .gc-sel{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;padding-right:36px;position:relative;}
+  .gc-sel .v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .gc-sel .chv{position:absolute;right:10px;top:10px;font-size:18px;color:var(--n400);transition:transform .15s;}
+  .gc-sel[aria-expanded="true"]{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .gc-sel[aria-expanded="true"] .chv{transform:rotate(180deg);}
+  .gc-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:6;max-height:280px;overflow-y:auto;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.16);padding:6px;animation:gc-in .12s ease;}
+  .gc-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:7px 10px;border:none;border-radius:8px;background:none;color:var(--n700);font-size:14px;line-height:20px;text-align:left;cursor:pointer;}
+  .gc-opt:hover,.gc-opt:focus-visible{background:var(--n100);outline:none;}
+  .gc-opt[aria-selected="true"]{color:var(--primary-darker);font-weight:500;}
+  .gc-opt .ck{margin-left:auto;font-size:18px;color:var(--primary);}
+  .gc-date{position:relative;}
+  .gc-date .gc-inp{padding-right:42px;}
+  .gc-date .gc-ib{position:absolute;right:4px;top:4px;}
+  .gc-date .nat{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
+  .gc-err{display:flex;gap:4px;font-size:12px;line-height:16px;color:var(--red);}
+  .gc-err i{font-size:16px;flex:0 0 auto;}
+  .gc-hint{font-size:12.5px;line-height:17px;color:var(--n500);overflow-wrap:anywhere;}
+  .gc-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .gc-oc{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border:1px solid var(--stroke);border-radius:10px;background:#fff;font-size:14px;line-height:20px;font-weight:500;color:var(--n900);text-align:left;cursor:pointer;transition:border-color .15s,background .15s;}
+  .gc-oc:hover{border-color:var(--primary-light);}
+  .gc-oc[aria-checked="true"]{border-color:var(--primary);background:var(--primary-lighter);}
+  .gc-oc .r{width:16px;height:16px;border-radius:50%;border:1px solid var(--n300);background:#fff;flex:0 0 auto;}
+  .gc-oc[aria-checked="true"] .r{border:5px solid var(--primary);}
+  .gc-oc .d{width:8px;height:8px;border-radius:50%;flex:0 0 auto;margin-left:auto;}
+  .gc-drop{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px dashed var(--n300);border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s;}
+  .gc-drop:hover,.gc-drop[data-drag="true"]{border-color:var(--primary);background:var(--primary-lighter);}
+  .gc-drop[aria-invalid="true"]{border-color:var(--red);}
+  .gc-file{display:flex;align-items:center;gap:12px;padding:10px 8px 10px 12px;border:1px solid var(--stroke);border-radius:12px;background:#fff;}
+  .gc-amend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;}
+
+  .gc-toast{position:fixed;top:89px;right:24px;z-index:140;width:400px;max-width:calc(100vw - 32px);display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);animation:gc-in .2s ease;font-family:'Inter',sans-serif;color:var(--n900);}
+
+  .gc-close:focus-visible,.gc-btn:focus-visible,.gc-ib:focus-visible,.gc-sec-h:focus-visible,.gc-oc:focus-visible,.gc-drop:focus-visible,.gc-sel:focus-visible,.gc-lock:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  @media (max-width:900px){ .gc-kv{--kv:2 !important;} .gc-amend{grid-template-columns:minmax(0,1fr);} }
+  @media (max-width:640px){
+    .gc-ov{padding:0;align-items:stretch;}
+    .gc-dlg{max-width:none !important;max-height:none;height:100%;border-radius:0;}
+    .gc-head{padding:12px 8px 12px 16px;flex-wrap:wrap;}
+    .gc-hact{order:3;width:100%;justify-content:flex-start;padding-left:58px;}
+    .gc-menu{left:0;right:auto;min-width:0;max-width:calc(100vw - 82px);} .gc-mi>span:not(.m){white-space:normal;}
+    .gc-body{padding:14px 16px;}
+    .gc-foot{padding:12px 16px;}
+    .gc-foot .gc-btn{flex:1 1 0;}
+    .gc-kv{--kv:1 !important;}
+    .gc-row2,.gc-opts{grid-template-columns:minmax(0,1fr);}
+    .gc-t{display:block;overflow-x:auto;}
+  }
+</style>
+</helmet>
+
+<div class="gc">
+  <!-- ═════ Карточка РУ ═════ -->
+  <sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+    <div class="gc-ov" onClick="{{ closeCard }}">
+      <div class="gc-dlg" id="gc-card" role="dialog" aria-modal="true" aria-labelledby="gc-t" tabIndex="-1" onClick="{{ stop }}">
+        <div class="gc-head">
+          <span class="gc-ico" aria-hidden="true"><i class="{{ kIcon }}"></i></span>
+          <div class="gc-ttl">
+            <span class="gc-sub gc-tnum">{{ kLabel }} · № РУ {{ regNo }}</span>
+            <div class="gc-h">
+              <h2 id="gc-t" class="gc-h2">{{ name }}</h2>
+              <span class="gc-pill" style="{{ pill }}"><span class="d" style="{{ pillDot }}"></span>{{ state }}</span>
+            </div>
+          </div>
+          <div class="gc-hact">
+            <div style="position:relative;">
+              <button type="button" class="gc-btn" ref="{{ menuRef }}" onClick="{{ toggleMenu }}" aria-haspopup="menu" aria-expanded="{{ menuOpen }}"><i class="ri-more-2-fill" aria-hidden="true"></i>Действия<i class="ri-arrow-down-s-line" aria-hidden="true" style="margin-left:-2px;"></i></button>
+              <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+                <div onClick="{{ closeMenu }}" style="position:fixed;inset:0;z-index:4;"></div>
+                <div class="gc-menu" role="menu" aria-label="Действия с записью">
+                  <sc-for list="{{ acts }}" as="a" hint-placeholder-count="5">
+                    <sc-if value="{{ a.sep }}" hint-placeholder-val="{{ false }}"><div class="gc-sep" role="separator"></div></sc-if>
+                    <sc-if value="{{ a.item }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" class="gc-mi" role="menuitem" onClick="{{ a.run }}" aria-label="{{ a.aria }}">
+                        <i class="{{ a.icon }}" aria-hidden="true"></i><span>{{ a.label }}</span>
+                        <sc-if value="{{ a.hasMeta }}" hint-placeholder-val="{{ false }}"><span class="m">{{ a.meta }}</span></sc-if>
+                        <sc-if value="{{ a.ext }}" hint-placeholder-val="{{ false }}"><i class="ri-external-link-line x" aria-hidden="true"></i></sc-if>
+                      </button>
+                    </sc-if>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <button type="button" class="gc-close" onClick="{{ closeCard }}" aria-label="Закрыть"><i class="ri-close-line"></i></button>
+          </div>
+        </div>
+        <div class="gc-body">
+          <div class="gc-box gc-box-p">
+            <div class="gc-kv" style="--kv:4;">
+              <sc-for list="{{ keyKv }}" as="m" hint-placeholder-count="4">
+                <div>
+                  <div class="gc-k">{{ m.label }}<sc-if value="{{ m.lock }}" hint-placeholder-val="{{ false }}"><i class="ri-lock-line gc-lock" tabIndex="0" role="img" aria-label="Не публикуется в открытом реестре" data-tip="Не публикуется в открытом реестре"></i></sc-if></div>
+                  <div class="gc-v gc-tnum">{{ m.value }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+          <sc-for list="{{ secs }}" as="sec" hint-placeholder-count="3">
+            <div class="gc-box">
+              <button type="button" class="gc-sec-h" aria-expanded="{{ sec.open }}" onClick="{{ sec.toggle }}">
+                <span class="gc-sec-ico" aria-hidden="true"><i class="{{ sec.icon }}"></i></span>
+                <span class="gc-sec-t">{{ sec.title }}</span>
+                <sc-if value="{{ sec.hasN }}" hint-placeholder-val="{{ false }}"><span class="gc-badge">{{ sec.n }}</span></sc-if>
+                <sc-if value="{{ sec.hasTip }}" hint-placeholder-val="{{ false }}"><i class="ri-information-line gc-info" aria-label="{{ sec.tip }}" data-tip="{{ sec.tip }}"></i></sc-if>
+                <i class="ri-arrow-down-s-line gc-chev" aria-hidden="true"></i>
+              </button>
+              <sc-if value="{{ sec.open }}" hint-placeholder-val="{{ true }}">
+                <div class="gc-sec-b">
+                  <sc-if value="{{ sec.isKv }}" hint-placeholder-val="{{ true }}">
+                    <div class="gc-kv">
+                      <sc-for list="{{ sec.kv }}" as="m">
+                        <div class="{{ m.cls }}">
+                          <div class="gc-k">{{ m.label }}<sc-if value="{{ m.lock }}" hint-placeholder-val="{{ false }}"><i class="ri-lock-line gc-lock" tabIndex="0" role="img" aria-label="Не публикуется в открытом реестре" data-tip="Не публикуется в открытом реестре"></i></sc-if></div>
+                          <div class="{{ m.vCls }}">{{ m.value }}</div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ sec.isTable }}" hint-placeholder-val="{{ false }}">
+                    <table class="gc-t">
+                      <thead><tr><sc-for list="{{ sec.head }}" as="h"><th scope="col">{{ h }}</th></sc-for></tr></thead>
+                      <tbody><sc-for list="{{ sec.rows }}" as="r"><tr><sc-for list="{{ r.cells }}" as="c"><td>{{ c.v }}</td></sc-for></tr></sc-for></tbody>
+                    </table>
+                  </sc-if>
+                  <sc-if value="{{ sec.isDocs }}" hint-placeholder-val="{{ false }}">
+                    <div>
+                      <sc-for list="{{ sec.docs }}" as="d">
+                        <div class="gc-doc">
+                          <span class="gc-ext" aria-hidden="true">{{ d.ext }}</span>
+                          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                            <span class="gc-doc-t">{{ d.title }}</span>
+                            <span class="gc-doc-m gc-tnum"><sc-if value="{{ d.hasLang }}" hint-placeholder-val="{{ false }}"><span class="gc-lang">{{ d.lang }}</span></sc-if>{{ d.meta }}<sc-if value="{{ d.lock }}" hint-placeholder-val="{{ false }}"><i class="ri-lock-line gc-lock" tabIndex="0" role="img" aria-label="Не публикуется в открытом реестре" data-tip="Не публикуется в открытом реестре"></i></sc-if></span>
+                          </span>
+                          <button type="button" class="gc-ib" onClick="{{ d.dl }}" aria-label="{{ d.aria }}" title="Скачать"><i class="ri-download-2-line" aria-hidden="true"></i></button>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ sec.isHist }}" hint-placeholder-val="{{ false }}">
+                    <div>
+                      <sc-for list="{{ sec.hist }}" as="h">
+                        <div class="gc-hi">
+                          <span class="gc-hi-dot" aria-hidden="true"></span>
+                          <div style="flex:1;min-width:0;">
+                            <div class="gc-hi-a">{{ h.action }}</div>
+                            <div class="gc-hi-m gc-tnum">{{ h.when }} · {{ h.user }}</div>
+                            <sc-if value="{{ h.hasBasis }}" hint-placeholder-val="{{ true }}"><div class="gc-hi-b">{{ h.basis }}</div></sc-if>
+                            <sc-if value="{{ h.hasCh }}" hint-placeholder-val="{{ true }}">
+                              <table class="gc-t" style="table-layout:fixed;">
+                                <thead><tr><th scope="col" style="width:30%;">Поле</th><th scope="col">Было</th><th scope="col">Стало</th></tr></thead>
+                                <tbody><sc-for list="{{ h.ch }}" as="c"><tr><td>{{ c.field }}</td><td><span class="gc-was">{{ c.was }}</span></td><td style="color:var(--n900);">{{ c.now }}</td></tr></sc-for></tbody>
+                              </table>
+                            </sc-if>
+                          </div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ═════ Окно действия: смена состояния / техническая ошибка / внесение изменений ═════ -->
+  <sc-if value="{{ actOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="gc-ov top" onClick="{{ closeAct }}">
+      <form class="gc-dlg" id="gc-act" role="dialog" aria-modal="true" aria-labelledby="gc-act-t" tabIndex="-1" onClick="{{ stop }}" onSubmit="{{ submit }}" noValidate="{{ true }}" style="{{ actW }}">
+        <div class="gc-head" style="align-items:center;">
+          <span class="gc-ico" style="{{ actIcoStyle }}" aria-hidden="true"><i class="{{ actIcon }}"></i></span>
+          <div class="gc-ttl">
+            <h2 id="gc-act-t" class="gc-h2">{{ actTitle }}</h2>
+            <span class="gc-sub gc-tnum">№ РУ {{ regNo }} · {{ name }}</span>
+          </div>
+          <button type="button" class="gc-close" onClick="{{ closeAct }}" aria-label="Закрыть"><i class="ri-close-line"></i></button>
+        </div>
+        <div class="gc-body" style="background:#fff;">
+          <div class="gc-form">
+
+            <!-- Изменить состояние РУ -->
+            <sc-if value="{{ isState }}" hint-placeholder-val="{{ true }}">
+              <div class="gc-f">
+                <div class="gc-l" id="gc-st-l" style="display:flex;align-items:center;gap:8px;">Новое состояние<span class="rq" aria-hidden="true">*</span><span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-weight:400;color:var(--n500);">Сейчас <span class="gc-pill" style="{{ pillSm }}"><span class="d" style="{{ pillDot }}"></span>{{ state }}</span></span></div>
+                <div class="gc-opts" role="radiogroup" aria-labelledby="gc-st-l" aria-invalid="{{ eStateBad }}">
+                  <sc-for list="{{ stOpts }}" as="o" hint-placeholder-count="4">
+                    <button type="button" class="gc-oc" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}"><span class="r" aria-hidden="true"></span>{{ o.label }}<span class="d" style="{{ o.dot }}" aria-hidden="true"></span></button>
+                  </sc-for>
+                </div>
+                <sc-if value="{{ eStateHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eState }}</span></sc-if>
+              </div>
+              <div class="gc-f">
+                <label class="gc-l" for="gc-basis">Основание<span class="rq" aria-hidden="true"> *</span></label>
+                <textarea id="gc-basis" class="gc-inp" rows="2" value="{{ fBasis }}" onChange="{{ onBasis }}" aria-invalid="{{ eBasisBad }}" placeholder="Например, приказ № … от …"></textarea>
+                <sc-if value="{{ eBasisHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eBasis }}</span></sc-if>
+              </div>
+              <div class="gc-row2">
+                <div class="gc-f">
+                  <label class="gc-l" for="gc-date">Дата вступления в силу<span class="rq" aria-hidden="true"> *</span></label>
+                  <div class="gc-date">
+                    <input id="gc-date" class="gc-inp gc-tnum" value="{{ fDate }}" onChange="{{ onDate }}" placeholder="дд.мм.гггг" inputMode="numeric" maxLength="10" autoComplete="off" aria-invalid="{{ eDateBad }}" />
+                    <button type="button" class="gc-ib" onClick="{{ pickDate }}" aria-label="Дата вступления в силу: выбрать в календаре" title="Выбрать в календаре"><i class="ri-calendar-2-line"></i></button>
+                    <input id="gc-date-n" class="nat" type="date" tabIndex="-1" aria-hidden="true" onChange="{{ onDateN }}" />
+                  </div>
+                  <sc-if value="{{ eDateHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eDate }}</span></sc-if>
+                </div>
+                <div></div>
+              </div>
+              <div class="gc-f">
+                <span class="gc-l" id="gc-doc-l">Документ-основание<sc-if value="{{ docReq }}" hint-placeholder-val="{{ false }}"><span class="rq" aria-hidden="true"> *</span></sc-if></span>
+                <sc-if value="{{ noFile }}" hint-placeholder-val="{{ true }}">
+                  <div class="gc-drop" role="button" tabIndex="0" aria-labelledby="gc-doc-l" aria-invalid="{{ eDocBad }}" data-drag="{{ drag }}" onClick="{{ pickFile }}" onKeyDown="{{ pickKey }}" onDragOver="{{ onDragOver }}" onDragLeave="{{ onDragLeave }}" onDrop="{{ onDrop }}">
+                    <i class="ri-upload-cloud-2-line" style="font-size:24px;color:var(--n400);flex:0 0 auto;" aria-hidden="true"></i>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                      <span style="font-size:14px;line-height:20px;font-weight:500;">Выберите файл или перетащите его сюда</span>
+                      <span style="font-size:12px;line-height:16px;color:var(--n500);">PDF, DOCX, JPG, PNG · до 20 МБ</span>
+                    </span>
+                    <span class="gc-btn" style="height:32px;padding:0 12px;pointer-events:none;">Загрузить</span>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ hasFile }}" hint-placeholder-val="{{ false }}">
+                  <div class="gc-file">
+                    <span class="gc-ext" style="{{ fileBadge }}" aria-hidden="true">{{ fileExt }}</span>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+                      <span style="font-size:14px;line-height:20px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ fileName }}</span>
+                      <span style="display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;color:var(--n500);">{{ fileSize }}<span aria-hidden="true">·</span><i class="ri-checkbox-circle-fill" style="font-size:14px;color:var(--green);" aria-hidden="true"></i>Загружен</span>
+                    </span>
+                    <button type="button" class="gc-ib" onClick="{{ pickFile }}" aria-label="Заменить файл" title="Заменить"><i class="ri-refresh-line"></i></button>
+                    <button type="button" class="gc-ib" onClick="{{ dropFile }}" aria-label="Удалить файл" title="Удалить"><i class="ri-delete-bin-line"></i></button>
+                  </div>
+                </sc-if>
+                <input id="gc-file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange="{{ onFile }}" tabIndex="-1" aria-hidden="true" style="display:none;" />
+                <sc-if value="{{ eDocHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eDoc }}</span></sc-if>
+              </div>
+            </sc-if>
+
+            <!-- Исправить техническую ошибку -->
+            <sc-if value="{{ isFix }}" hint-placeholder-val="{{ false }}">
+              <div class="gc-f">
+                <span class="gc-l" id="gc-fx-l">Поле<span class="rq" aria-hidden="true"> *</span></span>
+                <div style="position:relative;">
+                  <button type="button" class="gc-inp gc-sel" aria-haspopup="listbox" aria-expanded="{{ fxOpen }}" aria-labelledby="gc-fx-l" aria-invalid="{{ eFieldBad }}" onClick="{{ fxToggle }}"><span class="v" style="{{ fxValStyle }}">{{ fxDisplay }}</span><i class="ri-arrow-down-s-line chv" aria-hidden="true"></i></button>
+                  <sc-if value="{{ fxOpen }}" hint-placeholder-val="{{ false }}">
+                    <div onClick="{{ fxClose }}" style="position:fixed;inset:0;z-index:5;"></div>
+                    <div class="gc-list" role="listbox" aria-labelledby="gc-fx-l">
+                      <sc-for list="{{ fxOpts }}" as="o" hint-placeholder-count="6"><button type="button" class="gc-opt" role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}"><span>{{ o.label }}</span><sc-if value="{{ o.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if></button></sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+                <sc-if value="{{ eFieldHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eField }}</span></sc-if>
+              </div>
+              <div class="gc-row2">
+                <div class="gc-f">
+                  <span class="gc-l">Было</span>
+                  <div class="gc-ro">{{ fxWas }}</div>
+                </div>
+                <div class="gc-f">
+                  <label class="gc-l" for="gc-fx-now">Стало<span class="rq" aria-hidden="true"> *</span></label>
+                  <input id="gc-fx-now" class="gc-inp" value="{{ fxNow }}" onChange="{{ onFxNow }}" aria-invalid="{{ eNowBad }}" autoComplete="off" disabled="{{ fxNoField }}" />
+                  <sc-if value="{{ eNowHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eNow }}</span></sc-if>
+                </div>
+              </div>
+              <div class="gc-f">
+                <label class="gc-l" for="gc-basis">Основание<span class="rq" aria-hidden="true"> *</span></label>
+                <input id="gc-basis" class="gc-inp" value="{{ fBasis }}" onChange="{{ onBasis }}" aria-invalid="{{ eBasisBad }}" placeholder="Служебная записка № … от …" autoComplete="off" />
+                <sc-if value="{{ eBasisHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eBasis }}</span></sc-if>
+              </div>
+            </sc-if>
+
+            <!-- Внести изменения -->
+            <sc-if value="{{ isAmend }}" hint-placeholder-val="{{ false }}">
+              <div class="gc-row2">
+                <div class="gc-f">
+                  <label class="gc-l" for="gc-dec">Номер решения<span class="rq" aria-hidden="true"> *</span></label>
+                  <input id="gc-dec" class="gc-inp gc-tnum" value="{{ fDec }}" onChange="{{ onDec }}" aria-invalid="{{ eDecBad }}" placeholder="42-5035-25" autoComplete="off" />
+                  <sc-if value="{{ eDecHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eDec }}</span></sc-if>
+                </div>
+                <div class="gc-f">
+                  <label class="gc-l" for="gc-date">Дата решения<span class="rq" aria-hidden="true"> *</span></label>
+                  <div class="gc-date">
+                    <input id="gc-date" class="gc-inp gc-tnum" value="{{ fDate }}" onChange="{{ onDate }}" placeholder="дд.мм.гггг" inputMode="numeric" maxLength="10" autoComplete="off" aria-invalid="{{ eDateBad }}" />
+                    <button type="button" class="gc-ib" onClick="{{ pickDate }}" aria-label="Дата решения: выбрать в календаре" title="Выбрать в календаре"><i class="ri-calendar-2-line"></i></button>
+                    <input id="gc-date-n" class="nat" type="date" tabIndex="-1" aria-hidden="true" onChange="{{ onDateN }}" />
+                  </div>
+                  <sc-if value="{{ eDateHas }}" hint-placeholder-val="{{ false }}"><span class="gc-err" role="alert"><i class="ri-error-warning-fill"></i>{{ eDate }}</span></sc-if>
+                </div>
+              </div>
+              <div style="height:1px;background:var(--stroke);"></div>
+              <div class="gc-amend">
+                <sc-for list="{{ amFields }}" as="f" hint-placeholder-count="6">
+                  <div class="gc-f">
+                    <label class="gc-l" for="{{ f.id }}">{{ f.label }}</label>
+                    <input id="{{ f.id }}" class="{{ f.cls }}" value="{{ f.value }}" onChange="{{ f.onChange }}" autoComplete="off" />
+                    <sc-if value="{{ f.changed }}" hint-placeholder-val="{{ false }}"><span class="gc-hint">Было: {{ f.was }}</span></sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <sc-if value="{{ isAmend }}" hint-placeholder-val="{{ false }}"><span class="gc-tnum" style="margin-right:auto;font-size:13px;line-height:18px;color:var(--n500);">{{ amCount }}</span></sc-if>
+          <button type="button" class="gc-btn" onClick="{{ closeAct }}">Отмена</button>
+          <button type="submit" class="gc-btn pri" disabled="{{ submitOff }}">{{ submitLabel }}</button>
+        </div>
+      </form>
+    </div>
+  </sc-if>
+
+  <!-- подтверждение необратимого: отзыв РУ -->
+  <sc-if value="{{ cfOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="gc-ov cf" onClick="{{ cfNo }}">
+      <div class="gc-dlg" id="gc-cf" role="alertdialog" aria-modal="true" aria-labelledby="gc-cf-t" aria-describedby="gc-cf-d" tabIndex="-1" onClick="{{ stop }}" style="--dw:440px;">
+        <div style="display:flex;align-items:flex-start;gap:14px;padding:20px;">
+          <span style="width:40px;height:40px;border-radius:10px;background:var(--red-l);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-error-warning-line" style="font-size:20px;color:var(--red);"></i></span>
+          <div style="min-width:0;display:flex;flex-direction:column;gap:4px;padding-top:2px;">
+            <h2 id="gc-cf-t" style="margin:0;font-size:16px;line-height:24px;font-weight:600;">{{ cfTitle }}</h2>
+            <p id="gc-cf-d" style="margin:0;font-size:14px;line-height:20px;color:var(--n500);">Отзыв регистрационного удостоверения необратим.</p>
+          </div>
+        </div>
+        <div class="gc-foot" style="padding:16px 20px;">
+          <button type="button" id="gc-cf-no" class="gc-btn" onClick="{{ cfNo }}">Отмена</button>
+          <button type="button" class="gc-btn dng" onClick="{{ cfYes }}">Отозвать РУ</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- тост -->
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div class="gc-toast" role="status">
+      <i class="ri-checkbox-circle-fill" style="font-size:20px;color:var(--green);flex:0 0 auto;"></i>
+      <div style="flex:1;min-width:0;"><div style="font-size:14px;line-height:20px;font-weight:500;">{{ toastTitle }}</div><sc-if value="{{ hasToastText }}" hint-placeholder-val="{{ true }}"><div style="font-size:13px;line-height:18px;color:var(--n500);margin-top:2px;overflow-wrap:anywhere;">{{ toastText }}</div></sc-if></div>
+      <button type="button" class="gc-ib" onClick="{{ closeToast }}" aria-label="Закрыть уведомление" style="width:24px;height:24px;margin:-2px -4px 0 0;"><i class="ri-close-line" style="font-size:16px;"></i></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const SCNKEY = 'mp-gr-arm-scn', USERKEY = 'mp-arm-user-kf';
+const TONE = { success:['#EFFAF6','#176448','#38C793'], info:['#EEF2FF','#362DA6','#4D42E9'], warning:['#FEF3EB','#6E330C','#F17B2C'], error:['#FDEDF0','#AF1D38','#DF1C41'], neutral:['#F6F8FA','#525866','#868C98'] };
+const MENU = {
+  ls: [ ['reg', 'Регистрационные сведения', 'ri-file-list-3-line'], ['info', 'Сведения о ЛС', 'ri-capsule-line'], ['comp', 'Состав', 'ri-flask-line'], ['pack', 'Упаковки', 'ri-box-3-line'],
+        ['makers', 'Производители', 'ri-building-2-line'], ['docs', 'Документы', 'ri-folder-open-line'], ['hist', 'История изменений', 'ri-history-line'] ],
+  mi: [ ['reg', 'Регистрационные сведения', 'ri-file-list-3-line'], ['info', 'Сведения о МИ', 'ri-stethoscope-line'], ['makers', 'Производители', 'ri-building-2-line'],
+        ['variants', 'Варианты исполнения', 'ri-shapes-line'], ['parts', 'Составные части', 'ri-puzzle-line'], ['docs', 'Документы', 'ri-folder-open-line'], ['hist', 'История изменений', 'ri-history-line'] ],
+};
+const HEAD = {
+  comp: ['Вещество', 'Роль', 'Количество', 'Единица измерения'], pack: ['Первичная упаковка', 'Вторичная упаковка', 'Количество в упаковке', 'Штрих-код'],
+  makers: ['Наименование', 'Стадия производства', 'Страна', 'Адрес'], variants: ['Наименование варианта', 'Артикул', 'Типоразмер', 'Комплектация'],
+  parts: ['Наименование', 'Артикул', 'Количество', 'Назначение'],
+};
+const SRC = { comp:'composition', pack:'packs', makers:'makers', variants:'variants', parts:'parts' };
+const DOC_REQ = ['Приостановлено', 'Отозвано'];
+const ACT = {
+  state: { title:'Изменить состояние РУ', icon:'ri-toggle-line', submit:'Изменить состояние', w:'--dw:600px;' },
+  fix:   { title:'Исправить техническую ошибку', icon:'ri-tools-line', submit:'Исправить', w:'--dw:600px;' },
+  amend: { title:'Внести изменения', icon:'ri-edit-2-line', submit:'Сохранить', w:'--dw:880px;' },
+};
+const pad = (n) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+const validRu = (v) => { if(!/^\d{2}\.\d{2}\.\d{4}$/.test(v || '')) return false; const [d, m, y] = v.split('.').map(Number); const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
+const mask = (v) => { const d = String(v || '').replace(/\D/g, '').slice(0, 8); return d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d; };
+const val = (v) => v == null || v === '' ? '—' : String(v);
+const yn = (b) => b ? 'Да' : 'Нет';
+const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ';
+const readScn = () => { try { return sessionStorage.getItem(SCNKEY) || 'ok'; } catch(e){ return 'ok'; } };
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.state = { kind:'ls', reg:'', open:false, sec:{ reg:true }, menu:false, act:null, f:{}, e:{}, pop:null, drag:false, cf:false, toast:null, v:0 };
+    this.menuRef = React.createRef();
+  }
+  componentDidMount(){
+    this._hash = () => this.route();
+    this._re = () => { this.setState({ v:this.state.v + 1 }); if(this.state.act && !this.isAdmin()) this.setState({ act:null, cf:false }); };
+    this._scn = () => { if(readScn() !== 'ok' && this.state.open) this.close(true); };
+    this._ready = () => { this._re(); if(!this.state.open) this.route(); };
+    this._st = (e) => { if(e.key === USERKEY) this._re(); };
+    window.addEventListener('hashchange', this._hash);
+    ['mp-gr-change', 'mp-arm-change'].forEach(n => window.addEventListener(n, this._re));
+    window.addEventListener('mp-gr-ready', this._ready);
+    window.addEventListener('mp-gr-arm-scn', this._scn);
+    window.addEventListener('storage', this._st);
+    this._key = (e) => this.onKey(e);
+    window.addEventListener('keydown', this._key);
+    this._t = setTimeout(() => this.route(), 300);
+    this.route();
+  }
+  componentWillUnmount(){
+    window.removeEventListener('hashchange', this._hash); window.removeEventListener('mp-gr-ready', this._ready); window.removeEventListener('mp-gr-arm-scn', this._scn);
+    ['mp-gr-change', 'mp-arm-change'].forEach(n => window.removeEventListener(n, this._re));
+    window.removeEventListener('storage', this._st); window.removeEventListener('keydown', this._key);
+    clearTimeout(this._t); clearTimeout(this._tt);
+    if(this.state.open) document.body.style.overflow = '';
+  }
+
+  route(){
+    const G = window.mpGr;
+    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    const m = h.match(/^(ls|mi)\/(.+)$/);
+    if(!m){ if(this.state.open) this.close(true); return; }
+    if(!G || !G.ready) return;
+    if(readScn() !== 'ok') return;
+    const rec = G.get(m[1], m[2]);
+    if(!rec){ history.replaceState(null, '', '#' + m[1]); return; }
+    if(this.state.open && this.state.reg === m[2] && this.state.kind === m[1]) return;
+    if(!this.state.open){ this._ret = document.activeElement; document.body.style.overflow = 'hidden'; }
+    this.setState({ open:true, kind:m[1], reg:m[2], sec:{ reg:true }, menu:false, act:null, cf:false });
+    setTimeout(() => { const d = document.getElementById('gc-card'); if(d) d.focus(); }, 0);
+  }
+  close(silent){
+    document.body.style.overflow = '';
+    const kind = this.state.kind;
+    this.setState({ open:false, menu:false, act:null, cf:false, pop:null });
+    if(!silent) location.hash = kind;
+    setTimeout(() => { if(this._ret && this._ret.focus && document.contains(this._ret)) this._ret.focus(); }, 0);
+  }
+  me(){
+    const G = window.mpGr; if(!G || !G.STAFF) return null;
+    let id = '', iin = '';
+    try { id = localStorage.getItem(USERKEY) || ''; iin = localStorage.getItem('mp-iin') || ''; } catch(e){}
+    return G.STAFF.find(x => x.id === id) || G.STAFF.find(x => x.iin === iin) || G.STAFF[0];
+  }
+  isAdmin(){ const u = this.me(); return !!(u && u.role === 'admin'); }
+  rec(){ const G = window.mpGr; return G && G.ready && this.state.reg ? G.get(this.state.kind, this.state.reg) : null; }
+  toast(title, text){ clearTimeout(this._tt); this.setState({ toast:{ title, text:text || '' } }); this._tt = setTimeout(() => this.setState({ toast:null }), 4500); }
+  onKey(e){
+    const s = this.state;
+    if(!s.open) return;
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      if(s.cf){ this.setState({ cf:false }); setTimeout(() => this.focusIn('gc-act'), 0); return; }
+      if(s.pop){ this.setState({ pop:null }); return; }
+      if(s.act){ this.closeAct(); return; }
+      if(s.menu){ this.setState({ menu:false }); setTimeout(() => { if(this.menuRef.current) this.menuRef.current.focus(); }, 0); return; }
+      this.close();
+      return;
+    }
+    if(e.key === 'Tab') this.trap(e, s.cf ? 'gc-cf' : s.act ? 'gc-act' : 'gc-card');
+  }
+  focusIn(id){ const d = document.getElementById(id); if(d) d.focus(); }
+  trap(e, id){
+    const m = document.getElementById(id); if(!m) return;
+    const f = Array.prototype.filter.call(m.querySelectorAll('button,input,textarea,[tabindex]:not([tabindex="-1"])'), (x) => !x.disabled && x.offsetParent !== null && x.tabIndex !== -1 && x.type !== 'file');
+    if(!f.length) return;
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if(!m.contains(cur)){ e.preventDefault(); first.focus(); }
+    else if(e.shiftKey && cur === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && cur === last){ e.preventDefault(); first.focus(); }
+  }
+
+  // ── окна действий ──
+  openAct(kind){
+    const r = this.rec(); if(!r || !this.isAdmin()) return;
+    const G = window.mpGr;
+    const f = kind === 'state' ? { state:'', basis:'', date:today(), file:null }
+      : kind === 'fix' ? { field:'', now:'', basis:'' }
+      : { dec:'', date:today(), vals: G.EDITABLE[this.state.kind].reduce((a, x) => { a[x.key] = r[x.key] == null ? '' : String(r[x.key]); return a; }, {}) };
+    this.setState({ act:kind, f, e:{}, menu:false, pop:null, drag:false });
+    setTimeout(() => this.focusIn('gc-act'), 0);
+  }
+  closeAct(){
+    this.setState({ act:null, cf:false, pop:null });
+    setTimeout(() => this.focusIn('gc-card'), 0);
+  }
+  setF(patch, clear){ const e = { ...this.state.e }; (clear || []).forEach(k => delete e[k]); this.setState({ f:{ ...this.state.f, ...patch }, e }); }
+  setFile(file){
+    if(!file) return;
+    if(file.size > 20 * 1048576){ this.setState({ e:{ ...this.state.e, doc:'Файл больше 20 МБ. Выберите файл меньшего размера' }, drag:false }); return; }
+    this.setState({ f:{ ...this.state.f, file:{ name:file.name, size:file.size } }, e:{ ...this.state.e, doc:'' }, drag:false });
+  }
+  done(title, text){
+    this.setState({ act:null, cf:false, pop:null, sec:{ ...this.state.sec, hist:true } });
+    this.toast(title, text);
+    setTimeout(() => { this.focusIn('gc-card'); const h = document.querySelectorAll('#gc-card .gc-sec-h'); const last = h[h.length - 1]; if(last && last.scrollIntoView) last.scrollIntoView({ block:'start', behavior:'smooth' }); }, 0);
+  }
+  submit(){
+    const s = this.state, G = window.mpGr, r = this.rec(), u = this.me(); if(!r || !u) return;
+    const f = s.f, e = {};
+    if(s.act === 'state'){
+      if(!f.state) e.state = 'Выберите новое состояние';
+      if(!String(f.basis || '').trim()) e.basis = 'Укажите основание';
+      if(!validRu(f.date)) e.date = f.date ? 'Укажите дату в формате дд.мм.гггг' : 'Укажите дату вступления в силу';
+      if(DOC_REQ.indexOf(f.state) !== -1 && !f.file) e.doc = 'Приложите документ-основание';
+      if(Object.keys(e).length){ this.setState({ e }); return; }
+      if(f.state === 'Отозвано'){ this.setState({ cf:true }); setTimeout(() => { const b = document.getElementById('gc-cf-no'); if(b) b.focus(); }, 0); return; }
+      this.runState();
+      return;
+    }
+    if(s.act === 'fix'){
+      const def = G.EDITABLE[s.kind].find(x => x.key === f.field);
+      const was = def ? String(r[def.key] == null ? '' : r[def.key]) : '';
+      if(!def) e.field = 'Выберите поле';
+      else if(!String(f.now || '').trim()) e.now = 'Укажите новое значение';
+      else if(String(f.now).trim() === was.trim()) e.now = 'Значение «Стало» совпадает с «Было»';
+      if(!String(f.basis || '').trim()) e.basis = 'Укажите основание';
+      if(Object.keys(e).length){ this.setState({ e }); return; }
+      G.fixError(s.kind, s.reg, { field:f.field, value:String(f.now).trim(), basis:String(f.basis).trim(), user:u.id });
+      this.done('Техническая ошибка исправлена', def.label + ': ' + String(f.now).trim());
+      return;
+    }
+    if(s.act === 'amend'){
+      const changes = this.amChanges(r);
+      if(!String(f.dec || '').trim()) e.dec = 'Укажите номер решения';
+      if(!validRu(f.date)) e.date = f.date ? 'Укажите дату в формате дд.мм.гггг' : 'Укажите дату решения';
+      if(Object.keys(e).length){ this.setState({ e }); return; }
+      if(!Object.keys(changes).length) return;
+      const no = String(f.dec).trim().replace(/^№\s*/, '');
+      G.amend(s.kind, s.reg, { changes, basis:'', decision:'№ ' + no + ' от ' + f.date, user:u.id });
+      const n = Object.keys(changes).length;
+      this.done('Изменения внесены', 'Изменено полей: ' + n + ' · номер РУ ' + s.reg + ' сохранён');
+    }
+  }
+  runState(){
+    const s = this.state, G = window.mpGr, u = this.me(), f = s.f;
+    const b = String(f.basis).trim().replace(/([^.!?…])$/, '$1.');
+    G.changeState(s.kind, s.reg, { state:f.state, basis:b, date:f.date, doc: f.file ? f.file.name : '', user:u.id });
+    this.done('Состояние РУ изменено', s.reg + ' · ' + f.state);
+  }
+  amChanges(r){
+    const G = window.mpGr, vals = this.state.f.vals || {}, out = {};
+    G.EDITABLE[this.state.kind].forEach(x => { const v = String(vals[x.key] == null ? '' : vals[x.key]).trim(); if(v !== String(r[x.key] == null ? '' : r[x.key]).trim()) out[x.key] = v; });
+    return out;
+  }
+
+  renderVals(){
+    const s = this.state, G = window.mpGr, r = s.open ? this.rec() : null;
+    if(!r) return { open:false, actOpen:false, cfOpen:false, hasToast: !!s.toast, toastTitle: s.toast ? s.toast.title : '', toastText: s.toast ? s.toast.text : '', hasToastText: !!(s.toast && s.toast.text), closeToast: () => this.setState({ toast:null }),
+      stop: () => {}, closeCard: () => {}, closeAct: () => {}, acts:[], keyKv:[], secs:[], stOpts:[], fxOpts:[], amFields:[] };
+    const kind = s.kind, ls = kind === 'ls', admin = this.isAdmin(), t = TONE[G.tone(r.state)];
+    const F = (label, value, o) => ({ label, value: val(value), lock: !!(o && o.lock), cls: o && o.wide ? 'w' : '', vCls: 'gc-v' + (value == null || value === '' ? ' nd' : '') });
+    const holderLabel = ls ? 'Держатель РУ' : 'Уполномоченный представитель';
+
+    // ключевое — в шапке окна; в разделах не повторяется
+    const keyKv = [ F('Дата регистрации', r.dateReg), F('Срок действия', r.valid), F('Дата последнего изменения', r.changed, { lock:true }), F(holderLabel, r.holder) ];
+    const data = {
+      reg: [ F('Регистрационное действие', r.action), F('Регистрационный тип', r.rtype), F('Номер решения / приказа', r.decision),
+             F('Номер заявления ЕО', r.appNo, { lock:true }), F('Номер НИКАД', r.nikad, { lock:true }), F('Заявитель', r.applicant, { lock:true }),
+             F('Язык регистрационного досье', r.lang, { lock:true }) ],
+      info: ls ? [ F('Торговое наименование (KZ)', r.nameKz), F('МНН', r.mnn), F('Лекарственная форма', r.form), F('Дозировка', r.dose),
+                   F('Код АТХ', r.atc), F('Классификация ЛС', r.cls), F('Условия отпуска', r.rx), F('Срок хранения', r.shelf), F('Условия хранения', r.storage),
+                   F('Производитель', r.maker), F('Страна производителя', r.country), F('Нормативный документ', r.nd), F('Сертификат GMP', yn(r.gmp)), F('Генерик', yn(r.generic)),
+                   F('Контрольный список', yn(r.control)), F('Торговая марка', yn(r.tm)), F('Патент', yn(r.patent)) ]
+                 : [ F('Наименование (KZ)', r.nameKz), F('Категория МИ', r.category), F('Класс безопасности', r.safety), F('Код номенклатуры', r.code),
+                     F('Срок службы', r.shelf), F('Стерильность', r.sterile), F('Наличие ПО', r.software), F('Производитель', r.maker), F('Страна производителя', r.country),
+                     F('Условия хранения', r.storage), F('Назначение', r.purpose, { wide:true }) ],
+    };
+    const docs = G.docs(kind, r, 'all');
+    const hist = r.history || [];
+    const secs = MENU[kind].filter(([id]) => !SRC[id] || (r[SRC[id]] || []).length).map(([id, title, icon]) => {
+      const open = !!s.sec[id];
+      const o = { id, title, icon, open, toggle: () => this.setState({ sec:{ ...this.state.sec, [id]: !open } }), hasN:false, n:'', hasTip:false, tip:'',
+        isKv:false, isTable:false, isDocs:false, isHist:false, kv:[], head:[], rows:[], docs:[], hist:[] };
+      if(data[id]){ o.isKv = true; o.kv = data[id]; }
+      else if(SRC[id]){ const rows = r[SRC[id]] || []; o.isTable = true; o.head = HEAD[id]; o.rows = rows.map(c => ({ cells: c.map(v => ({ v: val(v) })) })); o.hasN = true; o.n = String(rows.length); }
+      else if(id === 'docs'){
+        o.isDocs = true; o.hasN = true; o.n = String(docs.length);
+        o.docs = docs.map(d => ({ ext:d.ext, title:d.title, lang:d.lang, hasLang: !!d.lang, meta: d.ext + ' · ' + d.size, lock: !d.public, aria:'Скачать: ' + d.title + (d.lang ? ' (' + d.lang + ')' : ''),
+          dl: () => this.toast('Файл скачан', d.title + (d.lang ? ' (' + d.lang + ')' : '') + '.pdf') }));
+      } else {
+        o.isHist = true; o.hasN = true; o.n = String(hist.length); o.hasTip = true; o.tip = 'Номер РУ сохраняется при всех изменениях';
+        o.hist = hist.map(h => { const b = String(h.basis || '').trim(); const ch = (h.changes || []).map(c => ({ field:c.field, was:val(c.was), now:val(c.now) }));
+          return { action:h.action, when:h.when, user:h.user, basis:b, hasBasis: !!b, ch, hasCh: ch.length > 0 }; });
+      }
+      return o;
+    });
+
+    // меню «Действия»: управление — только администратор
+    const acts = [];
+    if(admin){
+      acts.push({ item:true, sep:false, icon:'ri-toggle-line', label:'Изменить состояние РУ', aria:'Изменить состояние РУ', run: () => this.openAct('state') });
+      acts.push({ item:true, sep:false, icon:'ri-edit-2-line', label:'Внести изменения', aria:'Внести изменения', run: () => this.openAct('amend') });
+      acts.push({ item:true, sep:false, icon:'ri-tools-line', label:'Исправить техническую ошибку', aria:'Исправить техническую ошибку', run: () => this.openAct('fix') });
+      acts.push({ item:false, sep:true });
+    }
+    acts.push({ item:true, sep:false, icon:'ri-file-text-line', label:'Перейти к заявлению', meta:r.appNo, hasMeta: !!r.appNo, ext:true, aria:'Перейти к заявлению ' + r.appNo + ' в ИС «Единое окно»',
+      run: () => { this.setState({ menu:false }); this.toast('Переход к заявлению', 'Заявление ' + r.appNo + ' откроется в ИС «Единое окно»'); } });
+    acts.push({ item:true, sep:false, icon:'ri-download-2-line', label:'Скачать РУ', aria:'Скачать регистрационное удостоверение',
+      run: () => { this.setState({ menu:false }); this.toast('Файл скачан', 'Регистрационное удостоверение ' + r.regNo + '.pdf'); } });
+    acts.forEach(a => { if(a.item){ a.ext = !!a.ext; a.hasMeta = !!a.hasMeta; a.meta = a.meta || ''; } });
+
+    // окно действия
+    const f = s.f || {}, e = s.e || {}, act = s.act, A = act ? ACT[act] : ACT.state;
+    const err = (k) => e[k] || '';
+    const stOpts = G.STATES.filter(x => x !== r.state).map(x => { const tt = TONE[G.tone(x)]; return { label:x, on: f.state === x, dot:'background:' + tt[2] + ';',
+      pick: () => this.setF({ state:x }, ['state', 'doc']) }; });
+    const editable = G.EDITABLE[kind];
+    const fxDef = editable.find(x => x.key === f.field);
+    const fxOpen = s.pop === 'fx';
+    const amCh = act === 'amend' ? this.amChanges(r) : {};
+    const amN = Object.keys(amCh).length;
+    const ext = f.file ? String(f.file.name).split('.').pop().toUpperCase().slice(0, 4) : '';
+    const extC = { PDF:['#FDEDF0','#AF1D38'], DOC:['#EEF2FF','#4D42E9'], DOCX:['#EEF2FF','#4D42E9'], JPG:['#EFFAF6','#176448'], JPEG:['#EFFAF6','#176448'], PNG:['#EFFAF6','#176448'] }[ext] || ['#F6F8FA','#525866'];
+
+    return {
+      open:true, stop: (ev) => ev.stopPropagation(), closeCard: () => this.close(),
+      kIcon: ls ? 'ri-capsule-line' : 'ri-stethoscope-line', kLabel: ls ? 'Лекарственное средство' : 'Медицинское изделие',
+      regNo:r.regNo, name:r.name, state:r.state, pill:`background:${t[0]};color:${t[1]};`, pillDot:`background:${t[2]};`,
+      pillSm:`background:${t[0]};color:${t[1]};height:22px;font-size:12px;`,
+      menuOpen:s.menu, menuRef:this.menuRef, toggleMenu: () => this.setState({ menu:!s.menu }), closeMenu: () => this.setState({ menu:false }),
+      acts, keyKv, secs,
+
+      actOpen: !!act, closeAct: () => this.closeAct(), actW: A.w, actTitle: A.title, actIcon: A.icon,
+      actIcoStyle: act === 'fix' ? 'background:#FEF3EB;color:#F17B2C;' : '',
+      submit: (ev) => { if(ev && ev.preventDefault) ev.preventDefault(); this.submit(); },
+      submitLabel: A.submit, submitOff: act === 'amend' && amN === 0,
+      isState: act === 'state', isFix: act === 'fix', isAmend: act === 'amend',
+      fBasis: f.basis || '', onBasis: (ev) => this.setF({ basis:ev.target.value }, ['basis']),
+      eBasis: err('basis'), eBasisHas: !!err('basis'), eBasisBad: err('basis') ? 'true' : 'false',
+      fDate: f.date || '', onDate: (ev) => this.setF({ date:mask(ev.target.value) }, ['date']),
+      pickDate: () => { const el = document.getElementById('gc-date-n'); if(el){ try { el.showPicker(); } catch(x){ el.click(); } } },
+      onDateN: (ev) => { const v = ev.target.value; if(v){ const [y, m, d] = v.split('-'); this.setF({ date:d + '.' + m + '.' + y }, ['date']); } },
+      eDate: err('date'), eDateHas: !!err('date'), eDateBad: err('date') ? 'true' : 'false',
+
+      stOpts, eState: err('state'), eStateHas: !!err('state'), eStateBad: err('state') ? 'true' : 'false',
+      docReq: DOC_REQ.indexOf(f.state) !== -1, noFile: !f.file, hasFile: !!f.file, drag: s.drag ? 'true' : 'false',
+      fileName: f.file ? f.file.name : '', fileSize: f.file ? kb(f.file.size) : '', fileExt: ext,
+      fileBadge:`background:${extC[0]};color:${extC[1]};`,
+      pickFile: () => { const el = document.getElementById('gc-file'); if(el){ el.value = ''; el.click(); } },
+      pickKey: (ev) => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); const el = document.getElementById('gc-file'); if(el){ el.value = ''; el.click(); } } },
+      onFile: (ev) => this.setFile(ev.target.files && ev.target.files[0]),
+      onDragOver: (ev) => { ev.preventDefault(); if(!this.state.drag) this.setState({ drag:true }); },
+      onDragLeave: () => this.setState({ drag:false }),
+      onDrop: (ev) => { ev.preventDefault(); this.setFile(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]); },
+      dropFile: () => this.setF({ file:null }),
+      eDoc: err('doc'), eDocHas: !!err('doc'), eDocBad: err('doc') ? 'true' : 'false',
+
+      fxOpen, fxToggle: () => this.setState({ pop: fxOpen ? null : 'fx' }), fxClose: () => this.setState({ pop:null }),
+      fxDisplay: fxDef ? fxDef.label : 'Выберите поле', fxValStyle: 'color:' + (fxDef ? '#0A0D14' : '#868C98') + ';',
+      fxOpts: editable.map(x => ({ label:x.label, sel: f.field === x.key, pick: () => { this.setState({ pop:null }); this.setF({ field:x.key, now: r[x.key] == null ? '' : String(r[x.key]) }, ['field', 'now']); setTimeout(() => { const el = document.getElementById('gc-fx-now'); if(el){ el.focus(); el.select(); } }, 0); } })),
+      fxWas: fxDef ? val(r[fxDef.key]) : '—', fxNow: f.now || '', fxNoField: !fxDef,
+      onFxNow: (ev) => this.setF({ now:ev.target.value }, ['now']),
+      eField: err('field'), eFieldHas: !!err('field'), eFieldBad: err('field') ? 'true' : 'false',
+      eNow: err('now'), eNowHas: !!err('now'), eNowBad: err('now') ? 'true' : 'false',
+
+      fDec: f.dec || '', onDec: (ev) => this.setF({ dec:ev.target.value }, ['dec']),
+      eDec: err('dec'), eDecHas: !!err('dec'), eDecBad: err('dec') ? 'true' : 'false',
+      amFields: act === 'amend' ? editable.map(x => { const ch = Object.prototype.hasOwnProperty.call(amCh, x.key);
+        return { id:'gc-am-' + x.key, label:x.label, value: (f.vals || {})[x.key] || '', cls: 'gc-inp' + (ch ? ' ch' : ''), changed: ch, was: val(r[x.key]),
+          onChange: (ev) => this.setState({ f:{ ...this.state.f, vals:{ ...this.state.f.vals, [x.key]: ev.target.value } } }) }; }) : [],
+      amCount: amN ? 'Изменено полей: ' + amN : 'Изменений нет',
+
+      cfOpen: !!s.cf, cfTitle: 'Отозвать РУ № ' + r.regNo + '?', cfNo: () => { this.setState({ cf:false }); setTimeout(() => this.focusIn('gc-act'), 0); },
+      cfYes: () => this.runState(),
+
+      hasToast: !!s.toast, toastTitle: s.toast ? s.toast.title : '', hasToastText: !!(s.toast && s.toast.text), toastText: s.toast ? s.toast.text : '', closeToast: () => this.setState({ toast:null }),
+    };
+  }
+}
+</script>
+</body>
+</html>

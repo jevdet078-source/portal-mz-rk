@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  АРМ Комитета фармации МЗ РК (держатель регистрационных удостоверений) → «Управление реестром»:
+  закрытая часть Государственного реестра ЛС и МИ (ПЗ «Дизайн закрытой части Государственного реестра ЛС и МИ (АРМ КФ)»,
+  чек-лист З1–З9 — docs/tz/2026-12-05-gos-reestr.md). Референс — «Фармреестр РК», АРМ КМФК, UC13.2: логика утверждена,
+  вёрстка — по дизайн-коду портала.
+  Каркас — как у «АРМ НЦЭЛС»: шапка, меню на всю высоту (сворачивается), карточка сотрудника → профиль (#profile, UserProfile cab="kf"), «Выйти».
+    #ls / #mi            — журнал записей ЛС / МИ (единый каркас подразделов: шапка с бейджем количества → поиск и фильтры →
+                           таблица с «глазом» → «Показано 1–N из M» + страницы);
+    #ls/<№ РУ> / #mi/<№ РУ> — карточка РУ поверх журнала (окно по центру, GrArmCard), ссылкой можно поделиться.
+  Роль — «Работать от имени» в меню сотрудника (только в прототипе): администратор — все действия, эксперт — просмотр, скачивание РУ,
+  переход к заявлению. Выбор — localStorage mp-arm-user-kf (id из mpGr.STAFF), без выбора — по ИИН вошедшего (mp-iin), иначе администратор.
+  Данные — GosReestrData (window.mpGr): действия в карточке меняют и открытый реестр («Государственный реестр.dc.html»).
+  UI журнала — sessionStorage mp-gr-arm-ui (поиск, фильтры, сортировка, страница — по ЛС и МИ отдельно).
+  Панель «Прототип» — ответ реестра (sessionStorage mp-gr-arm-scn): ok / loading / empty / down / denied / locked; «Сбросить данные» — mpGr.reset().
+  Решения по UX:
+    • поиск по 7 полям и три частых фильтра (состояние РУ, регистрационное действие, дата изменения) — одной строкой; остальные поля
+      фильтра референса — за «Все фильтры» со счётчиком, применённые — чипами;
+    • область доступа роли — подсказкой у заголовка, не абзацем;
+    • на ноутбуке до 1440 px меню свёрнуто в рейку: в журнале 9 столбцов, им нужна ширина.
+-->
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet">
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
+    --green:#38C793;--green-l:#EFFAF6;--green-d:#176448;--red:#DF1C41;--red-l:#FDEDF0;--red-d:#AF1D38;--orange:#F17B2C;--orange-l:#FEF3EB;--orange-d:#6E330C;
+    --stroke:#E2E4E9;--sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-lg:0 16px 32px -12px rgba(10,13,20,.12);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--n50);-webkit-font-smoothing:antialiased;}
+  button{font-family:inherit;}
+  @keyframes kf-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes kf-drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes kf-sh{0%{background-position:-320px 0}100%{background-position:calc(320px + 100%) 0}}
+  .tnum{font-variant-numeric:tabular-nums;}
+  .clamp1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ib{width:28px;height:28px;padding:0;border:none;border-radius:8px;background:transparent;color:var(--n400);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;transition:background .15s,color .15s;}
+  .ib:hover{background:var(--n100);color:var(--n900);}
+
+  /* шапка и меню АРМ — как в АРМ НЦЭЛС */
+  .nv-it{transition:background .15s,color .15s;}
+  .nv-it:hover{background:var(--n100) !important;color:var(--n900) !important;}
+  .nv-it[aria-current="page"]:hover{background:var(--primary-lighter) !important;color:var(--primary) !important;}
+  .nv-n{min-width:24px;height:20px;padding:0 7px;border-radius:999px;background:var(--n100);color:var(--n600);font-size:12px;line-height:20px;font-weight:600;text-align:center;flex:0 0 auto;}
+  .nv-it[aria-current="page"] .nv-n{background:#fff;color:var(--primary);}
+  .hd-b{transition:background .15s,border-color .15s;}
+  .hd-b:hover{background:var(--n100) !important;border-color:var(--n300) !important;}
+  .hd-me{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px 0 4px;border:1px solid var(--stroke);border-radius:10px;background:#fff;font-family:inherit;color:var(--n900);cursor:pointer;transition:background .15s,border-color .15s;}
+  .hd-me:hover{background:var(--n100);border-color:var(--n300);}
+  .hd-me[aria-expanded="true"]{border-color:var(--primary);}
+  .hd-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:360px;max-height:calc(100vh - 96px);display:flex;flex-direction:column;background:#fff;border:1px solid var(--stroke);border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.18);overflow:hidden;animation:kf-drop .15s ease;}
+  .hd-mi{width:100%;display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;font-size:14px;font-weight:500;color:var(--n600);text-decoration:none;box-sizing:border-box;transition:background .12s,color .12s;}
+  .hd-mi i{font-size:18px;color:var(--n400);flex:0 0 auto;}
+  .hd-mi:hover{background:var(--n100);color:var(--n900);}
+  .hd-mi[aria-current="page"]{background:var(--primary-lighter);color:var(--primary-darker);}
+  .hd-mi[aria-current="page"] i{color:var(--primary);}
+  .hd-as{width:100%;display:flex;align-items:center;gap:10px;padding:8px;border:none;border-radius:10px;background:transparent;font-family:inherit;cursor:pointer;text-align:left;transition:background .12s;}
+  .hd-as:hover{background:var(--n100);}
+  .hd-as[aria-checked="true"]{background:var(--n50);}
+  .hd-fio span,.nc-me-fio span{display:inline-block;max-width:100%;overflow-wrap:anywhere;}
+  .nc-me{display:flex;align-items:center;gap:10px;min-width:0;border-radius:12px;text-decoration:none;color:var(--n900);transition:background .15s,border-color .15s,box-shadow .15s;}
+  .nc-me.wide{width:100%;padding:8px 10px;border:1px solid var(--stroke);}
+  .nc-me.wide:hover{background:var(--n100);border-color:var(--n300);}
+  .nc-me.rail{width:44px;height:44px;justify-content:center;border:1px solid transparent;}
+  .nc-me.rail:hover{background:var(--n100);}
+  .nc-me[data-on="true"]{background:var(--primary-lighter) !important;border-color:var(--primary-light) !important;}
+  .nc-me-fio{flex:1;min-width:0;font-size:14px;line-height:19px;font-weight:600;letter-spacing:-.006em;}
+  .nc-me[data-on="true"] .nc-me-fio{color:var(--primary-darker);}
+  .hd-me:focus-visible,.hd-mi:focus-visible,.hd-as:focus-visible,.nc-me:focus-visible,.nv-it:focus-visible,.hd-b:focus-visible,.ib:focus-visible,.pp-b:focus-visible,.pp-o:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+
+  /* ===== Единый каркас подразделов (как EpzView: ez-*) ===== */
+  .ez{display:flex;flex-direction:column;gap:12px;animation:kf-in .2s ease;}
+  .ez-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:4px;}
+  .ez-title{display:flex;align-items:center;gap:12px;min-width:0;}
+  .ez-ico{width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:21px;}
+  .ez-h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;color:var(--n900);}
+  .ez-cnt{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--primary-lighter);color:var(--primary);font-size:12.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .kf-scope{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--n400);cursor:help;flex:0 0 auto;transition:background .12s,color .12s;}
+  .kf-scope:hover{background:var(--n100);color:var(--n600);}
+  .kf-scope i{font-size:18px;}
+  .ez-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n700);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;flex:0 0 auto;transition:background .12s,border-color .12s,color .12s;box-shadow:var(--sh-xs);text-decoration:none;}
+  .ez-btn:hover{background:var(--n100);}
+  .ez-btn i{font-size:18px;color:var(--n500);}
+  .ez-btn.pri{border-color:var(--primary);background:var(--primary);color:#fff;font-weight:600;}
+  .ez-btn.pri i{color:#fff;}
+  .ez-btn.pri:hover{background:var(--primary-dark);border-color:var(--primary-dark);}
+  .ez-btn.ghost{border-color:transparent;background:transparent;box-shadow:none;color:var(--n600);}
+  .ez-btn.ghost:hover{background:var(--n100);}
+  .ez-btn:disabled{background:var(--n100);border-color:var(--n100);color:var(--n300);box-shadow:none;cursor:not-allowed;}
+  .ez-btn:disabled i{color:var(--n300);}
+  .ez-btn.ghost:disabled{background:transparent;border-color:transparent;}
+  .ez-card{background:var(--n0);border:1px solid var(--stroke);border-radius:16px;box-shadow:var(--sh-xs);}
+  .ez-tools{display:flex;align-items:center;gap:8px;padding:12px 16px;flex-wrap:wrap;}
+  .ez-search{flex:1 1 300px;min-width:220px;position:relative;display:flex;align-items:center;height:40px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);padding:0 6px 0 38px;transition:border-color .12s,box-shadow .12s;}
+  .ez-search:hover{border-color:var(--n300);}
+  .ez-search:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .ez-search>i{position:absolute;left:12px;font-size:18px;color:var(--n400);pointer-events:none;}
+  .ez-search input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;font-family:inherit;font-size:14px;color:var(--n900);text-overflow:ellipsis;}
+  .ez-search input::placeholder{color:var(--n400);}
+  .ez-search input::-webkit-search-cancel-button{display:none;}
+  .ez-x{width:28px;height:28px;border:none;border-radius:7px;background:none;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .ez-x:hover{background:var(--n100);color:var(--n600);}
+  .ez-dd{position:relative;flex:0 0 auto;}
+  .ez-dd-btn{display:inline-flex;align-items:center;gap:8px;height:40px;max-width:280px;padding:0 10px 0 12px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n600);font-size:14px;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s;}
+  .ez-dd-btn:hover{background:var(--n100);}
+  .ez-dd-btn>i:first-child{font-size:17px;color:var(--n400);}
+  .ez-dd-btn>span{overflow:hidden;text-overflow:ellipsis;}
+  .ez-chev{font-size:18px;color:var(--n400);transition:transform .15s;flex:0 0 auto;}
+  .ez-dd-btn[aria-expanded="true"]{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .ez-dd-btn[aria-expanded="true"] .ez-chev{transform:rotate(180deg);}
+  .ez-dd-btn.is-set{border-color:var(--primary-light);background:var(--primary-lighter);color:var(--primary-darker);}
+  .ez-dd-btn.is-set>i{color:var(--primary);}
+  .kf-n{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--primary);color:#fff;font-size:12px;line-height:20px;font-weight:600;text-align:center;}
+  .ez-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:100%;max-height:360px;overflow-y:auto;background:var(--n0);border:1px solid var(--stroke);border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.16);padding:6px;animation:kf-drop .12s ease;}
+  .ez-menu.r{left:auto;right:0;}
+  .ez-menu.up{top:auto;bottom:calc(100% + 6px);}
+  .ez-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:7px 10px;border:none;border-radius:8px;background:none;color:var(--n700);font-size:14px;line-height:20px;text-align:left;cursor:pointer;white-space:nowrap;}
+  .ez-opt:hover,.ez-opt:focus-visible{background:var(--n100);outline:none;}
+  .ez-opt[aria-selected="true"],.ez-opt[aria-checked="true"]{color:var(--primary-darker);font-weight:500;}
+  .ez-opt .ck{margin-left:auto;font-size:18px;color:var(--primary);}
+  .ez-opt .oc{margin-left:auto;font-size:12px;color:var(--n400);font-variant-numeric:tabular-nums;}
+  .ez-opt .oc + .ck{margin-left:4px;}
+  .kf-rng{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 4px 4px;margin-top:4px;border-top:1px solid var(--stroke);}
+  .ez-reset{border:none;background:none;padding:6px 4px;border-radius:6px;color:var(--primary);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .ez-reset:hover{color:var(--primary-dark);text-decoration:underline;text-underline-offset:3px;}
+
+  /* поля форм (фильтры, окна) */
+  .kf-f{display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .kf-l{font-size:13px;line-height:18px;font-weight:500;color:var(--n600);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .kf-inp{width:100%;height:40px;border:1px solid var(--stroke);border-radius:10px;padding:0 12px;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);background:#fff;outline:none;transition:border-color .15s,box-shadow .15s;}
+  .kf-inp::placeholder{color:var(--n400);}
+  .kf-inp:hover{border-color:var(--n300);}
+  .kf-inp:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .kf-inp[aria-invalid="true"]{border-color:var(--red);}
+  .kf-inp[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--red-l);}
+  .kf-sel{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;padding-right:36px;position:relative;}
+  .kf-sel .v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .kf-sel .ez-chev{position:absolute;right:10px;top:10px;}
+  .kf-sel[aria-expanded="true"]{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .kf-sel[aria-expanded="true"] .ez-chev{transform:rotate(180deg);}
+  .kf-date{position:relative;min-width:0;}
+  .kf-date .kf-inp{padding-right:40px;}
+  .kf-date .ib{position:absolute;right:6px;top:6px;}
+  .kf-date .nat{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
+  .kf-pair{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);align-items:center;gap:6px;}
+  .kf-pair>span{text-align:center;color:var(--n400);}
+  .kf-err{display:flex;gap:4px;font-size:12px;line-height:16px;color:var(--red);}
+  .kf-err i{font-size:16px;flex:0 0 auto;}
+
+  /* «Все фильтры» — панель под строкой фильтров */
+  .kf-adv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 16px;padding:16px;border-top:1px solid var(--stroke);background:var(--n50);animation:kf-in .16s ease;}
+  .kf-adv .w2{grid-column:span 2;}
+  .kf-adv-f{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:8px;}
+  .kf-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 16px 12px;}
+  .chip{display:inline-flex;align-items:center;gap:4px;height:28px;max-width:100%;padding:0 6px 0 10px;border:1px solid var(--primary-light);border-radius:999px;background:var(--primary-lighter);color:var(--primary-darker);font-size:12.5px;line-height:16px;font-weight:500;cursor:pointer;transition:border-color .15s;}
+  .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .chip:hover{border-color:var(--primary);}
+  .chip i{font-size:16px;flex:0 0 auto;}
+
+  /* таблица журнала */
+  .ez-scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--n200) transparent;border-top:1px solid var(--stroke);}
+  .ez-tr{display:grid;grid-template-columns:var(--cols);min-width:var(--minw,0);}
+  .ez-thead{background:var(--n50);border-bottom:1px solid var(--stroke);}
+  .ez-th{display:flex;align-items:center;min-height:40px;padding:8px 10px;font-size:12.5px;line-height:16px;font-weight:500;color:var(--n500);min-width:0;white-space:nowrap;}
+  .ez-row{border-top:1px solid var(--stroke);cursor:pointer;transition:background .1s;animation:kf-in .18s ease;}
+  .ez-tbody .ez-row:first-child{border-top:none;}
+  .ez-row:hover{background:var(--n100);}
+  .ez-row:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--primary-light);}
+  .ez-td{padding:11px 10px;font-size:13.5px;line-height:19px;color:var(--n600);min-width:0;overflow-wrap:normal;word-break:normal;display:flex;flex-direction:column;justify-content:center;}
+  .ez-th:first-child,.ez-td:first-child{padding-left:16px;}
+  .ez-th:last-child,.ez-td:last-child{padding-right:14px;}
+  .ez-strong{font-weight:500;color:var(--n900);}
+  .ez-sub{font-size:12.5px;line-height:17px;color:var(--n500);margin-top:1px;}
+  .kf-num{font-size:13px;font-weight:500;color:var(--primary-dark);white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .ez-pill{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;height:22px;padding:0 8px 0 7px;border-radius:999px;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;}
+  .ez-pill .d{width:6px;height:6px;border-radius:50%;flex:0 0 auto;}
+  .ez-act{align-items:flex-end;}
+  .ez-th.ez-act{justify-content:flex-end;}
+  .ez-eye{width:34px;height:34px;border:1px solid var(--stroke);border-radius:9px;background:var(--n0);color:var(--n500);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s,border-color .12s;}
+  .ez-eye i{font-size:18px;}
+  .ez-row:hover .ez-eye,.ez-eye:hover{border-color:var(--primary-light);color:var(--primary);}
+  .gs-sort{display:inline-flex;align-items:center;gap:2px;padding:0;margin:0;border:none;background:none;font:inherit;color:inherit;cursor:pointer;border-radius:4px;white-space:nowrap;}
+  .gs-sort:hover{color:var(--n900);}
+  .gs-sort i{font-size:14px;}
+  .ez-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--stroke);flex-wrap:wrap;}
+  .ez-count{font-size:13px;line-height:18px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .ez-count b{font-weight:600;color:var(--n900);}
+  .ez-pages{display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+  .ez-pg{min-width:32px;height:32px;padding:0 6px;border:1px solid var(--stroke);border-radius:8px;background:var(--n0);color:var(--n600);font-size:13px;font-weight:500;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .12s;}
+  .ez-pg:hover{background:var(--n100);}
+  .ez-pg[aria-current="page"]{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;}
+  .ez-pg[disabled]{opacity:.45;cursor:not-allowed;background:var(--n0);}
+  .ez-pg i{font-size:18px;}
+  .ez-gap{min-width:20px;text-align:center;color:var(--n400);font-size:13px;}
+  .kf-per{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--n500);}
+  .kf-per .ez-dd-btn{height:32px;padding:0 6px 0 10px;border-radius:8px;font-size:13px;}
+  .ez-empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 24px;border-top:1px solid var(--stroke);}
+  .ez-empty-ico{width:48px;height:48px;border-radius:12px;background:var(--n100);color:var(--n400);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:12px;}
+  .ez-empty-t{max-width:520px;font-size:15px;font-weight:600;line-height:22px;color:var(--n900);}
+  .ez-sk{display:block;height:14px;border-radius:6px;background:linear-gradient(90deg,var(--n100) 0,#EDEFF3 40px,var(--n100) 80px) var(--n100);background-size:320px 100%;animation:kf-sh 1.2s linear infinite;}
+
+  /* предупреждение «Запись недоступна» */
+  .kf-alert{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;border:1px solid #FFDAC2;border-radius:12px;background:var(--orange-l);animation:kf-in .18s ease;}
+  .kf-alert>i{font-size:20px;color:var(--orange);flex:0 0 auto;}
+  .kf-alert-t{flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:500;color:var(--orange-d);}
+
+  /* окно выгрузки */
+  .kf-ov{position:fixed;inset:0;z-index:100;background:rgba(10,13,20,.48);display:flex;align-items:center;justify-content:center;padding:24px;}
+  .kf-dlg{width:100%;max-width:560px;max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:#fff;border-radius:20px;box-shadow:0 24px 48px -12px rgba(14,18,27,.24);overflow:hidden;outline:none;animation:kf-in .18s ease;}
+  .kf-dlg-h{display:flex;align-items:center;gap:12px;padding:16px 16px 16px 24px;border-bottom:1px solid var(--stroke);}
+  .kf-dlg-ico{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:20px;background:var(--green-l);color:var(--green-d);}
+  .kf-dlg-t{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;}
+  .kf-close{width:40px;height:40px;border:none;border-radius:10px;background:transparent;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;margin-left:auto;}
+  .kf-close:hover{background:var(--n100);color:var(--n600);}
+  .kf-close i{font-size:22px;}
+  .kf-dlg-b{flex:1 1 auto;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:18px;}
+  .kf-dlg-f{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:14px 24px;border-top:1px solid var(--stroke);}
+  .kf-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--n100);}
+  .kf-seg button{height:36px;border:none;border-radius:9px;background:transparent;color:var(--n500);font-size:14px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .12s,color .12s;}
+  .kf-seg button:hover{color:var(--n900);}
+  .kf-seg button[aria-checked="true"]{background:#fff;color:var(--n900);box-shadow:0 1px 3px rgba(10,13,20,.08);}
+  .kf-seg .c{font-size:12px;color:var(--n400);font-variant-numeric:tabular-nums;}
+  .kf-cks{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;}
+  .kf-ck{display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 8px;border:none;border-radius:8px;background:none;font-size:14px;line-height:20px;color:var(--n900);text-align:left;cursor:pointer;}
+  .kf-ck:hover{background:var(--n100);}
+  .kf-ck .bx{width:18px;height:18px;border-radius:5px;border:1px solid var(--n300);background:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:#fff;transition:background .12s,border-color .12s;}
+  .kf-ck[aria-checked="true"] .bx{background:var(--primary);border-color:var(--primary);}
+  .kf-ck .bx i{font-size:14px;}
+  .kf-file{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--stroke);border-radius:12px;background:var(--n50);}
+  .kf-ext{width:40px;height:40px;border-radius:8px;background:var(--green-l);color:var(--green-d);font-size:11px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .kf-close:focus-visible,.kf-seg button:focus-visible,.kf-ck:focus-visible,.ez-btn:focus-visible,.ez-dd-btn:focus-visible,.ez-x:focus-visible,.ez-reset:focus-visible,.ez-eye:focus-visible,.ez-pg:focus-visible,.gs-sort:focus-visible,.chip:focus-visible,.kf-scope:focus-visible,.kf-sel:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+
+  /* тост */
+  .kf-toast{position:fixed;top:89px;right:24px;z-index:140;width:400px;max-width:calc(100vw - 32px);display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:var(--sh-lg);animation:kf-in .2s ease;}
+
+  /* панель «Прототип» */
+  .pp-t:hover{background:var(--n100) !important;}
+  .pp-t:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--primary-light);}
+  .pp-b{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--stroke);background:#fff;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:var(--n600);cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;}
+  .pp-b:hover{background:var(--n50);border-color:var(--n300);}
+  .pp-o{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px;border:none;border-radius:8px;background:none;font-size:13px;line-height:18px;color:var(--n600);cursor:pointer;text-align:left;}
+  .pp-o:hover{background:var(--n100);}
+  .pp-o .r{width:14px;height:14px;border-radius:50%;border:1px solid var(--n300);flex:0 0 auto;background:#fff;}
+  .pp-o[aria-checked="true"]{color:var(--n900);font-weight:500;}
+  .pp-o[aria-checked="true"] .r{border:4px solid var(--primary);}
+
+  .kf-tip{position:fixed;z-index:300;max-width:300px;padding:8px 11px;border-radius:10px;background:var(--n900);color:#fff;font:500 13px/1.45 'Inter',system-ui,sans-serif;letter-spacing:-.003em;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease;}
+  .kf-tip.on{opacity:1;transform:none;}
+
+  @media (max-width:1280px){ .kf-adv{grid-template-columns:repeat(3,minmax(0,1fr));} .kf-adv .w2{grid-column:span 3;} }
+  @media (max-width:1100px){ .hd-sub{display:none !important;} }
+  @media (max-width:900px){ .kf-adv{grid-template-columns:repeat(2,minmax(0,1fr));} .kf-adv .w2{grid-column:span 2;} }
+  @media (max-width:720px){
+    .kf-main{padding:16px 16px 96px !important;}
+    .hd-user-txt,.hd-brand-txt{display:none !important;} .hd{padding:0 16px !important;}
+    .ez-head .ez-btn{width:100%;}
+    .ez-search{flex-basis:100%;}
+    .ez-dd{flex:1 1 auto;min-width:0;max-width:100%;} .ez-dd-btn{width:100%;max-width:none;min-width:0;} .ez-dd-btn>span{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+    .ez-title{flex:1 1 100%;} .ez-h1{min-width:0;font-size:20px;line-height:26px;}
+    .kf-adv{grid-template-columns:minmax(0,1fr);} .kf-adv .w2{grid-column:auto;}
+    .kf-cks{grid-template-columns:1fr;}
+    .kf-ov{padding:0;align-items:stretch;} .kf-dlg{max-width:none;max-height:none;height:100%;border-radius:0;}
+  }
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:var(--n50);">
+  <dc-import name="GosReestrData" hint-size="0px,0px"></dc-import>
+
+  <!-- Шапка АРМ: как в АРМ НЦЭЛС -->
+  <header style="position:sticky;top:0;z-index:40;background:#fff;border-bottom:1px solid var(--stroke);">
+    <div class="hd" style="height:72px;padding:0 32px 0 16px;display:flex;align-items:center;gap:16px;">
+      <a href="Портал Минздрава - Главная.dc.html" title="Портал Министерства здравоохранения" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0;">
+        <img src="uploads/images.jpg" alt="Герб Республики Казахстан" style="width:48px;height:48px;object-fit:contain;flex:0 0 auto;" />
+        <span class="hd-brand-txt" style="display:flex;flex-direction:column;gap:1px;line-height:1.2;min-width:0;">
+          <span style="font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;">Комитет фармации</span>
+          <span class="hd-sub" style="font-size:12px;font-weight:500;color:var(--n400);white-space:nowrap;">Министерство здравоохранения Республики Казахстан</span>
+        </span>
+      </a>
+      <div style="flex:1;"></div>
+      <div style="display:flex;align-items:center;gap:10px;flex:0 0 auto;">
+        <div style="position:relative;">
+          <button type="button" class="hd-me" ref="{{ meBtnRef }}" onClick="{{ toggleMe }}" aria-haspopup="menu" aria-expanded="{{ meOpen }}" aria-label="{{ meAria }}" title="Сотрудник и роль">
+            <span aria-hidden="true" style="{{ meAva32 }}">{{ meIni }}</span>
+            <span class="hd-user-txt" style="display:flex;flex-direction:column;line-height:1.2;text-align:left;">
+              <span style="font-size:14px;font-weight:500;white-space:nowrap;">{{ meName }}</span>
+              <span style="font-size:12px;color:var(--n500);white-space:nowrap;">{{ meRole }}</span>
+            </span>
+            <i class="{{ meChev }}" style="font-size:18px;color:var(--n400);flex:0 0 auto;" aria-hidden="true"></i>
+          </button>
+          <sc-if value="{{ meOpen }}" hint-placeholder-val="{{ false }}">
+            <div onClick="{{ closeMe }}" style="position:fixed;inset:0;z-index:44;"></div>
+            <div class="hd-pop" role="menu" aria-label="Меню сотрудника">
+              <div style="display:flex;align-items:flex-start;gap:12px;padding:16px 16px 12px;flex:0 0 auto;">
+                <span aria-hidden="true" style="{{ meAva44 }}">{{ meIni }}</span>
+                <span style="min-width:0;padding-top:2px;display:flex;flex-direction:column;gap:2px;">
+                  <span class="hd-fio" style="font-size:14px;line-height:20px;font-weight:600;"><span>{{ meLast }}</span> <span>{{ meFirst }}</span> <span>{{ meMiddle }}</span></span>
+                  <span style="font-size:12.5px;line-height:18px;color:var(--n500);">{{ mePost }}</span>
+                </span>
+              </div>
+              <div style="padding:0 8px 8px;flex:0 0 auto;">
+                <a href="#profile" class="hd-mi" role="menuitem" aria-current="{{ profCur }}" onClick="{{ closeMe }}"><i class="ri-user-line"></i>Перейти в профиль</a>
+              </div>
+              <div style="padding:14px 16px 6px;border-top:1px solid var(--stroke);flex:0 0 auto;">
+                <span style="font-size:11px;line-height:12px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--n400);">Работать от имени</span>
+              </div>
+              <div role="group" aria-label="Работать от имени" style="padding:0 8px 8px;overflow-y:auto;">
+                <sc-for list="{{ asList }}" as="u" hint-placeholder-count="2">
+                  <button type="button" class="hd-as" role="menuitemradio" aria-checked="{{ u.on }}" onClick="{{ u.pick }}">
+                    <span aria-hidden="true" style="{{ u.ava }}">{{ u.ini }}</span>
+                    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;">
+                      <span style="font-size:14px;line-height:20px;font-weight:500;color:var(--n900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ u.name }}</span>
+                      <span style="font-size:12px;line-height:16px;color:var(--n500);">{{ u.role }}</span>
+                    </span>
+                    <i class="{{ u.check }}" style="font-size:18px;color:var(--primary);flex:0 0 auto;width:18px;" aria-hidden="true"></i>
+                  </button>
+                </sc-for>
+              </div>
+              <div style="padding:8px;border-top:1px solid var(--stroke);flex:0 0 auto;">
+                <a href="Портал Минздрава - Главная.dc.html" class="hd-mi" role="menuitem" onClick="{{ logout }}"><i class="ri-logout-box-r-line"></i>Выйти</a>
+              </div>
+              <div style="padding:8px 16px 10px;background:var(--n50);border-top:1px solid var(--stroke);display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--n500);flex:0 0 auto;"><i class="ri-flask-line" style="font-size:14px;"></i>Переключение ролей есть только в прототипе</div>
+            </div>
+          </sc-if>
+        </div>
+        <a href="Портал Минздрава - Главная.dc.html" class="hd-b" title="На главную портала" aria-label="На главную портала" style="width:40px;height:40px;border:1px solid var(--stroke);border-radius:10px;background:#fff;color:var(--n500);display:flex;align-items:center;justify-content:center;text-decoration:none;"><i class="ri-home-4-line" style="font-size:18px;"></i></a>
+      </div>
+    </div>
+  </header>
+
+  <div style="display:flex;align-items:flex-start;">
+    <!-- Меню АРМ: группа «Государственный реестр» → ЛС / МИ -->
+    <div style="position:sticky;top:73px;height:calc(100vh - 73px);flex:0 0 auto;z-index:30;">
+      <nav aria-label="АРМ Комитета фармации" style="{{ navStyle }}">
+        <div style="{{ navTop }}">
+          <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}">
+            <div style="flex:1;min-width:0;font-size:11px;line-height:12px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--n400);white-space:nowrap;">Государственный реестр</div>
+          </sc-if>
+          <button class="ib" onClick="{{ toggleNav }}" aria-label="{{ navToggleLabel }}" data-tip="{{ navToggleLabel }}" data-tip-pos="right" style="width:36px;height:36px;color:var(--n500);"><i class="ri-side-bar-line" style="font-size:20px;"></i></button>
+        </div>
+        <div style="{{ meWrap }}">
+          <a class="{{ meCls }}" href="#profile" data-on="{{ meOn }}" aria-current="{{ profCur }}" aria-label="{{ meCardAria }}" data-tip="{{ meCardTip }}" data-tip-pos="right">
+            <span aria-hidden="true" style="{{ meAva36 }}">{{ meIni }}</span>
+            <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}"><span class="nc-me-fio"><span>{{ meLast }}</span> <span>{{ meFirst }}</span> <span>{{ meMiddle }}</span></span></sc-if>
+          </a>
+        </div>
+        <div style="{{ navList }}">
+          <sc-for list="{{ navItems }}" as="it" hint-placeholder-count="2">
+            <a class="nv-it" href="{{ it.href }}" aria-current="{{ it.cur }}" aria-label="{{ it.aria }}" data-tip="{{ it.tip }}" data-tip-pos="right" style="{{ it.style }}">
+              <i class="{{ it.icon }}" style="font-size:20px;flex:0 0 auto;"></i>
+              <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}"><span class="clamp1" style="flex:1;min-width:0;">{{ it.label }}</span><span class="nv-n tnum">{{ it.n }}</span></sc-if>
+            </a>
+          </sc-for>
+        </div>
+        <div style="flex:1;"></div>
+        <div style="{{ navFoot }}">
+          <a class="nv-it" href="Портал Минздрава - Главная.dc.html" onClick="{{ logout }}" aria-label="Выйти" data-tip="{{ logoutTip }}" data-tip-pos="right" style="{{ logoutStyle }}">
+            <i class="ri-logout-box-r-line" style="font-size:20px;flex:0 0 auto;"></i>
+            <sc-if value="{{ navOpen }}" hint-placeholder-val="{{ true }}"><span>Выйти</span></sc-if>
+          </a>
+        </div>
+      </nav>
+    </div>
+
+    <main class="kf-main" style="flex:1;min-width:0;padding:24px 32px 96px;">
+      <sc-if value="{{ isProfile }}" hint-placeholder-val="{{ false }}">
+        <dc-import name="UserProfile" cab="kf" h="m" pp-left="{{ ppLeft }}" hint-size="100%,640px"></dc-import>
+      </sc-if>
+
+      <sc-if value="{{ isReg }}" hint-placeholder-val="{{ true }}">
+        <div class="ez">
+          <!-- шапка подраздела: значок, H1, количество записей, область доступа; справа — выгрузка -->
+          <div class="ez-head">
+            <div class="ez-title">
+              <span class="ez-ico" aria-hidden="true"><i class="{{ kIcon }}"></i></span>
+              <h1 class="ez-h1">{{ kTitle }}</h1>
+              <sc-if value="{{ showCnt }}" hint-placeholder-val="{{ true }}"><span class="ez-cnt" aria-label="{{ cntAria }}">{{ cnt }}</span></sc-if>
+              <span class="kf-scope" tabIndex="0" role="img" aria-label="{{ scopeTip }}" data-tip="{{ scopeTip }}"><i class="{{ scopeIcon }}" aria-hidden="true"></i></span>
+            </div>
+            <button type="button" class="ez-btn" onClick="{{ openExport }}" disabled="{{ expOff }}"><i class="ri-file-excel-2-line" aria-hidden="true"></i>Выгрузить в Excel</button>
+          </div>
+
+          <sc-if value="{{ lockMsg }}" hint-placeholder-val="{{ false }}">
+            <div class="kf-alert" role="alert">
+              <i class="ri-lock-2-line" aria-hidden="true"></i>
+              <span class="kf-alert-t">Запись недоступна для просмотра. Обновите данные и повторите попытку.</span>
+              <button type="button" class="ez-btn" onClick="{{ lockRefresh }}" style="height:32px;padding:0 12px;"><i class="ri-refresh-line" aria-hidden="true"></i>Обновить данные</button>
+              <button type="button" class="ez-x" onClick="{{ lockClose }}" aria-label="Закрыть"><i class="ri-close-line" style="font-size:18px;"></i></button>
+            </div>
+          </sc-if>
+
+          <div class="ez-card">
+            <!-- поиск и частые фильтры -->
+            <sc-if value="{{ showTools }}" hint-placeholder-val="{{ true }}">
+              <form class="ez-tools" role="search" aria-label="Поиск и фильтры" onSubmit="{{ noSubmit }}">
+                <label class="ez-search" title="{{ qPh }}">
+                  <i class="ri-search-line" aria-hidden="true"></i>
+                  <input type="search" value="{{ q }}" onChange="{{ onQ }}" placeholder="{{ qPh }}" aria-label="{{ qAria }}" autoComplete="off">
+                  <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="ez-x" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-line" style="font-size:18px;"></i></button></sc-if>
+                </label>
+                <sc-for list="{{ dds }}" as="d" hint-placeholder-count="2">
+                  <div class="ez-dd">
+                    <button type="button" class="{{ d.cls }}" aria-haspopup="listbox" aria-expanded="{{ d.open }}" aria-label="{{ d.aria }}" onClick="{{ d.toggle }}"><i class="{{ d.icon }}" aria-hidden="true"></i><span>{{ d.text }}</span><i class="ri-arrow-down-s-line ez-chev" aria-hidden="true"></i></button>
+                    <sc-if value="{{ d.open }}" hint-placeholder-val="{{ false }}">
+                      <div onClick="{{ closePop }}" style="position:fixed;inset:0;z-index:24;"></div>
+                      <div class="ez-menu" role="listbox" aria-label="{{ d.label }}" style="z-index:25;">
+                        <sc-for list="{{ d.opts }}" as="o" hint-placeholder-count="4">
+                          <button type="button" class="ez-opt" role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}">
+                            <sc-if value="{{ o.hasDot }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ o.dot }}"></span></sc-if>
+                            <span>{{ o.label }}</span>
+                            <sc-if value="{{ o.hasN }}" hint-placeholder-val="{{ false }}"><span class="oc">{{ o.n }}</span></sc-if>
+                            <sc-if value="{{ o.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if>
+                          </button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+                <!-- дата изменения: периоды + свой период -->
+                <div class="ez-dd">
+                  <button type="button" class="{{ perCls }}" aria-haspopup="dialog" aria-expanded="{{ perOpen }}" aria-label="{{ perAria }}" onClick="{{ perToggle }}"><i class="ri-calendar-line" aria-hidden="true"></i><span class="tnum">{{ perText }}</span><i class="ri-arrow-down-s-line ez-chev" aria-hidden="true"></i></button>
+                  <sc-if value="{{ perOpen }}" hint-placeholder-val="{{ false }}">
+                    <div onClick="{{ closePop }}" style="position:fixed;inset:0;z-index:24;"></div>
+                    <div class="ez-menu" role="dialog" aria-label="Дата изменения" style="z-index:25;width:300px;">
+                      <div role="radiogroup" aria-label="Дата изменения">
+                        <sc-for list="{{ perOpts }}" as="o" hint-placeholder-count="5">
+                          <button type="button" class="ez-opt" role="radio" aria-checked="{{ o.sel }}" onClick="{{ o.pick }}"><span>{{ o.label }}</span><sc-if value="{{ o.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if></button>
+                        </sc-for>
+                      </div>
+                      <sc-if value="{{ perCustom }}" hint-placeholder-val="{{ false }}">
+                        <div class="kf-rng">
+                          <sc-for list="{{ perDates }}" as="d" hint-placeholder-count="2">
+                            <div class="kf-f">
+                              <label class="kf-l" for="{{ d.id }}">{{ d.label }}</label>
+                              <div class="kf-date">
+                                <input id="{{ d.id }}" class="kf-inp tnum" value="{{ d.value }}" onChange="{{ d.onChange }}" placeholder="дд.мм.гггг" inputMode="numeric" maxLength="10" autoComplete="off" aria-invalid="{{ d.bad }}" style="height:36px;font-size:13.5px;padding-left:10px;" />
+                                <button type="button" class="ib" onClick="{{ d.pick }}" aria-label="{{ d.pickAria }}" title="Выбрать в календаре" style="top:4px;right:4px;"><i class="ri-calendar-2-line" style="font-size:17px;"></i></button>
+                                <input id="{{ d.nid }}" class="nat" type="date" tabIndex="-1" aria-hidden="true" onChange="{{ d.onNative }}" />
+                              </div>
+                            </div>
+                          </sc-for>
+                          <sc-if value="{{ perHasErr }}" hint-placeholder-val="{{ false }}"><span class="kf-err" role="alert" style="grid-column:1 / -1;"><i class="ri-error-warning-fill"></i>{{ perErr }}</span></sc-if>
+                          <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;padding-top:4px;"><button type="button" class="ez-btn pri" onClick="{{ perApply }}" style="height:36px;">Применить</button></div>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-if>
+                </div>
+                <button type="button" class="{{ advCls }}" aria-expanded="{{ advOpen }}" aria-controls="kf-adv" onClick="{{ advToggle }}"><i class="ri-equalizer-2-line" aria-hidden="true"></i><span>Все фильтры</span><sc-if value="{{ advHasN }}" hint-placeholder-val="{{ false }}"><span class="kf-n tnum">{{ advN }}</span></sc-if></button>
+                <sc-if value="{{ rowReset }}" hint-placeholder-val="{{ false }}"><button type="button" class="ez-reset" onClick="{{ resetAll }}">Сбросить</button></sc-if>
+              </form>
+
+              <!-- «Все фильтры»: остальные поля фильтра референса, «Применить» / «Сбросить» -->
+              <sc-if value="{{ advOpen }}" hint-placeholder-val="{{ false }}">
+                <form id="kf-adv" class="kf-adv" onSubmit="{{ advApply }}" aria-label="Все фильтры" novalidate="{{ true }}">
+                  <sc-for list="{{ advFields }}" as="f" hint-placeholder-count="8">
+                    <div class="{{ f.cls }}">
+                      <sc-if value="{{ f.isText }}" hint-placeholder-val="{{ true }}">
+                        <label class="kf-l" for="{{ f.id }}" title="{{ f.label }}">{{ f.label }}</label>
+                        <input id="{{ f.id }}" class="kf-inp" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.ph }}" autoComplete="off" />
+                      </sc-if>
+                      <sc-if value="{{ f.isSel }}" hint-placeholder-val="{{ false }}">
+                        <span class="kf-l" id="{{ f.lid }}" title="{{ f.label }}">{{ f.label }}</span>
+                        <div style="position:relative;">
+                          <button type="button" class="kf-inp kf-sel" aria-haspopup="listbox" aria-expanded="{{ f.open }}" aria-labelledby="{{ f.lid }}" onClick="{{ f.toggle }}"><span class="v" style="{{ f.vStyle }}">{{ f.display }}</span><i class="ri-arrow-down-s-line ez-chev" aria-hidden="true"></i></button>
+                          <sc-if value="{{ f.open }}" hint-placeholder-val="{{ false }}">
+                            <div onClick="{{ closePop }}" style="position:fixed;inset:0;z-index:24;"></div>
+                            <div class="ez-menu" role="listbox" aria-labelledby="{{ f.lid }}" style="z-index:25;max-height:280px;">
+                              <sc-for list="{{ f.opts }}" as="o" hint-placeholder-count="4">
+                                <button type="button" class="ez-opt" role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}"><span style="white-space:normal;">{{ o.label }}</span><sc-if value="{{ o.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if></button>
+                              </sc-for>
+                            </div>
+                          </sc-if>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ f.isRange }}" hint-placeholder-val="{{ false }}">
+                        <span class="kf-l">{{ f.label }}</span>
+                        <div class="kf-pair">
+                          <sc-for list="{{ f.ends }}" as="d" hint-placeholder-count="2">
+                            <div class="kf-date">
+                              <input id="{{ d.id }}" class="kf-inp tnum" value="{{ d.value }}" onChange="{{ d.onChange }}" placeholder="{{ d.ph }}" inputMode="numeric" maxLength="10" autoComplete="off" aria-label="{{ d.aria }}" aria-invalid="{{ d.bad }}" />
+                              <button type="button" class="ib" onClick="{{ d.pick }}" aria-label="{{ d.pickAria }}" title="Выбрать в календаре"><i class="ri-calendar-2-line" style="font-size:18px;"></i></button>
+                              <input id="{{ d.nid }}" class="nat" type="date" tabIndex="-1" aria-hidden="true" onChange="{{ d.onNative }}" />
+                            </div>
+                            <sc-if value="{{ d.dash }}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">–</span></sc-if>
+                          </sc-for>
+                        </div>
+                        <sc-if value="{{ f.hasErr }}" hint-placeholder-val="{{ false }}"><span class="kf-err" role="alert"><i class="ri-error-warning-fill"></i>{{ f.err }}</span></sc-if>
+                      </sc-if>
+                    </div>
+                  </sc-for>
+                  <div class="kf-adv-f">
+                    <button type="button" class="ez-btn ghost" onClick="{{ advReset }}" disabled="{{ advResetOff }}">Сбросить</button>
+                    <button type="submit" class="ez-btn pri">Применить</button>
+                  </div>
+                </form>
+              </sc-if>
+
+              <sc-if value="{{ hasChips }}" hint-placeholder-val="{{ false }}">
+                <div class="kf-chips">
+                  <sc-for list="{{ chips }}" as="c" hint-placeholder-count="2">
+                    <button type="button" class="chip" onClick="{{ c.clear }}" aria-label="{{ c.aria }}" title="{{ c.label }}"><span>{{ c.label }}</span><i class="ri-close-line" aria-hidden="true"></i></button>
+                  </sc-for>
+                  <button type="button" class="ez-reset" onClick="{{ resetAll }}">Сбросить</button>
+                </div>
+              </sc-if>
+            </sc-if>
+
+            <!-- таблица -->
+            <sc-if value="{{ showTable }}" hint-placeholder-val="{{ true }}">
+              <div class="ez-scroll" style="{{ tVars }}">
+                <div class="ez-tr ez-thead" role="row">
+                  <sc-for list="{{ cols }}" as="c" hint-placeholder-count="8">
+                    <div class="ez-th" role="columnheader" aria-sort="{{ c.ariaSort }}"><button type="button" class="gs-sort" onClick="{{ c.sort }}" data-tip="{{ c.tip }}">{{ c.label }}<i class="{{ c.icon }}" style="{{ c.iconStyle }}" aria-hidden="true"></i></button></div>
+                  </sc-for>
+                  <div class="ez-th ez-act" role="columnheader">Действие</div>
+                </div>
+                <div class="ez-tbody" role="rowgroup">
+                  <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+                    <sc-for list="{{ skel }}" as="k" hint-placeholder-count="6">
+                      <div class="ez-tr" style="border-top:1px solid var(--stroke);min-height:62px;align-items:center;" aria-hidden="true">
+                        <div class="ez-td"><span class="ez-sk" style="width:96px;"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="{{ k.w1 }}"></span><span class="ez-sk" style="width:60%;height:10px;margin-top:6px;"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="width:110px;height:20px;border-radius:999px;"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="width:76px;"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="width:72px;"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="{{ k.w2 }}"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="{{ k.w3 }}"></span></div>
+                        <div class="ez-td"><span class="ez-sk" style="width:80%;"></span></div>
+                        <div class="ez-td ez-act"><span class="ez-sk" style="width:34px;height:34px;border-radius:9px;"></span></div>
+                      </div>
+                    </sc-for>
+                  </sc-if>
+                  <sc-for list="{{ rows }}" as="r" hint-placeholder-count="8">
+                    <div class="ez-tr ez-row" role="row" onClick="{{ r.open }}">
+                      <div class="ez-td" role="cell"><span class="kf-num">{{ r.regNo }}</span></div>
+                      <div class="ez-td" role="cell"><span class="ez-strong">{{ r.name }}</span><span class="ez-sub">{{ r.sub }}</span></div>
+                      <div class="ez-td" role="cell"><span class="ez-pill" style="{{ r.pill }}"><span class="d" style="{{ r.dot }}"></span>{{ r.state }}</span></div>
+                      <div class="ez-td tnum" role="cell"><span>{{ r.reg }}</span><span class="ez-sub">{{ r.valid }}</span></div>
+                      <div class="ez-td tnum" role="cell"><span>{{ r.chD }}</span><span class="ez-sub">{{ r.chT }}</span></div>
+                      <div class="ez-td" role="cell"><span>{{ r.maker }}</span><span class="ez-sub">{{ r.country }}</span></div>
+                      <div class="ez-td" role="cell"><span>{{ r.holder }}</span></div>
+                      <div class="ez-td" role="cell"><span>{{ r.action }}</span><span class="ez-sub">{{ r.rtype }}</span></div>
+                      <div class="ez-td ez-act" role="cell"><button type="button" class="ez-eye" aria-label="{{ r.aria }}" title="Открыть карточку РУ"><i class="ri-eye-line" aria-hidden="true"></i></button></div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <sc-if value="{{ hasFoot }}" hint-placeholder-val="{{ true }}">
+                <div class="ez-foot">
+                  <span class="ez-count">Показано <b>{{ shown }}</b> из <b>{{ total }}</b></span>
+                  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+                    <div class="kf-per">
+                      <span id="kf-per-l">Строк на странице</span>
+                      <div class="ez-dd">
+                        <button type="button" class="ez-dd-btn tnum" aria-haspopup="listbox" aria-expanded="{{ perPageOpen }}" aria-labelledby="kf-per-l" onClick="{{ perPageToggle }}"><span>{{ perPage }}</span><i class="ri-arrow-down-s-line ez-chev" aria-hidden="true"></i></button>
+                        <sc-if value="{{ perPageOpen }}" hint-placeholder-val="{{ false }}">
+                          <div onClick="{{ closePop }}" style="position:fixed;inset:0;z-index:24;"></div>
+                          <div class="ez-menu up r" role="listbox" aria-labelledby="kf-per-l" style="z-index:25;min-width:88px;">
+                            <sc-for list="{{ perPageOpts }}" as="o" hint-placeholder-count="3"><button type="button" class="ez-opt tnum" role="option" aria-selected="{{ o.sel }}" onClick="{{ o.pick }}"><span>{{ o.label }}</span><sc-if value="{{ o.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if></button></sc-for>
+                          </div>
+                        </sc-if>
+                      </div>
+                    </div>
+                    <div class="ez-pages" role="navigation" aria-label="Страницы">
+                      <button type="button" class="ez-pg" onClick="{{ prev }}" disabled="{{ noPrev }}" aria-label="Предыдущая страница"><i class="ri-arrow-left-s-line"></i></button>
+                      <sc-for list="{{ pageBtns }}" as="p" hint-placeholder-count="3">
+                        <sc-if value="{{ p.isGap }}" hint-placeholder-val="{{ false }}"><span class="ez-gap" aria-hidden="true">…</span></sc-if>
+                        <sc-if value="{{ p.isBtn }}" hint-placeholder-val="{{ true }}"><button type="button" class="ez-pg" onClick="{{ p.go }}" aria-current="{{ p.cur }}" aria-label="{{ p.aria }}">{{ p.n }}</button></sc-if>
+                      </sc-for>
+                      <button type="button" class="ez-pg" onClick="{{ next }}" disabled="{{ noNext }}" aria-label="Следующая страница"><i class="ri-arrow-right-s-line"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </sc-if>
+            </sc-if>
+
+            <!-- пусто / сбой / нет прав -->
+            <sc-if value="{{ showState }}" hint-placeholder-val="{{ false }}">
+              <div class="ez-empty" role="{{ stRole }}" style="{{ stBorder }}">
+                <span class="ez-empty-ico" style="{{ stIcoStyle }}" aria-hidden="true"><i class="{{ stIcon }}"></i></span>
+                <div class="ez-empty-t">{{ stTitle }}</div>
+                <sc-if value="{{ stHasBtn }}" hint-placeholder-val="{{ false }}"><button type="button" class="ez-btn" style="margin-top:16px;" onClick="{{ stAct }}"><i class="{{ stBtnIcon }}" aria-hidden="true"></i>{{ stBtn }}</button></sc-if>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+    </main>
+  </div>
+
+  <!-- Карточка РУ и окна действий — отдельный компонент (открывается по #ls/<№ РУ>, #mi/<№ РУ>) -->
+  <dc-import name="GrArmCard" hint-size="0px,0px"></dc-import>
+
+  <!-- Окно «Выгрузить в Excel» -->
+  <sc-if value="{{ expOpen }}" hint-placeholder-val="{{ false }}">
+    <div class="kf-ov" onClick="{{ closeExport }}">
+      <div class="kf-dlg" id="kf-exp" role="dialog" aria-modal="true" aria-labelledby="kf-exp-t" tabIndex="-1" onClick="{{ stop }}">
+        <div class="kf-dlg-h">
+          <span class="kf-dlg-ico" aria-hidden="true"><i class="ri-file-excel-2-line"></i></span>
+          <h2 id="kf-exp-t" class="kf-dlg-t">Выгрузка в Excel</h2>
+          <button type="button" class="kf-close" onClick="{{ closeExport }}" aria-label="Закрыть"><i class="ri-close-line"></i></button>
+        </div>
+        <div class="kf-dlg-b">
+          <div class="kf-f">
+            <span class="kf-l" id="kf-exp-k">Реестр</span>
+            <div class="kf-seg" role="radiogroup" aria-labelledby="kf-exp-k">
+              <sc-for list="{{ expKinds }}" as="k" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ k.on }}" onClick="{{ k.pick }}">{{ k.label }}<span class="c">{{ k.n }}</span></button></sc-for>
+            </div>
+          </div>
+          <div class="kf-f">
+            <span class="kf-l" id="kf-exp-c">Дополнительные колонки</span>
+            <div class="kf-cks" role="group" aria-labelledby="kf-exp-c">
+              <sc-for list="{{ expCols }}" as="c" hint-placeholder-count="5"><button type="button" class="kf-ck" role="checkbox" aria-checked="{{ c.on }}" onClick="{{ c.toggle }}"><span class="bx" aria-hidden="true"><i class="{{ c.icon }}"></i></span>{{ c.label }}</button></sc-for>
+            </div>
+          </div>
+          <div class="kf-file">
+            <span class="kf-ext" aria-hidden="true">XLSX</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;">
+              <span class="clamp1" style="font-size:14px;line-height:20px;font-weight:500;">{{ expFile }}</span>
+              <span class="tnum" style="font-size:12.5px;line-height:17px;color:var(--n500);">{{ expMeta }}</span>
+            </span>
+          </div>
+        </div>
+        <div class="kf-dlg-f">
+          <button type="button" class="ez-btn" onClick="{{ closeExport }}">Отмена</button>
+          <button type="button" class="ez-btn pri" onClick="{{ doExport }}" disabled="{{ expEmpty }}"><i class="ri-download-2-line" aria-hidden="true"></i>Выгрузить</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- тост -->
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div class="kf-toast" role="status">
+      <i class="ri-checkbox-circle-fill" style="font-size:20px;color:var(--green);flex:0 0 auto;"></i>
+      <div style="flex:1;min-width:0;"><div style="font-size:14px;line-height:20px;font-weight:500;">{{ toastTitle }}</div><sc-if value="{{ hasToastText }}" hint-placeholder-val="{{ true }}"><div style="font-size:13px;line-height:18px;color:var(--n500);margin-top:2px;overflow-wrap:anywhere;">{{ toastText }}</div></sc-if></div>
+      <button type="button" class="ib" onClick="{{ closeToast }}" aria-label="Закрыть уведомление" style="width:24px;height:24px;margin:-2px -4px 0 0;"><i class="ri-close-line" style="font-size:16px;"></i></button>
+    </div>
+  </sc-if>
+
+  <!-- панель «Прототип»: ответ реестра (альтернативные потоки UC13.2), сброс демо-данных -->
+  <sc-if value="{{ isReg }}" hint-placeholder-val="{{ true }}">
+    <div style="{{ ppBox }}">
+      <button type="button" class="pp-t" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}" style="width:100%;display:flex;align-items:center;gap:8px;padding:10px 12px;border:none;background:var(--n50);font-family:inherit;cursor:pointer;text-align:left;">
+        <i class="ri-flask-line" style="font-size:16px;color:var(--n400);"></i>
+        <span style="flex:1;font-size:11px;line-height:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);">Прототип</span>
+        <i class="{{ ppChev }}" style="font-size:18px;color:var(--n400);"></i>
+      </button>
+      <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ true }}">
+        <div style="padding:8px 8px 10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--stroke);">
+          <span style="padding:2px 8px;font-size:12px;line-height:16px;color:var(--n500);">Ответ реестра</span>
+          <div role="radiogroup" aria-label="Ответ реестра">
+            <sc-for list="{{ ppScn }}" as="o" hint-placeholder-count="6"><button type="button" class="pp-o" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}"><span class="r" aria-hidden="true"></span>{{ o.label }}</button></sc-for>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 4px 0;border-top:1px solid var(--stroke);">
+            <button type="button" class="pp-b" onClick="{{ ppReset }}"><i class="ri-refresh-line" style="font-size:14px;"></i>Сбросить данные</button>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const UIKEY = 'mp-gr-arm-ui', SCNKEY = 'mp-gr-arm-scn', USERKEY = 'mp-arm-user-kf';
+const PERS = [10, 20, 50];
+const ROLE = { admin:'Администратор', expert:'Эксперт' };
+const SCOPE = { admin:'Полный доступ к записям реестра', expert:'Доступ в пределах полномочий' };
+const SCN = [ ['ok', 'Данные'], ['loading', 'Загрузка'], ['empty', 'Нет записей'], ['down', 'Сбой'], ['denied', 'Нет прав'], ['locked', 'Запись заблокирована'] ];
+const KINDS = {
+  ls: { title:'Лекарственные средства', icon:'ri-capsule-line', on:'ri-capsule-fill', short:'ЛС', holder:'Держатель РУ', holderCol:'Держатель РУ',
+        ph:'Номер РУ, наименование, МНН, производитель, держатель, заявление, НИКАД',
+        q:['regNo', 'name', 'nameKz', 'mnn', 'maker', 'holder', 'appNo', 'nikad'] },
+  mi: { title:'Медицинские изделия', icon:'ri-stethoscope-line', on:'ri-stethoscope-fill', short:'МИ', holder:'Уполномоченный представитель', holderCol:'Представитель',
+        ph:'Номер РУ, наименование, производитель, представитель, заявление, НИКАД',
+        q:['regNo', 'name', 'nameKz', 'maker', 'holder', 'appNo', 'nikad'] },
+};
+// Фильтры референса (FILTERS) за «Все фильтры»; состояние РУ, регистрационное действие и дата изменения — в строке фильтров
+const T = (key, label, fields, ph) => ({ key, label, type:'text', fields: [].concat(fields), ph: ph || '' });
+const S = (key, label, field) => ({ key, label, type:'select', field });
+const D = (key, label, field) => ({ key, label, type:'range', field });
+const EXT = {
+  ls: [ T('reg', 'Номер РУ', 'regNo'), T('name', 'Наименование ЛС', ['name', 'nameKz']), T('mnn', 'МНН', 'mnn'), S('form', 'Лекарственная форма', 'form'),
+        T('maker', 'Производитель', 'maker'), S('country', 'Страна производителя', 'country'), T('holder', 'Держатель РУ', 'holder'), S('rtype', 'Регистрационный тип', 'rtype'),
+        T('appNo', 'Номер заявления', 'appNo', 'ЕО-2026-…'), T('nikad', 'Номер НИКАД', 'nikad', 'НК-…'), T('decision', 'Номер решения / приказа', 'decision'), T('applicant', 'Заявитель', 'applicant'),
+        D('dateReg', 'Дата регистрации', 'dateReg'), D('valid', 'Срок действия', 'valid') ],
+  mi: [ T('reg', 'Номер РУ', 'regNo'), T('name', 'Наименование МИ', ['name', 'nameKz']), T('maker', 'Производитель', 'maker'), S('country', 'Страна производителя', 'country'),
+        T('holder', 'Уполномоченный представитель', 'holder'), S('safety', 'Класс безопасности', 'safety'), S('category', 'Категория МИ', 'category'), S('rtype', 'Регистрационный тип', 'rtype'),
+        T('appNo', 'Номер заявления', 'appNo', 'ЕО-2026-…'), T('nikad', 'Номер НИКАД', 'nikad', 'НК-…'), T('decision', 'Номер решения / приказа', 'decision'), T('applicant', 'Заявитель', 'applicant'),
+        D('dateReg', 'Дата регистрации', 'dateReg'), D('valid', 'Срок действия', 'valid') ],
+};
+const PERIODS = [ ['', 'Все время'], ['d7', 'За 7 дней'], ['d30', 'За 30 дней'], ['m3', 'За 3 месяца'], ['y', 'Текущий год'], ['custom', 'Свой период'] ];
+const EXTRA = [ ['appNo', 'Номер заявления'], ['nikad', 'Номер НИКАД'], ['action', 'Регистрационное действие'], ['decision', 'Номер решения'], ['changed', 'Дата последнего изменения'] ];
+// Мягкие переносы в длинных словах узких колонок («фармацев-тический»): в Chrome нет словаря переносов для ru
+const VOW = 'аеёиоуыэюяaeiouy';
+const shyWord = (w) => {
+  if(w.length < 12) return w;
+  const lc = w.toLowerCase(), v = (i) => VOW.indexOf(lc[i]) !== -1, sign = (i) => 'йьъ'.indexOf(lc[i]) !== -1;
+  const at = [];
+  for(let i = 3; i <= w.length - 3; i++){
+    if(sign(i)) continue;
+    if(v(i - 1) && !v(i) && v(i + 1)) at.push(i);
+    else if(!v(i - 1) && !v(i) && v(i - 2) && v(i + 1) && !sign(i - 1)) at.push(i);
+    else if(sign(i - 1) && !v(i)) at.push(i);
+  }
+  let out = '', p = 0; at.forEach(i => { out += w.slice(p, i) + '­'; p = i; });
+  return out + w.slice(p);
+};
+const shy = (t) => String(t == null ? '' : t).replace(/[A-Za-zА-Яа-яЁё]{12,}/g, shyWord);
+const TONE = { success:['#EFFAF6','#176448','#38C793'], info:['#EEF2FF','#362DA6','#4D42E9'], warning:['#FEF3EB','#6E330C','#F17B2C'], error:['#FDEDF0','#AF1D38','#DF1C41'], neutral:['#F6F8FA','#525866','#868C98'] };
+const AVA = { admin:['#EEF2FF','#362DA6'], expert:['#EFFAF6','#176448'] };
+
+const pad = (n) => String(n).padStart(2, '0');
+const ruOf = (d) => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+const keyOf = (v) => { const p = String(v || '').slice(0, 10).split('.'); return p.length === 3 && p[2].length === 4 ? p[2] + p[1] + p[0] : ''; };
+const validRu = (v) => { if(!/^\d{2}\.\d{2}\.\d{4}$/.test(v || '')) return false; const [d, m, y] = v.split('.').map(Number); const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
+const mask = (v) => { const d = String(v || '').replace(/\D/g, '').slice(0, 8); return d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d; };
+const low = (v) => String(v == null ? '' : v).toLowerCase();
+const blankK = () => ({ q:'', f:{ state:'', action:'', per:'', from:'', to:'' }, ext:{}, sort:{ key:'changed', dir:'desc' }, page:1, per:10 });
+const readUi = () => { try { const v = JSON.parse(sessionStorage.getItem(UIKEY) || 'null'); if(v && v.ls && v.mi) return v; } catch(e){} return { ls:blankK(), mi:blankK() }; };
+const readScn = () => { try { const v = sessionStorage.getItem(SCNKEY); return SCN.some(x => x[0] === v) ? v : 'ok'; } catch(e){ return 'ok'; } };
+const splitFio = (fio) => { const p = String(fio || '').split(' '); return { last:p[0] || '', first:p[1] || '', middle:p.slice(2).join(' ') }; };
+
+// Подсказки data-tip: один плавающий элемент, по наведению с задержкой и по фокусу с клавиатуры (как в АРМ НЦЭЛС)
+function installTips(){
+  if(window.__kfTips) return; window.__kfTips = true;
+  let el = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); cur = null; if(el) el.classList.remove('on'); };
+  const show = (tg) => {
+    const txt = tg.getAttribute('data-tip'); if(!txt || cur !== tg || !document.body.contains(tg)) return;
+    if(!el){ el = document.createElement('div'); el.className = 'kf-tip'; el.setAttribute('role', 'tooltip'); document.body.appendChild(el); }
+    el.textContent = txt; el.classList.remove('on'); el.style.left = '0px'; el.style.top = '0px';
+    const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    const right = tg.getAttribute('data-tip-pos') === 'right';
+    const x = right ? r.right + 10 : Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    const y = right ? r.top + r.height / 2 - h / 2 : (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8);
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    requestAnimationFrame(() => el && el.classList.add('on'));
+  };
+  const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
+  document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 350); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('mousedown', hide);
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, { passive:true, capture:true });
+}
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    const ui = readUi();
+    this.state = { kind:'ls', view:'reg', ui, scn:readScn(), ready: !!(window.mpGr && window.mpGr.ready), v:0,
+      navOpen: typeof window !== 'undefined' ? window.innerWidth >= 1600 : true,
+      pop:null, adv:false, draft:{}, errs:{}, perDraft:{ from:'', to:'' }, perErr:'',
+      meOpen:false, ppOpen:false, toast:null, lock:false, busy:false,
+      exp:null, extras:{ appNo:true, nikad:false, action:true, decision:false, changed:true } };
+    this.meBtnRef = React.createRef();
+  }
+  componentDidMount(){
+    installTips();
+    this._re = () => this.setState({ ready: !!(window.mpGr && window.mpGr.ready), v:this.state.v + 1 });
+    ['mp-gr-ready', 'mp-gr-change', 'mp-user-photo-change'].forEach(n => window.addEventListener(n, this._re));
+    this._st = (e) => { if(e.key === USERKEY || (e.key || '').indexOf('mp-user-photo:') === 0) this._re(); };
+    window.addEventListener('storage', this._st);
+    this._t1 = setTimeout(this._re, 400);
+    this._hash = () => this.route();
+    window.addEventListener('hashchange', this._hash);
+    this.route();
+    this._key = (e) => {
+      if(e.key === 'Escape'){
+        if(this.state.exp){ e.preventDefault(); this.closeExport(); return; }
+        if(this.state.meOpen){ this.setState({ meOpen:false }); setTimeout(() => { if(this.meBtnRef.current) this.meBtnRef.current.focus(); }, 0); return; }
+        if(this.state.pop){ this.setState({ pop:null }); return; }
+      }
+      if(e.key === 'Tab' && this.state.exp) this.trap(e, 'kf-exp');
+    };
+    window.addEventListener('keydown', this._key);
+  }
+  componentWillUnmount(){
+    ['mp-gr-ready', 'mp-gr-change', 'mp-user-photo-change'].forEach(n => window.removeEventListener(n, this._re));
+    window.removeEventListener('storage', this._st); window.removeEventListener('hashchange', this._hash); window.removeEventListener('keydown', this._key);
+    clearTimeout(this._t1); clearTimeout(this._tt); clearTimeout(this._lt);
+    if(this.state.exp) document.body.style.overflow = '';
+  }
+
+  // ── маршрут: #profile, #ls, #mi, #ls/<№ РУ>, #mi/<№ РУ> (карточку открывает GrArmCard) ──
+  route(){
+    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if(h === 'profile'){ if(this.state.view !== 'profile') this.setState({ view:'profile', meOpen:false, pop:null }); window.scrollTo(0, 0); return; }
+    const m = h.match(/^(ls|mi)(?:\/(.+))?$/), kind = m ? m[1] : 'ls', reg = m && m[2] ? m[2] : '';
+    const patch = { view:'reg', meOpen:false };
+    if(kind !== this.state.kind) Object.assign(patch, { kind, pop:null, adv:false, draft:{}, errs:{} });
+    // карточка недоступна, если журнал не получен; «Запись заблокирована» — предупреждение вместо карточки
+    if(reg && this.state.scn !== 'ok'){
+      if(this.state.scn === 'locked') patch.lock = true;
+      history.replaceState(null, '', '#' + kind);
+    }
+    if(this.state.view === 'profile') window.scrollTo(0, 0);
+    this.setState(patch);
+  }
+  me(){
+    const G = window.mpGr; if(!G || !G.STAFF) return null;
+    let id = '', iin = '';
+    try { id = localStorage.getItem(USERKEY) || ''; iin = localStorage.getItem('mp-iin') || ''; } catch(e){}
+    return G.STAFF.find(x => x.id === id) || G.STAFF.find(x => x.iin === iin) || G.STAFF[0];
+  }
+  setMe(id){
+    try { localStorage.setItem(USERKEY, id); } catch(e){}
+    this.setState({ meOpen:false, v:this.state.v + 1 });
+    try { window.dispatchEvent(new CustomEvent('mp-arm-change', { detail:{ arm:'kf', id } })); } catch(e){}
+  }
+  photo(u){ try { return u ? localStorage.getItem('mp-user-photo:kf:' + u.id) || '' : ''; } catch(e){ return ''; } }
+  ava(px, r, u, photo){
+    if(photo) return { width:px, height:px, borderRadius:r, flex:'0 0 auto', background:'#EEF2FF url("' + photo + '") center/cover no-repeat' };
+    const c = AVA[u && u.role] || AVA.admin;
+    return 'width:' + px + 'px;height:' + px + 'px;border-radius:' + r + 'px;background:' + c[0] + ';color:' + c[1] + ';font-size:' + (px > 40 ? 15 : px > 32 ? 12.5 : 12) + 'px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;flex:0 0 auto;';
+  }
+  ini(u){ const f = splitFio(u && u.fio); return (f.last[0] || '') + (f.first[0] || ''); }
+  toast(title, text){ clearTimeout(this._tt); this.setState({ toast:{ title, text:text || '' } }); this._tt = setTimeout(() => this.setState({ toast:null }), 4500); }
+  trap(e, id){
+    const m = document.getElementById(id); if(!m) return;
+    const f = Array.prototype.filter.call(m.querySelectorAll('button,input,[tabindex]:not([tabindex="-1"])'), (x) => !x.disabled && x.offsetParent !== null && x.tabIndex !== -1);
+    if(!f.length) return;
+    const first = f[0], last = f[f.length - 1], cur = document.activeElement;
+    if(!m.contains(cur)){ e.preventDefault(); first.focus(); }
+    else if(e.shiftKey && cur === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && cur === last){ e.preventDefault(); first.focus(); }
+  }
+  setScn(id){
+    try { sessionStorage.setItem(SCNKEY, id); } catch(e){}
+    this.setState({ scn:id, lock:false, pop:null });
+    try { window.dispatchEvent(new CustomEvent('mp-gr-arm-scn', { detail:id })); } catch(e){}
+  }
+
+  // ── UI журнала (по виду отдельно) ──
+  k(){ return this.state.ui[this.state.kind]; }
+  setK(patch){
+    const s = this.state, ui = { ...s.ui, [s.kind]: { ...s.ui[s.kind], ...patch } };
+    try { sessionStorage.setItem(UIKEY, JSON.stringify(ui)); } catch(e){}
+    this.setState({ ui });
+  }
+  periodRange(K){
+    const f = K.f; if(!f.per) return null;
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const back = (days) => { const d = new Date(t); d.setDate(d.getDate() - days); return d; };
+    if(f.per === 'custom') return [keyOf(f.from), keyOf(f.to)];
+    const from = f.per === 'd7' ? back(6) : f.per === 'd30' ? back(29) : f.per === 'm3' ? new Date(t.getFullYear(), t.getMonth() - 3, t.getDate() + 1) : new Date(t.getFullYear(), 0, 1);
+    return [keyOf(ruOf(from)), keyOf(ruOf(t))];
+  }
+  filtered(list, K, kind){
+    const q = low(K.q.trim()), defs = EXT[kind], rg = this.periodRange(K);
+    return list.filter(r => {
+      if(q && !KINDS[kind].q.some(f => low(r[f]).indexOf(q) !== -1)) return false;
+      if(K.f.state && r.state !== K.f.state) return false;
+      if(K.f.action && r.action !== K.f.action) return false;
+      if(rg){ const c = keyOf(r.changed); if((rg[0] && c < rg[0]) || (rg[1] && c > rg[1])) return false; }
+      return defs.every(d => {
+        if(d.type === 'range'){
+          const a = K.ext[d.key + ':from'], b = K.ext[d.key + ':to'];
+          if(!a && !b) return true;
+          const v = keyOf(r[d.field]); if(!v) return false;
+          return (!a || v >= keyOf(a)) && (!b || v <= keyOf(b));
+        }
+        const v = K.ext[d.key]; if(!v) return true;
+        if(d.type === 'select') return r[d.field] === v;
+        return d.fields.some(f => low(r[f]).indexOf(low(v.trim())) !== -1);
+      });
+    });
+  }
+  sorted(list, sort){
+    const G = window.mpGr, dir = sort.dir === 'asc' ? 1 : -1;
+    const val = (r) => sort.key === 'changed' || sort.key === 'dateReg' ? keyOf(r[sort.key]) + String(r[sort.key] || '').slice(11).replace(':', '')
+      : sort.key === 'state' ? String(G.STATES.indexOf(r.state)) : low(r[sort.key]);
+    return list.slice().sort((a, b) => { const x = val(a), y = val(b); if(x === y) return keyOf(b.changed) < keyOf(a.changed) ? -1 : 1; return x.localeCompare(y, 'ru', { numeric:true }) * dir; });
+  }
+  extActive(K, kind){ return EXT[kind].filter(d => d.type === 'range' ? !!(K.ext[d.key + ':from'] || K.ext[d.key + ':to']) : !!K.ext[d.key]); }
+
+  openAdv(){
+    const K = this.k();
+    this.setState({ adv:true, draft:{ ...K.ext }, errs:{}, pop:null });
+  }
+  applyAdv(){
+    const s = this.state, d = s.draft, errs = {};
+    EXT[s.kind].filter(x => x.type === 'range').forEach(x => {
+      const a = d[x.key + ':from'] || '', b = d[x.key + ':to'] || '';
+      if((a && !validRu(a)) || (b && !validRu(b))) errs[x.key] = 'Укажите дату в формате дд.мм.гггг';
+      else if(a && b && keyOf(a) > keyOf(b)) errs[x.key] = 'Дата начала позже даты окончания';
+    });
+    if(Object.keys(errs).length){ this.setState({ errs }); return; }
+    const ext = {}; Object.keys(d).forEach(k => { const v = String(d[k] || '').trim(); if(v) ext[k] = v; });
+    this.setK({ ext, page:1 });
+    this.setState({ adv:false, errs:{}, pop:null });
+  }
+  openExport(){
+    this._ret = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    this.setState({ exp:{ kind:this.state.kind }, pop:null });
+    setTimeout(() => { const d = document.getElementById('kf-exp'); if(d) d.focus(); }, 0);
+  }
+  closeExport(){
+    document.body.style.overflow = '';
+    this.setState({ exp:null });
+    setTimeout(() => { if(this._ret && this._ret.focus && document.contains(this._ret)) this._ret.focus(); }, 0);
+  }
+  logout(){ try { localStorage.removeItem('mp-profile'); localStorage.removeItem(USERKEY); } catch(e){} }
+
+  renderVals(){
+    const s = this.state, G = window.mpGr, ready = !!(G && G.ready), kind = s.kind, KD = KINDS[kind], K = s.ui[kind];
+    const u = ready ? this.me() : null, role = u ? u.role : 'admin', photo = this.photo(u), fio = splitFio(u && u.fio);
+    const scn = s.scn, loading = !ready || scn === 'loading' || s.busy;
+    const all = ready ? G.list(kind) : [];
+    const base = scn === 'empty' ? [] : all;
+    const count = { ls: ready ? (scn === 'empty' ? 0 : G.list('ls').length) : 0, mi: ready ? (scn === 'empty' ? 0 : G.list('mi').length) : 0 };
+    const avail = scn !== 'down' && scn !== 'denied';
+    const list = this.sorted(this.filtered(base, K, kind), K.sort);
+    const per = K.per || 10, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(K.page || 1, pages);
+    const view = list.slice((page - 1) * per, page * per);
+    const navOpen = s.navOpen;
+    const closePop = () => this.setState({ pop:null });
+
+    // ── меню ──
+    const navItems = ['ls', 'mi'].map(id => {
+      const on = id === kind && s.view !== 'profile';
+      return { href:'#' + id, cur: on ? 'page' : 'false', icon: on ? KINDS[id].on : KINDS[id].icon, label:KINDS[id].title, n:String(count[id]),
+        aria: KINDS[id].title + ', записей: ' + count[id], tip: navOpen ? '' : KINDS[id].title + ' · ' + count[id],
+        style:`display:flex;align-items:center;gap:8px;border-radius:8px;text-decoration:none;font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.006em;${navOpen ? 'width:100%;height:40px;padding:8px 8px 8px 12px;' : 'width:36px;height:36px;padding:0;justify-content:center;'}${on ? 'background:#EEF2FF;color:#4D42E9;' : 'background:transparent;color:#525866;'}` };
+    });
+
+    // ── строка фильтров: состояние РУ, регистрационное действие ──
+    const uniq = (f) => Array.from(new Set(all.map(r => r[f]).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ru'));
+    const ddDef = [
+      { key:'state', label:'Состояние РУ', icon:'ri-shield-check-line', opts: ready ? G.STATES : [], dots:true },
+      { key:'action', label:'Регистрационное действие', icon:'ri-file-edit-line', opts: uniq('action') },
+    ];
+    const dds = ddDef.map(d => {
+      const val = K.f[d.key], open = s.pop === d.key;
+      return { label:d.label, icon:d.icon, open, text: val || d.label, aria: d.label + ': ' + (val || 'все'),
+        cls:'ez-dd-btn' + (val ? ' is-set' : ''),
+        toggle: () => this.setState({ pop: open ? null : d.key }),
+        opts: [{ v:'', l:'Все' }].concat(d.opts.map(o => ({ v:o, l:o }))).map(o => {
+          const t = d.dots && o.v ? TONE[G.tone(o.v)] : null;
+          return { label:o.l, sel: val === o.v, hasDot: !!t, dot: t ? `width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:${t[2]};` : '',
+            hasN: true, n: String(o.v ? base.filter(r => r[d.key] === o.v).length : base.length),
+            pick: () => { this.setK({ f:{ ...K.f, [d.key]:o.v }, page:1 }); this.setState({ pop:null }); } };
+        }) };
+    });
+    // ── дата изменения ──
+    const perOpen = s.pop === 'per', perCustom = perOpen && (s.perDraft.mode === 'custom' || (!s.perDraft.mode && K.f.per === 'custom'));
+    const perLabel = (PERIODS.find(p => p[0] === K.f.per) || PERIODS[0])[1];
+    const perText = !K.f.per ? 'Дата изменения' : K.f.per === 'custom' ? (K.f.from || '…') + ' – ' + (K.f.to || '…') : perLabel;
+    const perDates = [ ['from', 'Дата начала'], ['to', 'Дата окончания'] ].map(([k, label]) => ({ label, id:'kf-per-' + k, nid:'kf-per-' + k + '-n', value: s.perDraft[k] || '',
+      bad: s.perErr ? 'true' : 'false', pickAria: label + ': выбрать в календаре',
+      onChange: (e) => this.setState({ perDraft:{ ...s.perDraft, [k]: mask(e.target.value) }, perErr:'' }),
+      pick: () => { const el = document.getElementById('kf-per-' + k + '-n'); if(el){ try { el.showPicker(); } catch(x){ el.click(); } } },
+      onNative: (e) => { const v = e.target.value; if(v){ const [y, m, d] = v.split('-'); this.setState({ perDraft:{ ...this.state.perDraft, [k]: d + '.' + m + '.' + y }, perErr:'' }); } } }));
+
+    // ── «Все фильтры» ──
+    const defs = EXT[kind], active = this.extActive(K, kind);
+    const advFields = defs.map(d => {
+      const id = 'kf-adv-' + d.key;
+      if(d.type === 'range'){
+        const err = s.errs[d.key] || '';
+        return { cls:'kf-f w2', isText:false, isSel:false, isRange:true, label:d.label, err, hasErr: !!err,
+          ends: [ ['from', 'с', 'с дд.мм.гггг'], ['to', 'по', 'по дд.мм.гггг'] ].map(([e, w, ph], i) => ({ id: id + '-' + e, nid: id + '-' + e + '-n', ph, dash: i === 0,
+            aria: d.label + ' ' + w, pickAria: d.label + ' ' + w + ': выбрать в календаре', bad: err ? 'true' : 'false', value: s.draft[d.key + ':' + e] || '',
+            onChange: (ev) => this.setState({ draft:{ ...this.state.draft, [d.key + ':' + e]: mask(ev.target.value) }, errs:{ ...this.state.errs, [d.key]:'' } }),
+            pick: () => { const el = document.getElementById(id + '-' + e + '-n'); if(el){ try { el.showPicker(); } catch(x){ el.click(); } } },
+            onNative: (ev) => { const v = ev.target.value; if(v){ const [y, m, dd] = v.split('-'); this.setState({ draft:{ ...this.state.draft, [d.key + ':' + e]: dd + '.' + m + '.' + y }, errs:{ ...this.state.errs, [d.key]:'' } }); } } })) };
+      }
+      if(d.type === 'select'){
+        const val = s.draft[d.key] || '', open = s.pop === 'adv:' + d.key;
+        return { cls:'kf-f', isText:false, isSel:true, isRange:false, label:d.label, lid: id + '-l', open, display: val || 'Все',
+          vStyle: 'color:' + (val ? '#0A0D14' : '#525866') + ';',
+          toggle: () => this.setState({ pop: open ? null : 'adv:' + d.key }),
+          opts: [''].concat(uniq(d.field)).map(o => ({ label: o || 'Все', sel: val === o, pick: () => this.setState({ draft:{ ...this.state.draft, [d.key]:o }, pop:null }) })) };
+      }
+      return { cls:'kf-f', isText:true, isSel:false, isRange:false, label:d.label, id, ph:d.ph, value: s.draft[d.key] || '',
+        onChange: (e) => this.setState({ draft:{ ...this.state.draft, [d.key]: e.target.value } }) };
+    });
+    const draftAny = Object.keys(s.draft).some(k => String(s.draft[k] || '').trim());
+    const chips = active.map(d => {
+      const label = d.type === 'range'
+        ? d.label + ': ' + (K.ext[d.key + ':from'] ? 'с ' + K.ext[d.key + ':from'] : '') + (K.ext[d.key + ':from'] && K.ext[d.key + ':to'] ? ' ' : '') + (K.ext[d.key + ':to'] ? 'по ' + K.ext[d.key + ':to'] : '')
+        : d.label + ': ' + K.ext[d.key];
+      return { label, aria:'Убрать фильтр «' + label + '»',
+        clear: () => { const ext = { ...K.ext }; delete ext[d.key]; delete ext[d.key + ':from']; delete ext[d.key + ':to']; this.setK({ ext, page:1 }); if(s.adv) this.setState({ draft:{ ...ext } }); } };
+    });
+    const anyFilter = !!(K.q.trim() || K.f.state || K.f.action || K.f.per || active.length);
+
+    // ── таблица ──
+    const COLS = [
+      { key:'regNo', label:'№ РУ', tip:'Номер регистрационного удостоверения' }, { key:'name', label:'Наименование' }, { key:'state', label:'Состояние РУ' },
+      { key:'dateReg', label:'Регистрация', tip:'Дата регистрации и срок действия' }, { key:'changed', label:'Изменено', tip:'Дата последнего изменения' },
+      { key:'maker', label:'Производитель' }, { key:'holder', label:KD.holderCol, tip: kind === 'mi' ? KD.holder : '' }, { key:'action', label:'Рег. действие', tip:'Регистрационное действие и регистрационный тип' },
+    ];
+    const cols = COLS.map(c => {
+      const act = K.sort.key === c.key;
+      return { label:c.label, tip:c.tip || '', ariaSort: act ? (K.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none',
+        icon: act ? (K.sort.dir === 'asc' ? 'ri-arrow-up-line' : 'ri-arrow-down-line') : 'ri-arrow-up-down-line',
+        iconStyle:`margin-left:2px;color:${act ? '#4D42E9' : '#CDD0D5'};`,
+        sort: () => this.setK({ sort:{ key:c.key, dir: act ? (K.sort.dir === 'asc' ? 'desc' : 'asc') : (c.key === 'changed' || c.key === 'dateReg' ? 'desc' : 'asc') }, page:1 }) };
+    });
+    // ширины — под самые длинные значения справочников (№ РУ МИ «РК-ИМН-…», «Истёк срок действия», «Перерегистрация»)
+    const tVars = '--cols:' + (kind === 'mi' ? 168 : 152) + 'px minmax(150px,1.6fr) 172px 108px 96px minmax(136px,1fr) minmax(136px,1fr) 140px 76px;--minw:' + (kind === 'mi' ? 1182 : 1166) + 'px;';
+    const rows = loading || !avail ? [] : view.map(r => {
+      const t = TONE[G.tone(r.state)];
+      return { regNo:r.regNo, name:r.name, state:r.state,
+        sub: kind === 'ls' ? [r.mnn, [r.form, r.dose].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : [r.category, r.safety ? 'класс ' + r.safety : ''].filter(Boolean).join(' · '),
+        pill:`background:${t[0]};color:${t[1]};`, dot:`background:${t[2]};`,
+        reg:r.dateReg, valid: r.valid === 'Бессрочно' ? 'Бессрочно' : 'до ' + r.valid,
+        chD:String(r.changed || '').slice(0, 10), chT:String(r.changed || '').slice(11),
+        maker:shy(r.maker), country:r.country, holder:shy(r.holder), action:r.action, rtype:r.rtype,
+        aria:'Открыть карточку РУ ' + r.regNo,
+        open: () => {
+          if(this.state.scn === 'locked'){ this.setState({ lock:true }); return; }
+          location.hash = kind + '/' + encodeURIComponent(r.regNo);
+        } };
+    });
+    const from = list.length ? (page - 1) * per + 1 : 0, to = Math.min(page * per, list.length);
+    const pageBtns = [];
+    for(let i = 1; i <= pages; i++){
+      if(pages > 7 && i !== 1 && i !== pages && Math.abs(i - page) > 1){ if(!pageBtns.length || !pageBtns[pageBtns.length - 1].isGap) pageBtns.push({ isGap:true, isBtn:false }); continue; }
+      pageBtns.push({ isGap:false, isBtn:true, n:String(i), cur: i === page ? 'page' : 'false', aria:'Страница ' + i, go: () => this.setK({ page:i }) });
+    }
+    const perPageOpen = s.pop === 'perpage';
+
+    // ── состояния: пусто / сбой / нет прав ──
+    const noRecords = !loading && avail && list.length === 0;
+    const st = loading ? null
+      : scn === 'down' ? { icon:'ri-error-warning-line', ico:'background:#FDEDF0;color:#DF1C41;', title:'Система недоступна, просим обратиться в службу поддержки.', btn:'Повторить', btnIcon:'ri-refresh-line', role:'alert',
+        act: () => { this.setState({ busy:true }); clearTimeout(this._lt); this._lt = setTimeout(() => { this.setState({ busy:false }); this.setScn('ok'); }, 800); } }
+      : scn === 'denied' ? { icon:'ri-lock-2-line', ico:'', title:'Недостаточно прав для выполнения операции.', role:'alert' }
+      : noRecords ? (anyFilter
+          ? { icon:'ri-search-line', ico:'', title:'По заданным параметрам записи не найдены', btn:'Сбросить фильтры', btnIcon:'ri-filter-off-line', role:'status', act: () => this.resetAll() }
+          : { icon:'ri-inbox-line', ico:'', title:'Записи отсутствуют', role:'status' })
+      : null;
+
+    // ── выгрузка ──
+    const ex = s.exp, exKind = ex ? ex.kind : kind;
+    const exList = ex ? (exKind === kind ? list : (scn === 'empty' ? [] : this.filtered(G.list(exKind), s.ui[exKind], exKind))) : [];
+    const exFiltered = ex ? (() => { const KK = s.ui[exKind]; return !!(KK.q.trim() || KK.f.state || KK.f.action || KK.f.per || this.extActive(KK, exKind).length); })() : false;
+    const extraOn = EXTRA.filter(e => s.extras[e[0]]).length;
+    const plural = (n, a, b, c) => { const x = Math.abs(n) % 100, y = x % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y >= 2 && y <= 4 ? b : c; };
+
+    const scope = SCOPE[role];
+    return {
+      // шапка и меню
+      meName: u ? u.short : '…', meRole: ROLE[role], mePost: u ? u.post : '', meIni: photo || !u ? '' : this.ini(u),
+      meLast: fio.last, meFirst: fio.first, meMiddle: fio.middle,
+      meAria: 'Меню сотрудника: ' + (u ? u.fio : ''),
+      meAva32: this.ava(32, 8, u, photo), meAva36: this.ava(36, 9, u, photo), meAva44: this.ava(44, 10, u, photo),
+      meOpen: s.meOpen, meBtnRef: this.meBtnRef, meChev: s.meOpen ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line',
+      toggleMe: () => this.setState({ meOpen:!s.meOpen, pop:null }), closeMe: () => this.setState({ meOpen:false }),
+      asList: ready ? G.STAFF.map(x => ({ name:x.short, role:ROLE[x.role], ini:this.ini(x), ava:this.ava(32, 8, x, ''), on: !!(u && u.id === x.id), check: u && u.id === x.id ? 'ri-check-line' : '',
+        pick: () => this.setMe(x.id) })) : [],
+      logout: () => this.logout(),
+      profCur: s.view === 'profile' ? 'page' : 'false', meOn: String(s.view === 'profile'),
+      meWrap: navOpen ? 'padding:12px 20px 0;' : 'padding:12px 0 0;display:flex;justify-content:center;',
+      meCls: 'nc-me ' + (navOpen ? 'wide' : 'rail'),
+      meCardAria: 'Перейти в профиль: ' + (u ? u.fio : ''), meCardTip: navOpen ? '' : (u ? u.fio : ''),
+      navOpen, navItems, toggleNav: () => this.setState({ navOpen:!navOpen }), navToggleLabel: navOpen ? 'Свернуть меню' : 'Развернуть меню',
+      logoutTip: navOpen ? '' : 'Выйти',
+      navStyle:`width:${navOpen ? 304 : 80}px;height:100%;background:#fff;border-right:1px solid #E2E4E9;box-shadow:2px 4px 12px rgba(10,13,20,.02);display:flex;flex-direction:column;transition:width .2s ease;overflow:hidden;`,
+      navTop: navOpen ? 'display:flex;align-items:center;gap:8px;padding:16px 20px 0 32px;' : 'display:flex;justify-content:center;padding:16px 0 0;',
+      navList:`display:flex;flex-direction:column;gap:4px;${navOpen ? 'padding:12px 20px 16px;' : 'padding:12px 8px 16px;align-items:center;'}`,
+      navFoot: navOpen ? 'padding:16px 20px;border-top:1px solid #E2E4E9;' : 'padding:16px 8px;border-top:1px solid #E2E4E9;display:flex;justify-content:center;',
+      logoutStyle:`display:flex;align-items:center;gap:8px;border-radius:8px;text-decoration:none;font-size:14px;line-height:20px;font-weight:500;color:#525866;${navOpen ? 'height:40px;padding:8px 12px;' : 'width:36px;height:36px;justify-content:center;'}`,
+      isProfile: s.view === 'profile', isReg: s.view === 'reg', ppLeft: navOpen ? '296' : '104',
+
+      // шапка журнала
+      kTitle: KD.title, kIcon: KD.icon, cnt: String(count[kind]), showCnt: ready && avail && scn !== 'loading', cntAria: 'Записей: ' + count[kind],
+      scopeTip: scope, scopeIcon: role === 'admin' ? 'ri-shield-check-line' : 'ri-shield-user-line',
+      expOff: !ready || !avail || loading, openExport: () => this.openExport(),
+      lockMsg: s.lock, lockClose: () => this.setState({ lock:false }),
+      lockRefresh: () => { this.setState({ lock:false, busy:true }); clearTimeout(this._lt); this._lt = setTimeout(() => this.setState({ busy:false }), 700); },
+
+      // поиск и фильтры
+      showTools: avail, noSubmit: (e) => { e.preventDefault(); },
+      q: K.q, hasQ: !!K.q, qPh: KD.ph, qAria: 'Поиск: ' + KD.ph.toLowerCase(),
+      onQ: (e) => this.setK({ q:e.target.value, page:1 }), clearQ: () => this.setK({ q:'', page:1 }),
+      dds, closePop,
+      perOpen, perCls: 'ez-dd-btn' + (K.f.per ? ' is-set' : ''), perText, perAria: 'Дата изменения: ' + (K.f.per ? perText : 'за всё время'),
+      perToggle: () => this.setState({ pop: perOpen ? null : 'per', perDraft:{ from:K.f.from || '', to:K.f.to || '', mode:'' }, perErr:'' }),
+      perOpts: PERIODS.map(([id, label]) => ({ label, sel: (s.perDraft.mode || K.f.per) === id,
+        pick: () => { if(id === 'custom'){ this.setState({ perDraft:{ ...this.state.perDraft, mode:'custom' } }); setTimeout(() => { const el = document.getElementById('kf-per-from'); if(el) el.focus(); }, 0); return; }
+          this.setK({ f:{ ...K.f, per:id, from:'', to:'' }, page:1 }); this.setState({ pop:null }); } })),
+      perCustom, perDates, perHasErr: !!s.perErr, perErr: s.perErr,
+      perApply: () => {
+        const a = s.perDraft.from || '', b = s.perDraft.to || '';
+        if(!a && !b){ this.setState({ perErr:'Укажите хотя бы одну дату' }); return; }
+        if((a && !validRu(a)) || (b && !validRu(b))){ this.setState({ perErr:'Укажите дату в формате дд.мм.гггг' }); return; }
+        if(a && b && keyOf(a) > keyOf(b)){ this.setState({ perErr:'Дата начала позже даты окончания' }); return; }
+        this.setK({ f:{ ...K.f, per:'custom', from:a, to:b }, page:1 }); this.setState({ pop:null, perErr:'' });
+      },
+      advOpen: s.adv, advCls: 'ez-dd-btn' + (active.length ? ' is-set' : ''), advHasN: active.length > 0, advN: String(active.length),
+      advToggle: () => { if(s.adv) this.setState({ adv:false, pop:null }); else this.openAdv(); },
+      advFields, advApply: (e) => { if(e && e.preventDefault) e.preventDefault(); this.applyAdv(); },
+      advReset: () => { this.setState({ draft:{}, errs:{} }); this.setK({ ext:{}, page:1 }); }, advResetOff: !draftAny && !active.length,
+      chips, hasChips: chips.length > 0, anyFilter, rowReset: anyFilter && !chips.length, resetAll: () => this.resetAll(),
+
+      // таблица
+      showTable: loading || (avail && list.length > 0), loading, skel: [0, 1, 2, 3, 4, 5].map(i => ({ w1:'width:' + [78, 64, 86, 70, 58, 80][i] + '%;', w2:'width:' + [70, 84, 60, 76, 66, 72][i] + '%;', w3:'width:' + [82, 66, 74, 60, 78, 70][i] + '%;' })),
+      tVars: tVars + (avail ? '' : 'border-top:none;'), cols, rows, hasFoot: !loading && list.length > 0,
+      shown: from + '–' + to, total: String(list.length),
+      noPrev: page <= 1, noNext: page >= pages, prev: () => this.setK({ page:Math.max(1, page - 1) }), next: () => this.setK({ page:Math.min(pages, page + 1) }),
+      pageBtns, perPage: String(per), perPageOpen, perPageToggle: () => this.setState({ pop: perPageOpen ? null : 'perpage' }),
+      perPageOpts: PERS.map(n => ({ label:String(n), sel: n === per, pick: () => { this.setK({ per:n, page:1 }); this.setState({ pop:null }); } })),
+
+      showState: !!st, stIcon: st ? st.icon : '', stIcoStyle: st ? st.ico : '', stTitle: st ? st.title : '', stRole: st ? st.role : 'status',
+      stBorder: avail ? '' : 'border-top:none;',
+      stHasBtn: !!(st && st.btn), stBtn: st && st.btn || '', stBtnIcon: st && st.btnIcon || '', stAct: st && st.act ? st.act : () => {},
+
+      // выгрузка
+      expOpen: !!ex, closeExport: () => this.closeExport(), stop: (e) => e.stopPropagation(),
+      expKinds: ['ls', 'mi'].map(id => ({ label:KINDS[id].title, n:String(count[id]), on: exKind === id, pick: () => this.setState({ exp:{ kind:id } }) })),
+      expCols: EXTRA.map(([id, label]) => ({ label, on: !!s.extras[id], icon: s.extras[id] ? 'ri-check-line' : '', toggle: () => this.setState({ extras:{ ...this.state.extras, [id]: !this.state.extras[id] } }) })),
+      expFile: 'Госреестр_' + KINDS[exKind].short + '_' + ruOf(new Date()) + '.xlsx',
+      expMeta: 'XLSX · ' + (12 + extraOn) + ' ' + plural(12 + extraOn, 'колонка', 'колонки', 'колонок') + ' · ' + exList.length + ' ' + plural(exList.length, 'запись', 'записи', 'записей') + (exFiltered ? ' с учётом фильтров' : ''),
+      expEmpty: exList.length === 0,
+      doExport: () => { const name = 'Госреестр_' + KINDS[exKind].short + '_' + ruOf(new Date()) + '.xlsx'; this.closeExport(); this.toast('Файл выгружен', name + ' · ' + exList.length + ' ' + plural(exList.length, 'запись', 'записи', 'записей')); },
+
+      // тост
+      hasToast: !!s.toast, toastTitle: s.toast ? s.toast.title : '', hasToastText: !!(s.toast && s.toast.text), toastText: s.toast ? s.toast.text : '', closeToast: () => this.setState({ toast:null }),
+
+      // панель «Прототип»
+      ppOpen: s.ppOpen, ppToggle: () => this.setState({ ppOpen:!s.ppOpen }), ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
+      ppBox:`position:fixed;left:${navOpen ? 296 : 104}px;bottom:20px;z-index:50;width:${s.ppOpen ? '240px' : 'max-content'};background:#fff;border:1px solid #E2E4E9;border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;`,
+      ppScn: SCN.map(([id, label]) => ({ label, on: scn === id, pick: () => this.setScn(id) })),
+      ppReset: () => { if(G) G.reset(); this.toast('Данные прототипа сброшены', ''); },
+    };
+  }
+  resetAll(){ this.setK({ q:'', f:{ state:'', action:'', per:'', from:'', to:'' }, ext:{}, page:1 }); this.setState({ draft:{}, errs:{}, pop:null }); }
+}
+</script>
+</body>
+</html>
