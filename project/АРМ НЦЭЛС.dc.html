@@ -135,17 +135,6 @@
   .nc-form{scroll-margin-top:240px;}
   .nc-form-f{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px 12px;}
   .nc-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
-  .nc-route{border-top:1px dashed var(--stroke);padding-top:12px;container-type:inline-size;}
-  .acx-step-h + .nc-route{border-top:none;padding-top:0;}
-  .nc-rt{display:grid;grid-template-columns:128px minmax(0,1fr) 220px minmax(0,1.4fr);gap:4px 16px;padding:8px 0;border-top:1px solid var(--n100);font-size:13px;line-height:18px;align-items:start;}
-  .nc-rt:first-child{border-top:none;padding-top:0;}
-  .nc-rt-d{color:var(--n500);font-variant-numeric:tabular-nums;white-space:nowrap;}
-  .nc-rt-w{display:flex;flex-direction:column;gap:1px;min-width:0;}
-  .nc-rt-w b{font-weight:500;color:var(--n900);}
-  .nc-rt-w > span{font-size:12px;line-height:16px;color:var(--n500);}
-  .nc-rt-c{color:var(--n600);word-break:break-word;}
-  @container (max-width:720px){ .nc-rt{grid-template-columns:auto minmax(0,1fr);} .nc-rt > :nth-child(n+3){grid-column:1 / -1;} }
-  @container (max-width:440px){ .nc-rt{grid-template-columns:minmax(0,1fr);} .nc-rt > *{grid-column:1 / -1;} }
   .nc-hfile{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:32px;padding:0 4px 0 10px;border:1px solid var(--stroke);border-radius:8px;background:#fff;font-size:13px;line-height:18px;}
   .pp-b{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--stroke);background:#fff;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:var(--n600);cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s,border-color .15s;text-decoration:none;}
   .pp-b:hover{background:var(--n50);border-color:var(--n300);}
@@ -394,7 +383,7 @@
             <dc-import name="AppCard" part="tabs" hint-size="100%,50px"></dc-import>
 
             <div id="nc-panel" role="tabpanel" aria-labelledby="{{ cPanelBy }}" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
-              <!-- Шаги: этапы рассмотрения, новые сверху; под шагом — кто, когда, статус, комментарий (вместо «Обзора», «Истории» и «Хронологии») -->
+              <!-- Шаги: этапы рассмотрения, новые сверху; у шага — только итог «Решение: …» (маршрут — в окне «Хронология заявки») -->
               <sc-if value="{{ cIsSteps }}" hint-placeholder-val="{{ true }}">
                 <section class="nc-sec" aria-label="Шаги рассмотрения заявки">
                   <ol class="acx-steps">
@@ -408,6 +397,9 @@
                             <sc-if value="{{ h.hasNow }}" hint-placeholder-val="{{ false }}"><span class="{{ h.nowCls }}">{{ h.nowLabel }}</span></sc-if>
                             <span class="acx-step-d">{{ h.date }}</span>
                           </div>
+                          <sc-for list="{{ h.decs }}" as="d" hint-placeholder-count="1">
+                            <div class="acx-step-dec"><span>{{ d.label }}:</span> <b>{{ d.text }}</b></div>
+                          </sc-for>
                           <sc-for list="{{ h.notes }}" as="n" hint-placeholder-count="0">
                             <div class="acx-step-note"><span>{{ n.label }}</span><span class="pre">{{ n.text }}</span></div>
                           </sc-for>
@@ -418,18 +410,6 @@
                                   <span style="{{ fl.badge }}">{{ fl.ext }}</span><span style="font-weight:500;min-width:0;overflow-wrap:anywhere;">{{ fl.title }}</span>
                                   <button type="button" class="ib" onClick="{{ fl.onDl }}" aria-label="{{ fl.dlAria }}" data-tip="Скачать"><i class="ri-download-2-line" style="font-size:16px;"></i></button>
                                 </span>
-                              </sc-for>
-                            </div>
-                          </sc-if>
-                          <sc-if value="{{ h.hasRoute }}" hint-placeholder-val="{{ true }}">
-                            <div class="nc-route" role="table" aria-label="{{ h.routeAria }}">
-                              <sc-for list="{{ h.route }}" as="r" hint-placeholder-count="2">
-                                <div role="row" class="nc-rt">
-                                  <span role="cell" class="nc-rt-d">{{ r.at }}</span>
-                                  <span role="cell" class="nc-rt-w"><b>{{ r.fio }}</b><span>{{ r.role }}</span></span>
-                                  <span role="cell"><span style="{{ r.bStyle }}"><span style="{{ r.bDot }}"></span>{{ r.bLabel }}</span></span>
-                                  <span role="cell" class="nc-rt-c pre">{{ r.comment }}</span>
-                                </div>
                               </sc-for>
                             </div>
                           </sc-if>
@@ -595,7 +575,8 @@ const DAY = 864e5;
 // ── Карточка заявки (#ls/<№>, #mi/<№>): единый шаблон AppCard, mode:'gov' — как карточка заявителя и карточка ННЦРЗ ──
 // Этапы — фактический ход рассмотрения в НЦЭЛС (п. 4): подача → экспертиза цены → согласование у руководителя →
 // подписание у ЗГД → решение. Это те же блоки реестра «В работе / На согласовании / На подписании».
-// «Шаги» = вкладки «Обзор» + «История» и кнопка «Хронология заявления» стенда: под каждым шагом — кто, когда, статус, комментарий.
+// «Шаги» = вкладки «Обзор» + «История» стенда: у каждого шага — только итог «Решение: …» (замечание аналитика 05.12.2026).
+// «Хронология заявки» — отдельное окно, как на стенде: кнопка в шапке карточки (AppCard, model.chrono), все действия по порядку.
 // «Данные заявки» — разделы аккордеонами вместо вложенных вкладок (рис. 4). Один срок — «Срок рассмотрения» (п. 13 — не для РУ).
 const STAGES = [ 'Подача заявки', 'Экспертиза цены', 'Согласование', 'Подписание', 'Решение' ];
 const STG_ICON = [ 'ri-send-plane-line', 'ri-price-tag-3-line', 'ri-chat-check-line', 'ri-quill-pen-line', 'ri-flag-2-line' ];
@@ -853,6 +834,14 @@ class Component extends DCLogic {
     const o = this.dec[a.num];
     return o && o.log ? log.concat(o.log) : log;
   }
+  // «Хронология заявки»: все действия по порядку. Начало — когда задача пришла сотруднику (предыдущее действие);
+  // у заявителя и автоматического распределения времени назначения нет — прочерк
+  chronoRows(a, log){
+    return log.map((e, i) => { const p = this.person(e.actor, a), b = e.code === 'SENT' ? pill('Подана', 'teal') : pill(ST[e.code][0], ST[e.code][1]);
+      const own = e.actor === 'app' || e.actor === 'sys';
+      return { n:i + 1, role:p.role, fio:p.fio, start: !own && i > 0 ? fmtDT(log[i - 1].at) : '—', end:fmtDT(e.at),
+        badge:{ label:b.label, style:b.style, dot:b.dot }, comment:e.comment || '' }; });
+  }
   goForm(){
     const go = () => { const el = document.getElementById('nc-form'); if(!el) return; el.scrollIntoView({ block:'start', behavior:'smooth' });
       const f = el.querySelector('[aria-checked="true"]') || el.querySelector('[role="radio"]'); if(f) try { f.focus({ preventScroll:true }); } catch(e){} };
@@ -943,27 +932,44 @@ class Component extends DCLogic {
       const groups = [];
       log.forEach(e => { const st = STAGE_OF[e.code] != null ? STAGE_OF[e.code] : 1; const g = groups[groups.length - 1];
         if(g && g.st === st) g.rows.push(e); else groups.push({ st, rows:[e] }); });
+      // последняя экспертиза, отправленная на согласование: у неё — заключение эксперта
+      let lastExp = -1;
+      groups.forEach((g, gi) => { const nx = groups[gi + 1]; if(g.st === 1 && nx && nx.rows[0].code === 'AWAITING_APPROVAL') lastExp = gi; });
       cSteps = groups.map((g, gi) => {
         const isCur = gi === groups.length - 1;
-        const tail = g.rows[g.rows.length - 1];
         const tone = isCur ? (code === 'RECOMMENDED' ? 'green' : code === 'REJECTED' ? 'red' : stop ? 'gray' : mine ? 'orange' : 'blue') : 'gray';
         const t = TONE[tone];
-        const route = g.rows.slice().reverse().map(e => { const p = this.person(e.actor, a), b = e.code === 'SENT' ? pill('Подана', 'teal') : pill(ST[e.code][0], ST[e.code][1]);
-          return { at:fmtDT(e.at), fio:p.fio, role:p.role, bStyle:b.style, bDot:b.dot, bLabel:b.label, comment:e.comment || '' }; });
-        const notes = [], files = [];
+        // итог шага — переход, которым он закончился (первая запись следующего шага), или запись внутри шага
+        const nx = groups[gi + 1] ? groups[gi + 1].rows[0] : null;
+        const has = (c) => g.rows.find(e => e.code === c);
+        const decs = [], notes = [], files = [];
+        const dec = (text) => decs.push({ label:'Решение', text });
         if(g.st === 0) files.push(chip(filed[0]));
-        if(isCur && ['AWAITING_APPROVAL', 'AWAITING_SIGNATURE', 'RECOMMENDED', 'REJECTED'].indexOf(code) !== -1){
-          notes.push({ label:'Решение эксперта', text:DEC_DONE[D0.dec] }, { label:'Заключение эксперта', text:D0.text });
-          result.forEach(f => files.push(chip(f)));
+        if(g.st === 1){
+          if(nx && nx.code === 'AWAITING_APPROVAL'){ dec(DEC_DONE[D0.dec]); if(gi === lastExp) notes.push({ label:'Заключение эксперта', text:D0.text }); }
+          const ini = has('CANCELLATION_INITIATED') || has('WITHDRAWAL_INITIATED');
+          if(ini) notes.push({ label: ini.code === 'CANCELLATION_INITIATED' ? 'Причина отмены (заявитель)' : 'Причина отзыва (заявитель)', text:ini.comment || '—' });
+          if(has('CANCELLED')) dec('Отмена подтверждена');
+          if(has('WITHDRAWN')) dec('Отзыв подтверждён');
+          const back = has('RETURNED_TO_WORK_BY_EXPERT');
+          if(back){ dec('Отзыв отклонён, заявка возвращена в работу'); if(back.comment) notes.push({ label:'Комментарий эксперта', text:back.comment }); }
         }
+        if(g.st === 2 && nx){
+          if(nx.code === 'AWAITING_SIGNATURE') dec('Согласовано');
+          else if(nx.code === 'RETURNED_EXPERT_APPROVAL'){ dec('Возвращено эксперту'); if(nx.comment) notes.push({ label:'Комментарий руководителя', text:nx.comment }); }
+        }
+        if(g.st === 3 && nx){
+          if(nx.code === 'RECOMMENDED' || nx.code === 'REJECTED') dec('Подписано');
+          else if(nx.code === 'RETURNED_EXPERT_SIGNATURE'){ dec('Возвращено эксперту'); if(nx.comment) notes.push({ label:'Комментарий ЗГД', text:nx.comment }); }
+        }
+        if(g.st === 4){ dec(code === 'REJECTED' ? 'Отказано' : 'Рекомендовано'); result.forEach(fl => files.push(chip(fl))); }
         const form = isCur && mine && DECIDE.indexOf(code) !== -1 ? this.formVals(a) : null;
         return { cls:'acx-step' + (isCur ? ' acx-step-cur' + (mine ? ' acx-o' : '') : ''),
           dot:`position:relative;z-index:1;width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:${t[0]};color:${isCur ? t[2] : '#525866'};box-shadow:0 0 0 1px ${RING[tone]};`,
           icon: g.st === 4 && code === 'REJECTED' ? 'ri-file-forbid-line' : stop && isCur ? 'ri-forbid-line' : STG_ICON[g.st],
           title:STAGES[g.st] + (groups.slice(0, gi).some(x => x.st === g.st) ? ' · повторно' : ''), date:fmtDT(g.rows[0].at),
           hasNow: isCur && !final, nowLabel: mine ? 'Ваш ход' : 'Текущий шаг', nowCls:'acx-step-now' + (mine ? ' acx-o' : ''),
-          notes, files, hasFiles: files.length > 0,
-          hasRoute:true, routeAria:'Ход шага «' + STAGES[g.st] + '»', route,
+          decs, notes, files, hasFiles: files.length > 0,
           hasForm: !!form, ...(form || {}) };
       }).reverse();
     }
@@ -1011,6 +1017,7 @@ class Component extends DCLogic {
       crumbs:[ { label:R.title, href:'#' + reg }, { label:'Заявка № ' + a.num } ],
       title:'Заявка № ' + a.num, badge:{ label:bd.label, style:bd.style, dot:bd.dot },
       meta:[ { text:a.svc[1], tip:a.svc[2] }, { text: mi ? 'МИ' : 'ЛС', tip:R.nav }, { text:trade, strong:true }, { text:a.org }, { text:'Подана ' + fmtD(sentAt) } ],
+      chrono:{ title:'Хронология заявки № ' + a.num, rows: () => this.chronoRows(a, log) },
       stages, now:nowM, timers:[], due, final,
       tabs: CTABS.map(([id, label, icon]) => ({ id, label, icon, count: id === 'docs' ? filed.length + result.length : 0 })), tab:s.tab, onTab: (id) => this.setState({ tab:id }), panelId:'nc-panel',
       data, docs,
