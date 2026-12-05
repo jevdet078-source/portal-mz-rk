@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  Общие элементы раздела «Отчётные формы»: стили (кнопки rp-btn, статусы rp-st, окна rp-modal, меню rp-menu, скелетон, состояния),
+  уведомления и окно «Создать отчёт» (ПЗ 3.7). Подключается на страницах раздела после RepFormsData:
+    <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
+  События window:
+    mp-rep-toast  { text, tone: ok | err | info }       — уведомление внизу экрана, исчезает через 4 с;
+    mp-rep-create { form, year? }                       — открыть окно «Создать отчёт» (исполнитель);
+    mp-rep-created { form, year }                       — отчёт создан (страница обновляет данные);
+    mp-rep-open   { form, year }                        — «Открыть существующий» (страница переходит к отчёту за год).
+  Сообщение, оставленное предыдущей страницей (mpRep.flash), показывается при загрузке.
+-->
+<x-dc>
+<helmet>
+<style>
+  :root{ --rp-y50:#FEF7EC; --rp-y200:#FBDFB1; --rp-y500:#F2AE40; --rp-y700:#B47818; --rp-y900:#693D11; --rp-r700:#AF1D38; --rp-g200:#CBF5E5; --rp-g700:#2D9F75; }
+
+  /* ——— кнопки ——— */
+  .rp-btn{ height:40px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:7px; border:none; border-radius:10px; font:600 14px/1 'Inter',system-ui,sans-serif; white-space:nowrap; cursor:pointer; text-decoration:none; transition:background .15s, color .15s, box-shadow .15s; }
+  .rp-btn i{ font-size:18px; line-height:1; }
+  .rp-btn.pri{ background:var(--b600); color:#fff; box-shadow:0 8px 18px -12px var(--b700); }
+  .rp-btn.pri:hover{ background:var(--b700); }
+  .rp-btn.sec{ background:#fff; color:var(--n700); box-shadow:inset 0 0 0 1px var(--n200); }
+  .rp-btn.sec:hover{ background:var(--n100); color:var(--n900); box-shadow:inset 0 0 0 1px var(--n300); }
+  .rp-btn.ghost{ background:none; color:var(--n500); }
+  .rp-btn.ghost:hover{ background:var(--n100); color:var(--n900); }
+  .rp-btn.danger{ background:var(--red); color:#fff; }
+  .rp-btn.danger:hover{ background:var(--rp-r700); }
+  .rp-btn.sm{ height:36px; padding:0 12px; font-size:13.5px; border-radius:9px; }
+  .rp-btn.ic{ width:40px; padding:0; }
+  .rp-btn.sm.ic{ width:36px; }
+  .rp-btn:focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  /* право есть, статус не позволяет: кнопка на месте, неактивна, причина — в подсказке (фокус с клавиатуры сохраняется) */
+  .rp-btn[aria-disabled="true"], .rp-btn:disabled{ background:var(--n100); color:var(--n400); box-shadow:inset 0 0 0 1px var(--n200); cursor:not-allowed; }
+  .rp-btn.pri[aria-disabled="true"], .rp-btn.pri:disabled{ box-shadow:none; background:var(--n200); color:var(--n400); }
+  .rp-btn.ghost[aria-disabled="true"]{ background:none; box-shadow:none; }
+  .rp-spin{ width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:rp-rot .7s linear infinite; }
+  @keyframes rp-rot{ to{ transform:rotate(360deg); } }
+
+  /* ——— статус (значок + текст + цвет — не только цветом) ——— */
+  .rp-st{ display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px 0 7px; border-radius:999px; font:600 13px/1 'Inter',system-ui,sans-serif; white-space:nowrap; }
+  .rp-st i{ font-size:15px; }
+  .rp-st.grey{ background:var(--n100); color:var(--n700); box-shadow:inset 0 0 0 1px var(--n200); } .rp-st.grey i{ color:var(--n500); }
+  .rp-st.blue{ background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); } .rp-st.blue i{ color:var(--b600); }
+  .rp-st.yellow{ background:var(--rp-y50); color:var(--rp-y900); box-shadow:inset 0 0 0 1px var(--rp-y200); } .rp-st.yellow i{ color:var(--rp-y700); }
+  .rp-st.green{ background:var(--green-l); color:var(--green-d); box-shadow:inset 0 0 0 1px var(--rp-g200); } .rp-st.green i{ color:var(--rp-g700); }
+  .rp-st.none{ padding:0; height:auto; background:none; color:var(--n400); font-weight:500; }
+  .rp-st.none i{ display:none; }
+  .rp-st b{ margin-left:2px; padding:0 6px; min-width:20px; height:18px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:rgba(255,255,255,.75); font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .rp-need{ display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 8px; border-radius:6px; background:var(--b600); color:#fff; font:600 12px/1 'Inter',sans-serif; white-space:nowrap; }
+  .rp-need i{ font-size:14px; }
+
+  /* ——— выпадающее меню ——— */
+  .rp-dd{ position:relative; display:inline-flex; }
+  .rp-veil{ position:fixed; inset:0; z-index:59; }
+  .rp-menu{ position:absolute; right:0; top:calc(100% + 6px); z-index:60; min-width:240px; padding:6px; border-radius:14px; background:#fff; box-shadow:0 0 0 1px rgba(10,13,20,.06), 0 20px 40px -16px rgba(10,13,20,.28); animation:rp-drop .16s ease; }
+  .rp-menu.left{ left:0; right:auto; }
+  @keyframes rp-drop{ from{ opacity:0; transform:translateY(-4px); } to{ opacity:1; transform:none; } }
+  .rp-mi{ width:100%; display:flex; align-items:center; gap:10px; min-height:40px; padding:8px 10px; border:none; border-radius:9px; background:none; text-align:left; font:500 14px/1.35 'Inter',sans-serif; color:var(--n700); cursor:pointer; text-decoration:none; }
+  .rp-mi > i{ flex:0 0 auto; font-size:18px; color:var(--n400); }
+  .rp-mi:hover, .rp-mi:focus-visible{ background:var(--n100); color:var(--n900); outline:none; }
+  .rp-mi:hover > i{ color:var(--n700); }
+  .rp-mi.danger{ color:var(--red); } .rp-mi.danger > i{ color:var(--red); }
+  .rp-mi.danger:hover{ background:var(--red-l); color:var(--rp-r700); }
+  .rp-mi[aria-disabled="true"]{ color:var(--n300); cursor:not-allowed; background:none; } .rp-mi[aria-disabled="true"] > i{ color:var(--n300); }
+  .rp-mi[aria-selected="true"]{ background:var(--b50); color:var(--b800); font-weight:600; }
+  .rp-mi .ck{ margin-left:auto; color:var(--b600); visibility:hidden; }
+  .rp-mi[aria-selected="true"] .ck{ visibility:visible; }
+  .rp-msep{ height:1px; margin:6px 4px; background:var(--n100); }
+  .rp-mlb{ padding:10px 10px 6px; font:600 12px/1 'Inter',sans-serif; letter-spacing:.05em; text-transform:uppercase; color:var(--n400); }
+
+  /* ——— окна ——— */
+  .rp-ov{ position:fixed; inset:0; z-index:90; background:rgba(10,13,20,.4); animation:rp-fade .2s ease; }
+  @keyframes rp-fade{ from{ opacity:0; } to{ opacity:1; } }
+  .rp-mw{ position:fixed; inset:0; z-index:92; display:flex; align-items:center; justify-content:center; padding:24px 16px; pointer-events:none; }
+  .rp-modal{ pointer-events:auto; width:min(520px,100%); max-height:100%; display:flex; flex-direction:column; border-radius:20px; background:#fff; box-shadow:0 32px 64px -24px rgba(10,13,20,.45); animation:rp-pop .2s ease; font-family:'Inter',system-ui,sans-serif; color:var(--n900); }
+  .rp-modal.md{ width:min(600px,100%); } .rp-modal.lg{ width:min(760px,100%); }
+  .rp-modal *, .rp-modal *::before, .rp-modal *::after{ box-sizing:border-box; }
+  @keyframes rp-pop{ from{ opacity:0; transform:translateY(8px) scale(.985); } to{ opacity:1; transform:none; } }
+  .rp-m-hd{ display:flex; align-items:flex-start; gap:14px; padding:20px 18px 0 24px; }
+  .rp-m-ic{ flex:0 0 auto; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:21px; background:var(--b50); color:var(--b600); }
+  .rp-m-ic.red{ background:var(--red-l); color:var(--red); } .rp-m-ic.green{ background:var(--green-l); color:var(--rp-g700); } .rp-m-ic.yellow{ background:var(--rp-y50); color:var(--rp-y700); }
+  .rp-m-tt{ flex:1; min-width:0; padding-top:2px; }
+  .rp-m-tt h2{ margin:0; font-size:19px; line-height:1.3; font-weight:600; letter-spacing:-.018em; text-wrap:pretty; }
+  .rp-m-tt p{ margin:4px 0 0; font-size:14px; line-height:1.45; color:var(--n500); }
+  .rp-x{ flex:0 0 auto; width:36px; height:36px; margin:-2px 0 0; border:none; border-radius:10px; background:none; color:var(--n500); font-size:21px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .rp-x:hover{ background:var(--n100); color:var(--n900); }
+  .rp-x:focus-visible{ outline:2px solid var(--b500); outline-offset:1px; }
+  .rp-m-bd{ min-height:0; overflow-y:auto; padding:18px 24px 22px; font-size:14.5px; line-height:1.5; color:var(--n700); }
+  .rp-m-bd > p{ margin:0; text-wrap:pretty; }
+  .rp-m-bd > p + *{ margin-top:14px; }
+  .rp-m-ft{ display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; padding:14px 24px; border-top:1px solid var(--n200); background:var(--n50); border-radius:0 0 20px 20px; }
+
+  /* поля окна */
+  .rp-fl{ display:grid; gap:14px; }
+  .rp-f > .lb{ display:block; margin:0 0 6px 1px; font-size:13px; line-height:18px; font-weight:600; color:var(--n500); }
+  .rp-f .ro{ min-height:42px; padding:10px 12px; display:flex; align-items:center; border-radius:11px; background:var(--n100); color:var(--n900); font-size:14.5px; line-height:1.4; font-weight:500; overflow-wrap:anywhere; }
+  .rp-f .ro small{ margin-right:8px; flex:0 0 auto; font-size:13px; font-weight:600; color:var(--n500); }
+  .rp-seg{ display:inline-flex; gap:2px; padding:3px; border-radius:11px; background:var(--n100); box-shadow:inset 0 0 0 1px var(--n200); }
+  .rp-seg button{ height:34px; min-width:72px; padding:0 14px; border:none; border-radius:8px; background:none; color:var(--n500); font:500 14px/1 'Inter',sans-serif; font-variant-numeric:tabular-nums; cursor:pointer; transition:background .12s, color .12s, box-shadow .12s; }
+  .rp-seg button:hover{ color:var(--n900); }
+  .rp-seg button[aria-checked="true"]{ background:#fff; color:var(--b700); font-weight:600; box-shadow:0 1px 2px rgba(10,13,20,.08), 0 0 0 1px var(--n200); }
+  .rp-seg button:focus-visible{ outline:2px solid var(--b500); outline-offset:1px; }
+  .rp-note{ display:flex; gap:10px; padding:12px 14px; border-radius:12px; font-size:14px; line-height:1.45; font-weight:500; }
+  .rp-note i{ flex:0 0 auto; font-size:19px; line-height:20px; }
+  .rp-note.info{ background:var(--b50); color:var(--b800); } .rp-note.info i{ color:var(--b600); }
+  .rp-note.warn{ background:var(--rp-y50); color:var(--rp-y900); } .rp-note.warn i{ color:var(--rp-y700); }
+  .rp-note.err{ background:var(--red-l); color:var(--red-d); } .rp-note.err i{ color:var(--red); }
+  .rp-note.ok{ background:var(--green-l); color:var(--green-d); } .rp-note.ok i{ color:var(--rp-g700); }
+  .rp-ta{ width:100%; min-height:112px; padding:11px 12px; resize:vertical; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font:500 14.5px/1.5 'Inter',sans-serif; color:var(--n900); transition:box-shadow .15s; }
+  .rp-ta:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .rp-ta:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .rp-ta::placeholder{ color:var(--n400); }
+
+  /* ——— уведомление ——— */
+  .rp-toast{ position:fixed; left:50%; bottom:28px; z-index:120; transform:translateX(-50%); display:flex; align-items:center; gap:10px; max-width:calc(100vw - 32px); padding:12px 18px 12px 14px; border-radius:14px; background:var(--n900); color:#fff; font:500 14px/1.4 'Inter',sans-serif; box-shadow:0 18px 40px -16px rgba(10,13,20,.5); animation:rp-toast .25s ease; }
+  .rp-toast i{ flex:0 0 auto; font-size:20px; color:var(--green); }
+  .rp-toast.err i{ color:#FF8FA3; } .rp-toast.info i{ color:var(--b300); }
+  @keyframes rp-toast{ from{ opacity:0; transform:translate(-50%, 8px); } to{ opacity:1; transform:translate(-50%, 0); } }
+
+  /* ——— скелетон и состояния ——— */
+  .rp-ln{ display:block; height:12px; border-radius:6px; background:linear-gradient(90deg, var(--n100) 0%, var(--n200) 50%, var(--n100) 100%); background-size:200% 100%; animation:rp-shim 1.2s linear infinite; }
+  @keyframes rp-shim{ from{ background-position:100% 0; } to{ background-position:-100% 0; } }
+  .rp-state{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:clamp(40px,5vw,72px) 24px; font-family:'Inter',system-ui,sans-serif; }
+  .rp-state .ic{ width:60px; height:60px; border-radius:18px; display:flex; align-items:center; justify-content:center; background:var(--n100); color:var(--n500); font-size:28px; }
+  .rp-state.err .ic{ background:var(--red-l); color:var(--red); }
+  .rp-state.warn .ic{ background:var(--rp-y50); color:var(--rp-y700); }
+  .rp-state h3{ margin:16px 0 0; max-width:56ch; font-size:17px; line-height:1.4; font-weight:600; letter-spacing:-.012em; color:var(--n900); text-wrap:balance; }
+  .rp-state p{ margin:6px 0 0; max-width:60ch; font-size:14.5px; line-height:1.5; color:var(--n500); text-wrap:pretty; }
+  .rp-state .rp-btn{ margin-top:18px; }
+
+  /* показ прототипа (только для демонстрации) */
+  .rp-demo{ position:relative; flex:0 0 auto; }
+  .rp-demo-btn{ height:32px; padding:0 8px 0 10px; display:inline-flex; align-items:center; gap:6px; border:1px dashed var(--n300); border-radius:9px; background:rgba(255,255,255,.7); color:var(--n500); font:500 13px/1 'Inter',sans-serif; cursor:pointer; white-space:nowrap; transition:border-color .15s, color .15s, background .15s; }
+  .rp-demo-btn i{ font-size:16px; }
+  .rp-demo-btn:hover, .rp-demo-btn[aria-expanded="true"]{ border-color:var(--b400); color:var(--b700); background:#fff; }
+  .rp-demo-btn:focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .rp-demo .rp-menu{ width:320px; max-height:min(620px,78vh); overflow-y:auto; scrollbar-width:thin; }
+  .rp-demo .rp-mi{ min-height:36px; padding:7px 10px; }
+
+  @media (prefers-reduced-motion:reduce){ .rp-modal, .rp-ov, .rp-menu, .rp-toast{ animation:none !important; } }
+  @media (max-width:560px){
+    .rp-m-ft{ flex-direction:column-reverse; } .rp-m-ft .rp-btn{ width:100%; }
+    .rp-m-hd{ padding:18px 14px 0 18px; } .rp-m-bd{ padding:16px 18px 18px; } .rp-m-ft{ padding:12px 18px; }
+    .rp-m-ic{ display:none; }
+  }
+  @media print{ .rp-toast, .rp-demo{ display:none !important; } }
+</style>
+</helmet>
+
+<div>
+  <sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+    <div class="rp-ov" onClick="{{ close }}"></div>
+    <div class="rp-mw">
+      <div class="rp-modal" role="dialog" aria-modal="true" aria-labelledby="rp-cr-t" ref="{{ boxRef }}">
+        <div class="rp-m-hd">
+          <span class="rp-m-ic" aria-hidden="true"><i class="ri-file-add-line"></i></span>
+          <div class="rp-m-tt"><h2 id="rp-cr-t">Создать отчёт</h2></div>
+          <button type="button" class="rp-x" onClick="{{ close }}" aria-label="Закрыть" data-tip="Закрыть · Esc"><i class="ri-close-line"></i></button>
+        </div>
+        <div class="rp-m-bd">
+          <div class="rp-fl">
+            <div class="rp-f"><span class="lb">Форма</span><div class="ro" aria-readonly="true"><small>{{ fIdx }}</small>{{ fName }}</div></div>
+            <div class="rp-f"><span class="lb">Организация</span><div class="ro" aria-readonly="true">{{ org }}</div></div>
+            <div class="rp-f">
+              <span class="lb" id="rp-cr-y">Отчётный год</span>
+              <div class="rp-seg" role="radiogroup" aria-labelledby="rp-cr-y">
+                <sc-for list="{{ years }}" as="y" hint-placeholder-count="3">
+                  <button type="button" role="radio" aria-checked="{{ y.on }}" onClick="{{ y.onClick }}">{{ y.y }}</button>
+                </sc-for>
+              </div>
+            </div>
+            <sc-if value="{{ exists }}" hint-placeholder-val="{{ false }}">
+              <div class="rp-note info" role="status"><i class="ri-information-line"></i><span>Отчёт за {{ year }} год уже создан</span></div>
+            </sc-if>
+          </div>
+        </div>
+        <div class="rp-m-ft">
+          <button type="button" class="rp-btn sec" onClick="{{ close }}" ref="{{ cancelRef }}">Отмена</button>
+          <sc-if value="{{ exists }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="rp-btn pri" onClick="{{ openExisting }}"><i class="ri-arrow-right-line"></i>Открыть существующий</button>
+          </sc-if>
+          <sc-if value="{{ fresh }}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="rp-btn pri" onClick="{{ create }}"><i class="ri-add-line"></i>Создать</button>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div class="{{ toastCls }}" role="status" aria-live="polite"><i class="{{ toastIcon }}"></i><span>{{ toast }}</span></div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:900,&quot;height&quot;:600}}">
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.state = { open:false, form:'', year:2026, toast:'', tone:'ok' };
+    this.boxRef = React.createRef(); this.cancelRef = React.createRef();
+  }
+  componentDidMount(){
+    this._toast = (e) => this.say((e.detail || {}).text, (e.detail || {}).tone);
+    this._create = (e) => { const d = e.detail || {}; const R = window.mpRep; if(!R) return;
+      this._back = document.activeElement;
+      const y = d.year || R.YEAR;
+      this.setState({ open:true, form:d.form, year:y });
+      setTimeout(() => { const c = this.cancelRef.current; if(c) c.focus(); }, 30);
+    };
+    this._key = (e) => {
+      if(!this.state.open) return;
+      if(e.key === 'Escape'){ e.preventDefault(); this.close(); return; }
+      if(e.key === 'Tab'){
+        const box = this.boxRef.current; if(!box) return;
+        const items = Array.from(box.querySelectorAll('button:not(:disabled)')); if(!items.length) return;
+        const first = items[0], last = items[items.length - 1], a = document.activeElement;
+        if(e.shiftKey && (a === first || !box.contains(a))){ e.preventDefault(); last.focus(); }
+        else if(!e.shiftKey && (a === last || !box.contains(a))){ e.preventDefault(); first.focus(); }
+      }
+    };
+    window.addEventListener('mp-rep-toast', this._toast);
+    window.addEventListener('mp-rep-create', this._create);
+    window.addEventListener('keydown', this._key);
+    const flash = () => { const R = window.mpRep; if(!R) return; const m = R.takeFlash(); if(m) this.say(m, 'ok'); };
+    if(window.mpRep) setTimeout(flash, 200); else window.addEventListener('mp-rep-ready', () => setTimeout(flash, 200), { once:true });
+  }
+  componentWillUnmount(){
+    window.removeEventListener('mp-rep-toast', this._toast); window.removeEventListener('mp-rep-create', this._create); window.removeEventListener('keydown', this._key);
+    clearTimeout(this._tt);
+  }
+  say(text, tone){ if(!text) return; this.setState({ toast:text, tone:tone || 'ok' }); clearTimeout(this._tt); this._tt = setTimeout(() => this.setState({ toast:'' }), 4200); }
+  close(){ this.setState({ open:false }); const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 10); }
+  renderVals(){
+    const s = this.state, R = typeof window !== 'undefined' ? window.mpRep : null;
+    const f = R && s.form ? R.form(s.form) : null;
+    const exists = !!(R && f && R.missing(s.form, s.year) === 0);    // таблицу удалили — «Создать» восстановит только её
+    return {
+      open: s.open && !!f, boxRef:this.boxRef, cancelRef:this.cancelRef,
+      fIdx: f ? f.idx : '', fName: f ? f.name : '', org: R ? R.ORG.name : '',
+      year: s.year, exists, fresh: !exists,
+      years: (R ? R.YEARS : []).map(y => ({ y, on: y === s.year ? 'true' : 'false', onClick:() => this.setState({ year:y }) })),
+      close: () => this.close(),
+      create: () => { R.create(s.form, s.year); this.close(); this.say('Отчёт создан', 'ok'); window.dispatchEvent(new CustomEvent('mp-rep-created', { detail:{ form:s.form, year:s.year } })); },
+      openExisting: () => { this.close(); window.dispatchEvent(new CustomEvent('mp-rep-open', { detail:{ form:s.form, year:s.year } })); },
+      hasToast: !!s.toast, toast: s.toast,
+      toastCls: 'rp-toast ' + s.tone,
+      toastIcon: s.tone === 'err' ? 'ri-error-warning-line' : s.tone === 'info' ? 'ri-information-line' : 'ri-checkbox-circle-fill',
+    };
+  }
+}
+</script>
+</body>
+</html>
