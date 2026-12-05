@@ -24,7 +24,8 @@
 
   Демо: поля статичные, как в заявках на регистрацию цены. Работают: чекбокс типа услуги (выбран заранее;
   снят — ошибка у поля), «Далее: <раздел>» / «Назад», переход по пройденным разделам, аккордеон документов,
-  «Сохранить черновик» (тост), «Подписать и отправить» → ЭЦП (EdSign) → карточка заявки ?n=000002&sent=1.
+  «Сохранить черновик» (тост, остаёмся в мастере; черновик — localStorage['mp-knf-draft'], строка в «Моих заявках»,
+  открывается как ?n=000002 с тем же разделом и вводом), «Подписать и отправить» → ЭЦП (EdSign) → карточка заявки ?n=000002&sent=1.
   Оболочка — общий мастер AppCard (этап 3, 05.12.2026): шапка как у карточки заявки («Черновик», «Сохранить
   черновик»), маршрут этапов, разделы сегментом, закреплённый подвал «Отмена · статус · Назад · Далее: <раздел>».
   Статус отправленной заявки — localStorage['mp-knf'] = pending | invoice | done.
@@ -303,14 +304,28 @@
 <script type="text/x-dc" data-dc-script>
 const SVC_NAME = 'Проведение профессиональной экспертизы для включения в Казахстанский национальный лекарственный формуляр';
 const NUM = '000002';
+// сохранённый черновик (строка «Черновик» в «Моих заявках», открывается как ?n=000002)
+const DKEY = 'mp-knf-draft';
 const STAGES = [ 'Нулевая экспертиза', 'Первичная экспертиза', 'Профессиональная экспертиза', 'Формулярная комиссия' ];
 class Component extends DCLogic {
   constructor(props){
     super(props);
     this.state = { step:0, maxStep:0, type:true, tried:false, acc:{ 1:true }, toast:null, draftAt:'', sending:false, leave:false, leaveTo:'' };
+    const d = this.readDraft();
+    if(d) Object.assign(this.state, { step:d.step || 0, maxStep:d.maxStep || 0, type:d.type !== false, draftAt:d.draftAt || '' });
     this.state.savedSig = this.sig(this.state);
   }
   sig(s){ return String(!!s.type); }
+  readDraft(){
+    try { return new URLSearchParams(location.search).get('n') === NUM ? JSON.parse(localStorage.getItem(DKEY) || 'null') : null; } catch(e){ return null; }
+  }
+  // черновик сохраняется, пользователь остаётся в мастере; повторное сохранение — тот же номер
+  saveDraft(){
+    const s = this.state, draftAt = this.now();
+    try { localStorage.setItem(DKEY, JSON.stringify({ at:Date.now(), draftAt, step:s.step, maxStep:s.maxStep, type:!!s.type })); } catch(e){}
+    try { if(new URLSearchParams(location.search).get('n') !== NUM) history.replaceState(null, '', location.pathname + '?n=' + NUM); } catch(e){}
+    this.setState({ draftAt, savedSig:this.sig(s) });
+  }
   componentDidMount(){
     // старые адреса отправленной заявки (#result) — единая карточка заявки (AppCard, доработки 04.12.2026)
     if((location.hash || '').indexOf('result') !== -1){ location.replace('Карточка заявки.dc.html?n=' + NUM); return; }
@@ -332,7 +347,7 @@ class Component extends DCLogic {
     return { leave: !!s.leave, stay: () => this.setState({ leave:false }),
       leaveKey: (e) => { if(e.key === 'Escape') this.setState({ leave:false }); },
       leaveNow: () => { location.href = to; },
-      saveAndLeave: () => { this.setState({ leave:false, savedSig:this.sig(s), draftAt:this.now() }); location.href = to; } };
+      saveAndLeave: () => { this.saveDraft(); this.setState({ leave:false }); location.href = to; } };
   }
   toast(kind, title, text){
     clearTimeout(this._t2);
@@ -361,7 +376,7 @@ class Component extends DCLogic {
   submit(){
     this.setState({ sending:true });
     this._t1 = setTimeout(() => {
-      try { localStorage.setItem('mp-knf', 'pending'); localStorage.setItem('mp-knf-at', this.now().replace(' ', ' · ')); } catch(e){}
+      try { localStorage.setItem('mp-knf', 'pending'); localStorage.setItem('mp-knf-at', this.now().replace(' ', ' · ')); localStorage.removeItem(DKEY); } catch(e){}
       location.href = 'Карточка заявки.dc.html?n=' + NUM + '&sent=1';
     }, 900);
   }
@@ -521,7 +536,7 @@ class Component extends DCLogic {
       crumbs:[ { label:'Мои заявки', href:'Мои заявки.dc.html', onClick: (e) => { if(this.isDirty()){ if(e && e.preventDefault) e.preventDefault(); this.requestLeave('Мои заявки.dc.html'); } } }, { label:'Заявка № ' + NUM } ],
       title:'Заявка № ' + NUM, badge:{ label:'Черновик', tone:'gray' },
       meta:[ { text:'Экспертиза для включения в КНФ', tip:SVC_NAME }, { text:'ЛС', tip:'Лекарственные средства' }, { text:'Хилак форте', strong:true } ],
-      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.setState({ draftAt:this.now(), savedSig:this.sig(s) }); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
+      headActs:[ { label:'Сохранить черновик', icon:'ri-save-3-line', onClick: () => { this.saveDraft(); this.toast('ok', 'Черновик № ' + NUM + ' сохранён', ''); } } ],
       stages:[ { label:'Подача заявки', state:'fill' }, ...STAGES.map(label => ({ label, state:'next' })) ],
       wiz:{ cur:s.step, steps:wsteps,
         onGo: (i) => this.go(i), onBack: () => this.go(s.step - 1), onNext: () => this.next(), onCancel: () => this.requestLeave('Мои заявки.dc.html'),

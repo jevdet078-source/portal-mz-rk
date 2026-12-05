@@ -23,7 +23,8 @@
     только у ТОО «Астана Групп».
 
   Данные: ЕД и АЛО — EdData (window.mpEd, живые заявки мастера), КНФ и цены — демо-набор ниже
-  + отправленные из мастеров КНФ / регистрации цены (localStorage mp-knf, mp-price-<ls|mi>),
+  + отправленные из мастеров КНФ / регистрации цены (localStorage mp-knf, mp-price-<ls|mi>)
+  + черновики, сохранённые в этих мастерах (mp-knf-draft, mp-price-draft-<ls|mi>; «Продолжить» → мастер ?n=<№>),
   «Единое окно» — EdData.composites() (этап — localStorage mp-proc-<ls|mi>, панель «Прототип» в «Процессе»).
   Возврат из мастера ЕД / АЛО: ?sent=<№> / ?draft=<№> — уведомление и подсветка строки. ?tab=action — вкладка.
   Панель «Прототип»: загрузка, ошибка загрузки, пустой список.
@@ -381,6 +382,12 @@ const SHORT_FALLBACK = { comp:'Регистрация «Единое окно»'
   knf:'Экспертиза для включения в КНФ', priceLs:'Регистрация цены производителя ЛС', priceMi:'Регистрация цены производителя МИ' };
 
 // Демо-заявки КНФ и на цены — EdData.OTHER (общие с главной кабинета)
+// Черновики из мастеров КНФ и регистрации цены («Сохранить черновик»): localStorage, номер — как в мастере
+const WIZ_DRAFTS = [
+  { key:'w:knf',      lskey:'mp-knf-draft',      num:'000002', svc:'knf',     cat:'ЛС', trade:'Хилак форте', href:'Заявление КНФ.dc.html?n=000002' },
+  { key:'w:price-ls', lskey:'mp-price-draft-ls', num:'000001', svc:'priceLs', cat:'ЛС', trade:'Хилак форте', href:'Заявка на регистрацию цены.dc.html?n=000001#ls' },
+  { key:'w:price-mi', lskey:'mp-price-draft-mi', num:'000001', svc:'priceMi', cat:'МИ', trade:'',            href:'Заявка на регистрацию цены.dc.html?n=000001#mi' },
+];
 
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -499,6 +506,13 @@ class Component extends DCLogic {
           created: parseD('15.09.2026 11:00').getTime(), sent: parseD('15.09.2026').getTime(),
           status: v === 'ok' ? 'Решение принято' : v === 'no' ? 'Отказано' : 'В работе', stage:'Экспертиза цены', due:null, draft:false, href:'Карточка заявки.dc.html?n=000001&cat=' + id });
       });
+      // черновики, сохранённые в мастерах КНФ и регистрации цены, — открываются в мастере с тем же вводом
+      WIZ_DRAFTS.forEach(w => {
+        let d = null; try { d = JSON.parse(localStorage.getItem(w.lskey) || 'null'); } catch(e){}
+        if(!d) return;
+        out.push({ key:w.key, kind:'wiz', lskey:w.lskey, num:w.num, svc:w.svc, cat:w.cat, trade:w.trade, created:d.at || Date.now(), sent:null,
+          status:'Черновик', stage:'', due:null, draft:true, href:w.href });
+      });
     } catch(e){}
     return out.filter(a => this.state.removed.indexOf(a.key) === -1);
   }
@@ -572,6 +586,7 @@ class Component extends DCLogic {
   doDelete(){
     const c = this.state.confirm; if(!c) return;
     if(c.kind === 'ed'){ const ED = window.mpEd; if(ED) ED.remove(c.num); this.refresh(); }
+    else if(c.kind === 'wiz'){ const w = WIZ_DRAFTS.find(x => x.key === c.key); try { if(w) localStorage.removeItem(w.lskey); } catch(e){} this.refresh(); }
     else {
       const removed = this.state.removed.concat(c.key);
       try { localStorage.setItem(DELKEY, JSON.stringify(removed)); } catch(e){}

@@ -52,9 +52,11 @@
 
   Модель (все даты — готовыми строками):
     mode, crumbs:[{label, href}], title, badge:{label, style, dot}, meta:[{text, tip, strong}], headActs:[{label, icon, href|onClick}]
+    chrono:{ title, rows:[{n, role, fio, start, end, badge:{label, tone}|{label, style, dot}, comment}] | () => rows }   ← АРМ: кнопка
+           «Хронология заявки» в шапке и окно с таблицей (как на стенде); строки — функцией, считаются при открытии
     stages:[{label, sub, state: done|cur|act|todo|skip|win|fail|stop|block, tip}]
     now:{ tone: act|wait|win|fail|stop, who:{label, name, icon, initials, post}, what, acts:[{label, icon, kind: p|s|w, onClick|href, tip, noArrow}] }
-    timers:[{label, state: run|over|pause|idle|off, value, sub, tip}]
+    timers:[{label, state: run|over|pause|idle|off, value, sub, tip, text}]   ← text — подпись вместо «Не запущен» / «Не идёт»
     due:{ label, value, sub, over, tip, hist:[{at, from, to, reason}], base, shift }   ← over — срок просрочен (красным)
     tabs:[{id, label, icon, count, countTone: ''|'o'|'g', countTip}], tab, onTab(id)
     data:[{id, title, open, count, countTone: 'o'|'g', countTip, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}],
@@ -211,6 +213,30 @@
   .acx-modal{width:720px;max-width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border-radius:20px;box-shadow:0 24px 48px -12px rgba(10,13,20,.24);overflow:hidden;animation:acx-up .18s ease;}
   .acx-modal-h{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid #E2E4E9;}
   .acx-modal-b{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:14px;}
+  /* «Хронология заявки»: широкое окно, прокручивается таблица, шапка таблицы остаётся на месте */
+  .acx-modal-wide{width:1200px;}
+  .acx-chr-b{overflow:hidden;min-height:0;flex:1 1 auto;}
+  .acx-chr-wrap{overflow:auto;min-height:0;flex:1 1 auto;}
+  .acx-chr-wrap:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .acx-chr{min-width:1000px;}
+  .acx-chr thead th{position:sticky;top:0;z-index:1;border-bottom:none;box-shadow:inset 0 -1px 0 #E2E4E9;}
+  .acx-chr td{font-size:13px;line-height:18px;padding:11px 14px;}
+  .acx-chr tbody tr:hover td{background:#FBFCFD;}
+  .acx-nw{white-space:nowrap;}
+  .acx-chr-c{color:#525866;white-space:pre-line;overflow-wrap:anywhere;min-width:240px;}
+  /* планшет и телефон: каждая запись — карточка «подпись — значение», без прокрутки вбок */
+  @media (max-width:900px){
+    .acx-chr{min-width:0;}
+    .acx-chr thead{display:none;}
+    .acx-chr,.acx-chr tbody,.acx-chr tr{display:block;}
+    .acx-chr tr{padding:12px 14px;border-bottom:1px solid #E2E4E9;}
+    .acx-chr tr:last-child{border-bottom:none;}
+    .acx-chr td{display:flex;align-items:flex-start;gap:12px;padding:3px 0;border:none;min-width:0;white-space:normal;}
+    .acx-chr td::before{content:attr(data-label);flex:0 0 128px;font-size:12px;line-height:18px;color:#525866;}
+    .acx-chr tbody tr:hover td{background:transparent;}
+    .acx-modal-b.acx-chr-b{padding:12px;}
+  }
+  @media (max-width:420px){ .acx-chr td::before{flex-basis:104px;} }
 
   /* ── «Данные заявки»: каждая пара «название — значение» — ячейка листа с тонкой границей (п. 7) ── */
   .acx-acc{background:#fff;border:1px solid #E2E4E9;border-radius:16px;overflow:hidden;}
@@ -274,6 +300,9 @@
   .acx-step-cur.acx-o > .acx-step-body{border-color:#FFDAC2;}
   .acx-step-note{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:20px;color:#0A0D14;}
   .acx-step-note > span:first-child{font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  /* итог шага в АРМ: «Решение: …» одной строкой (маршрут — в окне «Хронология заявки») */
+  .acx-step-dec{font-size:14px;line-height:20px;color:#525866;overflow-wrap:anywhere;}
+  .acx-step-dec b{font-weight:500;color:#0A0D14;}
   /* телефон: шаг во всю ширину — без значков шкалы, шаги разделены линией, зона загрузки файла в две строки (значок + текст, кнопка ниже) */
   @media (max-width:640px){
     .acx-step{display:block;padding-bottom:16px;}
@@ -379,11 +408,47 @@
         <div class="acx-head-r">
           <sc-for list="{{ headActs }}" as="a" hint-placeholder-count="1">
             <sc-if value="{{ a.isHref }}" hint-placeholder-val="{{ false }}"><a class="acx-btn acx-btn-s" href="{{ a.href }}"><i class="{{ a.icon }}" style="font-size:18px;"></i>{{ a.label }}</a></sc-if>
-            <sc-if value="{{ a.isBtn }}" hint-placeholder-val="{{ true }}"><button type="button" class="acx-btn acx-btn-s" onClick="{{ a.onClick }}"><i class="{{ a.icon }}" style="font-size:18px;"></i>{{ a.label }}</button></sc-if>
+            <sc-if value="{{ a.isBtn }}" hint-placeholder-val="{{ true }}"><button type="button" class="acx-btn acx-btn-s" id="{{ a.id }}" onClick="{{ a.onClick }}"><i class="{{ a.icon }}" style="font-size:18px;"></i>{{ a.label }}</button></sc-if>
           </sc-for>
         </div>
       </sc-if>
     </header>
+
+    <!-- окно «Хронология заявки» (АРМ госорганов): маршрут рассмотрения, решения и возвраты — все действия по порядку -->
+    <sc-if value="{{ chronoOpen }}" hint-placeholder-val="{{ false }}">
+      <div class="acx-modal-bg" onClick="{{ closeChrono }}">
+        <div class="acx-modal acx-modal-wide" role="dialog" aria-modal="true" aria-labelledby="acx-chr-t" onClick="{{ stop }}">
+          <div class="acx-modal-h">
+            <h2 id="acx-chr-t" class="acx-h2" style="flex:1;min-width:0;font-size:18px;line-height:26px;">{{ chronoTitle }}</h2>
+            <button type="button" id="acx-chr-x" class="acx-ib" onClick="{{ closeChrono }}" aria-label="Закрыть"><i class="ri-close-line" style="font-size:20px;"></i></button>
+          </div>
+          <div class="acx-modal-b acx-chr-b">
+            <div class="acx-tbl-wrap acx-chr-wrap" tabIndex="0" aria-label="{{ chronoTitle }}">
+              <table class="acx-tbl acx-chr">
+                <thead><tr>
+                  <th scope="col" style="width:48px;">№</th><th scope="col" style="width:13%;">Роль</th><th scope="col" style="width:15%;">ФИО</th>
+                  <th scope="col"><span class="acx-tipped" tabIndex="0" data-tip="Начало — назначение сотруднику, завершение — выполнение действия. Если время назначения не зафиксировано, стоит прочерк">Дата начала</span></th>
+                  <th scope="col">Дата завершения</th><th scope="col" style="width:248px;">Решение / Статус</th><th scope="col">Комментарий</th>
+                </tr></thead>
+                <tbody>
+                  <sc-for list="{{ chronoRows }}" as="h" hint-placeholder-count="5">
+                    <tr>
+                      <td class="acx-tnum" data-label="№" style="color:#525866;">{{ h.n }}</td>
+                      <td data-label="Роль">{{ h.role }}</td>
+                      <td data-label="ФИО">{{ h.fio }}</td>
+                      <td class="acx-tnum acx-nw" data-label="Дата начала">{{ h.start }}</td>
+                      <td class="acx-tnum acx-nw" data-label="Дата завершения">{{ h.end }}</td>
+                      <td data-label="Решение / Статус"><span style="{{ h.bStyle }}"><span style="{{ h.bDot }}"></span>{{ h.bLabel }}</span></td>
+                      <td class="acx-chr-c" data-label="Комментарий">{{ h.comment }}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
   </sc-if>
 
   <!-- ═════ Закреплённый блок: этапы → «Сейчас у» · что сделать · таймеры · срок завершения ═════ -->
@@ -726,7 +791,7 @@ const NOW = {
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    this.state = { v:0, histOpen:false, blockOpen:false, acc:{}, due: readDue() };
+    this.state = { v:0, histOpen:false, chronoOpen:false, blockOpen:false, acc:{}, due: readDue() };
     this._id = 'acx' + (++uid);
   }
   bus(){ const p = this.props || {}; return p.bus || 'mpCard'; }
@@ -741,7 +806,7 @@ class Component extends DCLogic {
     window.addEventListener('mp-card-block-open', this._onBlock);
     this._onAcc = (e) => { const id = e && e.detail && e.detail.id; if(id && this.state.acc[id] !== true) this.setState({ acc:{ ...this.state.acc, [id]:true } }); };
     window.addEventListener('mp-card-acc', this._onAcc);
-    this._key = (e) => { if(e.key === 'Escape' && this.state.histOpen){ e.preventDefault(); this.closeHist(); } };
+    this._key = (e) => { if(e.key === 'Tab' && (this.state.histOpen || this.state.chronoOpen)){ this.trap(e); return; } if(e.key !== 'Escape') return; if(this.state.histOpen){ e.preventDefault(); this.closeHist(); } else if(this.state.chronoOpen){ e.preventDefault(); this.closeChrono(); } };
     window.addEventListener('keydown', this._key);
     this._kvr = () => this._kv(); window.addEventListener('resize', this._kvr); setTimeout(this._kvr, 0);
     if((this.props || {}).part === 'status'){
@@ -768,32 +833,70 @@ class Component extends DCLogic {
     if(!this._ro && window.ResizeObserver){ this._ro = new ResizeObserver(() => fillKv(document.getElementById(this._id))); this._ro.observe(root); } }
   componentWillUnmount(){
     window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock); window.removeEventListener('mp-card-acc', this._onAcc);
-    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect();
+    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect(); if(this.state.histOpen || this.state.chronoOpen) this.lock(false);
     if(this._fit){ window.removeEventListener('scroll', this._fit); window.removeEventListener('resize', this._fit); }
     document.body.removeAttribute('data-mp-modal');
   }
+  // фокус остаётся внутри открытого окна (Tab / Shift+Tab по кругу)
+  trap(e){
+    const m = document.querySelector('.acx-modal[aria-modal="true"]'); if(!m) return;
+    const f = Array.prototype.filter.call(m.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'), (x) => !x.disabled && x.offsetParent !== null);
+    if(!f.length) return;
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if(!m.contains(a)){ e.preventDefault(); first.focus(); return; }
+    if(e.shiftKey && a === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && a === last){ e.preventDefault(); first.focus(); }
+  }
+  // страница под окном не прокручивается
+  lock(on){ document.body.style.overflow = on ? 'hidden' : ''; }
   // окно внутри закреплённого блока: на время окна блок поднимается над шапкой и меню кабинета
   layer(on){ const root = document.getElementById(this._id); const w = root && root.closest('.acx-sticky'); if(w) w.classList.toggle('acx-modal-on', on); }
   openHist(){
     this._back = document.activeElement;
-    this.setState({ histOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.layer(true);
+    this.setState({ histOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.layer(true); this.lock(true);
     setTimeout(() => { const x = document.getElementById('acx-hist-x'); if(x) x.focus(); }, 30);
   }
   closeHist(){
-    this.setState({ histOpen:false }); document.body.removeAttribute('data-mp-modal'); this.layer(false);
+    this.setState({ histOpen:false }); document.body.removeAttribute('data-mp-modal'); this.layer(false); this.lock(false);
     const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 0);
+  }
+
+  // «Хронология заявки» (АРМ госорганов): строки считаются только при открытии окна
+  openChrono(){
+    const M = this.model(); this._chrT = M && M.chrono ? M.chrono.title : '';
+    this._backC = document.activeElement;
+    this.setState({ chronoOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.lock(true);
+    setTimeout(() => { const x = document.getElementById('acx-chr-x'); if(x) x.focus(); }, 30);
+  }
+  closeChrono(){
+    this.setState({ chronoOpen:false }); document.body.removeAttribute('data-mp-modal'); this.lock(false);
+    const b = this._backC; this._backC = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 0);
+  }
+  chronoVals(M){
+    const C = M.chrono || null;
+    // окно относится к одной заявке: карточка сменилась (переход по адресу, «Назад») — окно закрывается
+    const same = !!(C && C.title === this._chrT);
+    if(this.state.chronoOpen && !same){ this._backC = null; setTimeout(() => { if(this.state.chronoOpen) this.closeChrono(); }, 0); }
+    const open = !!(C && this.state.chronoOpen && same);
+    const raw = open ? (typeof C.rows === 'function' ? C.rows() : C.rows || []) : [];
+    const chronoRows = raw.map((h, i) => { let b = h.badge || { label: h.status || '—', tone:'gray' };
+      if(!b.style){ const t = TONE[b.tone] || TONE.gray;
+        b = { label:b.label, style:`display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:2px 8px 2px 7px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;line-height:16px;font-weight:500;box-sizing:border-box;`, dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;` }; }
+      return { n: String(h.n != null ? h.n : i + 1), role: h.role || '—', fio: h.fio || '—', start: h.start || '—', end: h.end || '—', comment: h.comment || '—', bStyle:b.style, bDot:b.dot, bLabel:b.label }; });
+    return { chronoOpen: open, chronoTitle: C ? (C.title || 'Хронология заявки').replace('№ ', '№ ') : '', chronoRows, closeChrono: () => this.closeChrono(), stop: (e) => e.stopPropagation() };
   }
 
   // ── сборка частей ──
   headVals(M){
     const crumbs = (M.crumbs || []).map((c, i, a) => ({ label:c.label, href:c.href || '', isLink: i < a.length - 1 && !!c.href, isCur: i === a.length - 1 || !c.href, onClick: c.onClick || (() => {}) }));
     const meta = (M.meta || []).filter(m => m && m.text).map((m, i, a) => ({ text:m.text, tip:m.tip || '', sep: i < a.length - 1, isTip: !!m.tip, isStrong: !m.tip && !!m.strong, isText: !m.tip && !m.strong }));
-    const headActs = (M.headActs || []).map(a => ({ label:a.label, icon:a.icon || 'ri-arrow-right-line', href:a.href || '', isHref: !!a.href, isBtn: !a.href, onClick: a.onClick || (() => {}) }));
+    const acts0 = (M.chrono ? [ { label:'Хронология заявки', icon:'ri-history-line', id:'acx-chr-open', onClick: () => this.openChrono() } ] : []).concat(M.headActs || []);
+    const headActs = acts0.map(a => ({ label:a.label, icon:a.icon || 'ri-arrow-right-line', id:a.id || null, href:a.href || '', isHref: !!a.href, isBtn: !a.href, onClick: a.onClick || (() => {}) }));
     // бейдж: готовый стиль (EdData.badge) или { label, tone } — тона те же, что в EdData
     let badge = M.badge || null;
     if(badge && !badge.style){ const t = TONE[badge.tone] || TONE.gray;
       badge = { label:badge.label, style:`display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;white-space:nowrap;border-radius:999px;background:${t.bg};color:${t.fg};font-size:13px;line-height:18px;font-weight:500;box-sizing:border-box;`, dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;` }; }
-    return { crumbs, title:M.title || '', hasBadge: !!badge, badge: badge || { style:'', dot:'', label:'' }, meta, headActs, hasHeadActs: headActs.length > 0 };
+    return { crumbs, title:M.title || '', hasBadge: !!badge, badge: badge || { style:'', dot:'', label:'' }, meta, headActs, hasHeadActs: headActs.length > 0, ...this.chronoVals(M) };
   }
   // ── мастер подачи: модель M.wiz = { cur, steps:[{ label, state: done|bad|todo|lock, tip }], onGo(i), onBack(), onNext(), onCancel(),
   //    submit (подпись последнего шага, по умолчанию «Подписать и отправить»), note:{ text, tone:'o'|'' }, off } ──
@@ -847,7 +950,7 @@ class Component extends DCLogic {
       const st = t.state || 'off';
       const run = st === 'run', own = t.owner === 'applicant';
       const icon = st === 'pause' ? 'ri-pause-circle-line' : st === 'over' ? 'ri-error-warning-line' : st === 'idle' ? 'ri-time-line' : st === 'off' ? 'ri-stop-circle-line' : '';
-      const value = st === 'run' || st === 'over' ? (st === 'over' ? 'Срок истёк' : t.value) : st === 'pause' ? (t.value || 'На паузе') : st === 'idle' ? 'Не запущен' : 'Не идёт';
+      const value = t.text ? t.text : st === 'run' || st === 'over' ? (st === 'over' ? 'Срок истёк' : t.value) : st === 'pause' ? (t.value || 'На паузе') : st === 'idle' ? 'Не запущен' : 'Не идёт';
       return { label:t.label, value, sub: t.sub || (st === 'pause' && t.value ? 'на паузе' : ''), tip:t.tip || '',
         cls:'acx-cell' + (run ? (own ? ' acx-run-o' : ' acx-run') : st === 'over' ? ' acx-over' : ' acx-mute'),
         live: run, liveStyle:`background:${own ? '#F17B2C' : '#4D42E9'};animation:${own ? 'acx-pulse-o' : 'acx-pulse'} 2s ease infinite;`,
@@ -924,7 +1027,7 @@ class Component extends DCLogic {
     const p = this.props || {}, part = p.part || 'head';
     const M = this.model();
     const base = { part, rootId:this._id, isHead:false, isStatus:false, isTabs:false, isData:false, isDocs:false, isPpdue:false, isStages:false, isWsteps:false, isWbar:false,
-      crumbs:[], meta:[], headActs:[], stages:[], acts:[], timers:[], hist:[], tabs:[], data:[], docs:[], dueOpts:[], wsteps:[], badge:{ style:'', dot:'', label:'' } };
+      crumbs:[], meta:[], headActs:[], chronoRows:[], chronoOpen:false, stages:[], acts:[], timers:[], hist:[], tabs:[], data:[], docs:[], dueOpts:[], wsteps:[], badge:{ style:'', dot:'', label:'' } };
     if(part === 'ppdue'){
       return { ...base, isPpdue:true, dueOpts: DUE_OPTS.map(([id, label, tip]) => ({ label, tip, on: this.state.due === id,
         pick: () => { try { localStorage.setItem(DUE_KEY, id); } catch(e){} window.dispatchEvent(new CustomEvent('mp-card-due-change')); } })) };

@@ -18,7 +18,8 @@
   UC01.13.1.9 «Уникальный номер»; BPMN 1.1–1.5 от 02.10.2026.
 
   Адрес: ?new=<метка> — новая заявка (номер присваивается сразу, UC01.13.1.9), ?n=<№> — черновик.
-  Кнопки на каждом шаге по постановке: «Сохранить черновик» (→ реестр со статусом «Черновик»),
+  Кнопки на каждом шаге по постановке: «Сохранить черновик» (черновик в реестре со статусом «Черновик»,
+  пользователь остаётся в мастере — как в КНФ и заявке на цену; адрес меняется на ?n=<№>),
   «Отмена» (сброс несохранённого ввода → реестр), «Назад», «Далее: <следующий раздел>» / «Подписать и отправить».
   Оболочка — общий мастер AppCard (этап 3, 05.12.2026): шапка как у карточки заявки («Черновик», «Сохранить
   черновик»), маршрут этапов, разделы сегментом, закреплённый подвал «Отмена · статус · Назад · Далее: <раздел>».
@@ -661,9 +662,19 @@ class Component extends DCLogic {
     if(ED.fail()){ this.toast('err', 'Черновик не сохранён', ED.FAIL_MSG); this.setState({ leave:false }); return; }
     const app = { ...s.app, form:s.form, status:'Черновик', saved:true };
     ED.put(app);
-    ED.session.clear();
-    this._leaving = true;
-    location.href = 'Мои заявки.dc.html?draft=' + app.num;
+    if(thenLeave){
+      ED.session.clear();
+      this._leaving = true;
+      location.href = 'Мои заявки.dc.html?draft=' + app.num;
+      return;
+    }
+    // «Сохранить черновик» — остаёмся в мастере на том же разделе, как в КНФ и заявке на цену.
+    // Адрес — как у черновика из «Моих заявок»: повторное сохранение и перезагрузка — тот же номер.
+    try { if(new URLSearchParams(location.search).get('n') !== app.num) history.replaceState(null, '', location.pathname + '?n=' + encodeURIComponent(app.num)); } catch(e){}
+    const base = JSON.stringify(s.form);
+    this.setState({ app, base });
+    this.persist({ app, base });
+    this.toast('ok', 'Черновик № ' + app.num + ' сохранён', '');
   }
   requestLeave(to){
     if(this.isDirty()){ this.setState({ leave:true, leaveTo:to }); return; }
@@ -1035,7 +1046,7 @@ class Component extends DCLogic {
       stay: () => this.setState({ leave:false }),
       leaveKey: (e) => { if(e.key === 'Escape') this.setState({ leave:false }); },
       leaveNow: () => this.leaveNow(),
-      saveAndLeave: () => this.saveDraft(),
+      saveAndLeave: () => this.saveDraft(true),
       sending: s.sending,
     };
   }
