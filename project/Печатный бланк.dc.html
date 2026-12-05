@@ -12,7 +12,9 @@
   Лист A4 альбомный: верхняя часть бланка (приложение к приказу, наименование, отчётный период, индекс, периодичность, срок),
   реквизиты организации, таблицы в порядке бланка (части «Продолжение таблицы» — как в бланке, многоуровневые шапки, «Х» с заливкой),
   нижняя часть (наименование, адрес, телефон, e-mail, исполнитель, руководитель, место для печати, дата заполнения), колонтитул.
-  Формы 12 и 17 — со значениями отчёта за год (если он создан), форма 26 — пустой бланк. Тексты верхней и нижней части — по бланку приказа.
+  Формы 12 и 17 — со значениями отчёта за год (если он создан), у формы 26 таблицы пустые. Реквизиты организации, подписанты и период —
+  образцовые у всех трёх форм. Колонтитул печати: индекс формы слева (правило @page из логики), «Страница N из M» справа.
+  Тексты верхней и нижней части — по бланку приказа.
 -->
 <x-dc>
 <helmet>
@@ -82,7 +84,8 @@
   .pb-foot{ display:flex; justify-content:space-between; margin-top:8mm; padding-top:2mm; border-top:1px solid #ccc; font-size:8pt; color:#666; }
 
   @media print{
-    @page{ size:A4 landscape; margin:10mm 10mm 12mm; @bottom-left{ content:var(--pb-idx, ''); font:8pt 'Inter', sans-serif; color:#666; } @bottom-right{ content:"Страница " counter(page) " из " counter(pages); font:8pt 'Inter', sans-serif; color:#666; } }
+    /* @bottom-left с индексом формы — строкой из логики (pageStyle): var() из .pb-sheet в контекст @page не попадает */
+    @page{ size:A4 landscape; margin:10mm 10mm 12mm; @bottom-right{ content:"Страница " counter(page) " из " counter(pages); font:8pt 'Inter', sans-serif; color:#666; } }
     .pb-top, .pb-crow, .pb-hd, .pb-ft, .rp-toast{ display:none !important; }
     .pb-main{ background:none; padding:0; }
     .pb-main .hm-wrap{ width:auto !important; padding:0 !important; margin:0 !important; max-width:none !important; }
@@ -134,7 +137,7 @@
         </div>
 
         <div class="pb-scroll">
-          <article class="pb-sheet" style="{{ sheetStyle }}" aria-label="{{ sheetAria }}">
+          <article class="pb-sheet" aria-label="{{ sheetAria }}">
             <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
               <span class="rp-ln" style="width:90mm;margin-left:auto;"></span>
               <span class="rp-ln" style="width:60%;height:18px;margin:10mm auto 4mm;"></span>
@@ -211,8 +214,16 @@ class Component extends DCLogic {
     window.addEventListener('mp-rep-change', this._ch);
     if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
   }
-  componentWillUnmount(){ window.removeEventListener('mp-rep-change', this._ch); clearTimeout(this._t); }
-  componentDidUpdate(){ this.paint(); }
+  componentWillUnmount(){ window.removeEventListener('mp-rep-change', this._ch); clearTimeout(this._t); const st = document.getElementById('pb-page-idx'); if(st) st.remove(); }
+  componentDidUpdate(){ this.paint(); this.pageStyle(); }
+  // колонтитул: индекс формы слева внизу на каждой странице (ПЗ 8.2) — правилом @page в <head>
+  pageStyle(){
+    const R = this.R(), f = R ? R.form(this.state.form) : null; if(!f || !f.avail) return;
+    let st = document.getElementById('pb-page-idx');
+    if(!st){ st = document.createElement('style'); st.id = 'pb-page-idx'; document.head.appendChild(st); }
+    const css = `@media print{ @page{ @bottom-left{ content:"${f.idx.replace(/["\\]/g, '\\$&')}"; font:8pt 'Inter', sans-serif; color:#666; } } }`;
+    if(st.textContent !== css) st.textContent = css;
+  }
   boot(){ clearTimeout(this._t); this.setState({ loading:true }); this._t = setTimeout(() => this.setState({ loading:false }), 380); }
   R(){ return typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null; }
   ref(code){ return this.refs_[code] || (this.refs_[code] = React.createRef()); }
@@ -279,22 +290,24 @@ class Component extends DCLogic {
     let last = 0; if(rep) tables.forEach(t => { const i = R.inst(f.id, Y, t.code); if(i) last = Math.max(last, i.sigAt || 0, i.savedAt || 0); });
     const d = last ? new Date(last) : null;
     const h = R ? R.head() : { fio:'' };
+    // реквизиты организации, подписанты и период — образцовые у всех трёх форм (ПЗ 8.2); у 26 пустые только таблицы
+    const smp = !!R && !!f && f.avail;
     return {
       homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
       passHref: f ? 'Паспорт формы.dc.html?form=' + encodeURIComponent(f.id) + (rep ? '&year=' + Y : '') : 'Отчётные формы.dc.html',
       idx: f ? f.idx : 'Форма', na, ok: !na,
-      hasYear: rep, yearText: `за ${Y} год`,
+      hasYear: smp, yearText: `за ${Y} год`,
       loading, ready: !loading, printDis: loading ? 'true' : 'false',
       doPrint: () => { if(!loading) window.print(); },
       skel: [100, 92, 96, 70, 100, 84].map(w => ({ w:`width:${w}%;margin-top:4mm;` })),
-      sheetStyle: f ? `--pb-idx:"${f.idx}";` : '', sheetAria: f ? `Печатный бланк формы ${f.idx}` : 'Печатный бланк',
+      sheetAria: f ? `Печатный бланк формы ${f.idx}` : 'Печатный бланк',
       app: f && R ? R.REQ.app(f.id) : '', toLine:B.to, siteLine:B.site, whoLine:B.who,
-      name: f ? f.name : '', year: rep ? Y : '20___', per: f ? f.perLabel.toLowerCase() : '',
+      name: f ? f.name : '', year: smp ? Y : '20___', per: f ? f.perLabel.toLowerCase() : '',
       due: R ? R.REQ.due.charAt(0).toLowerCase() + R.REQ.due.slice(1) : '',
-      bin: (rep && R ? R.ORG.bin : '            ').split(''),
-      orgName: rep && R ? R.ORG.name : '', orgAddr: rep && R ? R.ORG.addr : '', orgPhone: rep && R ? R.ORG.phone : '', orgEmail: rep && R ? R.ORG.email : '',
+      bin: (smp ? R.ORG.bin : '            ').split(''),
+      orgName: smp ? R.ORG.name : '', orgAddr: smp ? R.ORG.addr : '', orgPhone: smp ? R.ORG.phone : '', orgEmail: smp ? R.ORG.email : '',
       tables: tables.map(t => ({ code:t.code, title:t.title, ref:this.ref(t.code) })),
-      execFio: rep && R ? R.EXEC.fio : '', execPhone: rep && R ? R.EXEC.phone : '', headFio: rep ? h.fio || '' : '',
+      execFio: smp ? R.EXEC.fio : '', execPhone: smp ? R.EXEC.phone : '', headFio: smp ? h.fio || '' : '',
       filled: d ? `«${String(d.getDate()).padStart(2, '0')}» ${MONTHS[d.getMonth()]} ${d.getFullYear()} г.` : '«___» ____________ 20___ г.',
       footRight: f ? `${f.idx} · ${R ? R.REQ.app(f.id) : ''}` : '',
     };
