@@ -464,8 +464,8 @@ const ARM = (() => {
     const ED = E(), c = commissionOf(num), st = c ? fkStatus(c, now) : null;
     const tipOf = (x) => 'Заседание № ' + fkNum(x) + ': ознакомление до ' + ED.fmtDT(x.reviewEnd) + ', голосование до ' + ED.fmtDT(x.voteEnd);
     if(!c || st === 'failed') return { state:'idle', tip: c ? 'Заседание № ' + fkNum(c) + ' не состоялось — заявка будет рассмотрена на следующем' : 'Срок ФК пойдёт после включения заявки в заседание' };
-    if(st === 'open') return { state:'run', value:ED.fmtRemain(Math.max(0, c.reviewEnd - now)), sub:'ознакомление до ' + ED.fmtD(c.reviewEnd), deadline:c.reviewEnd, tip:tipOf(c) };
-    if(st === 'voting') return { state:'run', value:ED.fmtRemain(Math.max(0, c.voteEnd - now)), sub:'голосование до ' + ED.fmtT(c.voteEnd), deadline:c.voteEnd, tip:tipOf(c) };
+    if(st === 'open') return { state:'run', value:ED.fmtRemain(Math.max(0, c.reviewEnd - now)), sub:'ознакомление до ' + ED.fmtDT(c.reviewEnd), deadline:c.reviewEnd, tip:tipOf(c) };
+    if(st === 'voting') return { state:'run', value:ED.fmtRemain(Math.max(0, c.voteEnd - now)), sub:'голосование до ' + ED.fmtDT(c.voteEnd), deadline:c.voteEnd, tip:tipOf(c) };
     return { state:'idle', text: FK_LABEL[st] || 'Принятие решения', tip:'Голосование завершено ' + ED.fmtDT(c.voteEnd) + (st === 'decision' ? ', секретарь подводит итоги' : ', решение у председательствующего') };
   };
   const fkWhen = (c) => E().fmtDT(c.start);
@@ -647,7 +647,7 @@ const ARM = (() => {
         const tEnd = s.issued, t0 = Math.max(tAssign + 10 * MIN, tEnd - 20 * HOUR);
         const chain = route(exp, t0, tEnd, false);
         mkRec({ kind:'p7', round:1, val:'no', files:[ f('Счёт на оплату 20%', s.docs[0]) ].filter(Boolean), by:exp, at:t0, chain, fin:tEnd });
-        routeLog(exp, chain, 'Ожидает оплаты 20%', SV.zero.no + '. Приложен счёт на оплату 20%');
+        routeLog(exp, chain, 'Ожидает оплаты 20%', (SV.zero.dec || SV.zero).no + '. Приложен счёт на оплату 20%');
       }
       // оплата не подтверждена экспертом: 1-й раз — повторный шаг оплаты, 2-й — итоговый шаг (UC01.13.3.4.1 / UC01.14.3.4.1 Alt 7–8)
       const rej = (s.kind === 'pay20' || s.kind === 'pay80') && s.round === 2 ? s.reject : s.kind === 'done' && /^unpaid/.test(s.variant || '') ? s.reject : null;
@@ -662,7 +662,7 @@ const ARM = (() => {
         const tEnd = s.at, t0 = Math.max(tAssign + 10 * MIN, tEnd - 30 * HOUR);
         const chain = route(exp, t0, tEnd, true);
         mkRec({ kind:'p7', round:1, val:'yes', files:[], by:exp, at:t0, chain, fin:tEnd });
-        routeLog(exp, chain, 'Завершено', SV.zero.yes);
+        routeLog(exp, chain, 'Завершено', (SV.zero.dec || SV.zero).yes);
       }
       if(s.kind === 'wait' && s.phase === 'primary' && s.st !== 'Подтверждение оплаты 20%' && prev && prev.kind === 'pay20' && s.timer){
         mkRec({ kind:'pay20', round:1, val:'yes', comment:'', files:[], by:exp, at:s.timer.start, chain:[ { user:exp, act:'exec', at:s.timer.start } ], fin:s.timer.start });

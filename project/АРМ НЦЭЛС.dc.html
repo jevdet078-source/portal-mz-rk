@@ -837,10 +837,13 @@ class Component extends DCLogic {
   // «Хронология заявки»: все действия по порядку. Начало — когда задача пришла сотруднику (предыдущее действие);
   // у заявителя и автоматического распределения времени назначения нет — прочерк
   chronoRows(a, log){
+    // комментарий по умолчанию — решение того, кто выполнил действие (как в АРМ ННЦРЗ)
+    const D = this.decOf(a), AUTO = { SENT:'Заявление подписано ЭЦП и отправлено', AWAITING_APPROVAL:DEC_DONE[D.dec] + '. ' + D.text,
+      AWAITING_SIGNATURE:'Согласовано', RECOMMENDED:'Подписано ЭЦП', REJECTED:'Подписано ЭЦП' };
     return log.map((e, i) => { const p = this.person(e.actor, a), b = e.code === 'SENT' ? pill('Подана', 'teal') : pill(ST[e.code][0], ST[e.code][1]);
       const own = e.actor === 'app' || e.actor === 'sys';
       return { n:i + 1, role:p.role, fio:p.fio, start: !own && i > 0 ? fmtDT(log[i - 1].at) : '—', end:fmtDT(e.at),
-        badge:{ label:b.label, style:b.style, dot:b.dot }, comment:e.comment || '' }; });
+        badge:{ label:b.label, style:b.style, dot:b.dot }, comment:e.comment || AUTO[e.code] || '' }; });
   }
   goForm(){
     const go = () => { const el = document.getElementById('nc-form'); if(!el) return; el.scrollIntoView({ block:'start', behavior:'smooth' });
@@ -946,7 +949,7 @@ class Component extends DCLogic {
         const dec = (text) => decs.push({ label:'Решение', text });
         if(g.st === 0) files.push(chip(filed[0]));
         if(g.st === 1){
-          if(nx && nx.code === 'AWAITING_APPROVAL'){ dec(DEC_DONE[D0.dec]); if(gi === lastExp) notes.push({ label:'Заключение эксперта', text:D0.text }); }
+          if(nx && nx.code === 'AWAITING_APPROVAL'){ decs.push({ label:'Решение эксперта', text:DEC_DONE[D0.dec] }); if(gi === lastExp) notes.push({ label:'Заключение эксперта', text:D0.text }); }
           const ini = has('CANCELLATION_INITIATED') || has('WITHDRAWAL_INITIATED');
           if(ini) notes.push({ label: ini.code === 'CANCELLATION_INITIATED' ? 'Причина отмены (заявитель)' : 'Причина отзыва (заявитель)', text:ini.comment || '—' });
           if(has('CANCELLED')) dec('Отмена подтверждена');

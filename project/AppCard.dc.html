@@ -211,16 +211,16 @@
   .acx-modal-h{display:flex;align-items:flex-start;gap:12px;padding:18px 20px;border-bottom:1px solid #E2E4E9;}
   .acx-modal-b{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:14px;}
   /* «Хронология заявки»: широкое окно, прокручивается таблица, шапка таблицы остаётся на месте */
-  .acx-modal-wide{width:1120px;}
+  .acx-modal-wide{width:1200px;}
   .acx-chr-b{overflow:hidden;min-height:0;flex:1 1 auto;}
   .acx-chr-wrap{overflow:auto;min-height:0;flex:1 1 auto;}
   .acx-chr-wrap:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
-  .acx-chr{min-width:960px;}
-  .acx-chr thead th{position:sticky;top:0;z-index:1;}
+  .acx-chr{min-width:1000px;}
+  .acx-chr thead th{position:sticky;top:0;z-index:1;border-bottom:none;box-shadow:inset 0 -1px 0 #E2E4E9;}
   .acx-chr td{font-size:13px;line-height:18px;padding:11px 14px;}
   .acx-chr tbody tr:hover td{background:#FBFCFD;}
   .acx-nw{white-space:nowrap;}
-  .acx-chr-c{color:#525866;white-space:pre-line;overflow-wrap:anywhere;min-width:180px;}
+  .acx-chr-c{color:#525866;white-space:pre-line;overflow-wrap:anywhere;min-width:240px;}
   /* планшет и телефон: каждая запись — карточка «подпись — значение», без прокрутки вбок */
   @media (max-width:900px){
     .acx-chr{min-width:0;}
@@ -423,9 +423,9 @@
             <div class="acx-tbl-wrap acx-chr-wrap" tabIndex="0" aria-label="{{ chronoTitle }}">
               <table class="acx-tbl acx-chr">
                 <thead><tr>
-                  <th scope="col" style="width:48px;">№</th><th scope="col" style="width:15%;">Роль</th><th scope="col" style="width:17%;">ФИО</th>
+                  <th scope="col" style="width:48px;">№</th><th scope="col" style="width:13%;">Роль</th><th scope="col" style="width:15%;">ФИО</th>
                   <th scope="col"><span class="acx-tipped" tabIndex="0" data-tip="Начало — назначение сотруднику, завершение — выполнение действия. Если время назначения не зафиксировано, стоит прочерк">Дата начала</span></th>
-                  <th scope="col">Дата завершения</th><th scope="col" style="width:228px;">Решение / Статус</th><th scope="col">Комментарий</th>
+                  <th scope="col">Дата завершения</th><th scope="col" style="width:248px;">Решение / Статус</th><th scope="col">Комментарий</th>
                 </tr></thead>
                 <tbody>
                   <sc-for list="{{ chronoRows }}" as="h" hint-placeholder-count="5">
@@ -803,7 +803,7 @@ class Component extends DCLogic {
     window.addEventListener('mp-card-block-open', this._onBlock);
     this._onAcc = (e) => { const id = e && e.detail && e.detail.id; if(id && this.state.acc[id] !== true) this.setState({ acc:{ ...this.state.acc, [id]:true } }); };
     window.addEventListener('mp-card-acc', this._onAcc);
-    this._key = (e) => { if(e.key !== 'Escape') return; if(this.state.histOpen){ e.preventDefault(); this.closeHist(); } else if(this.state.chronoOpen){ e.preventDefault(); this.closeChrono(); } };
+    this._key = (e) => { if(e.key === 'Tab' && (this.state.histOpen || this.state.chronoOpen)){ this.trap(e); return; } if(e.key !== 'Escape') return; if(this.state.histOpen){ e.preventDefault(); this.closeHist(); } else if(this.state.chronoOpen){ e.preventDefault(); this.closeChrono(); } };
     window.addEventListener('keydown', this._key);
     this._kvr = () => this._kv(); window.addEventListener('resize', this._kvr); setTimeout(this._kvr, 0);
     if((this.props || {}).part === 'status'){
@@ -830,19 +830,31 @@ class Component extends DCLogic {
     if(!this._ro && window.ResizeObserver){ this._ro = new ResizeObserver(() => fillKv(document.getElementById(this._id))); this._ro.observe(root); } }
   componentWillUnmount(){
     window.removeEventListener('mp-card', this._on); window.removeEventListener('mp-card-due-change', this._onDue); window.removeEventListener('mp-card-block-open', this._onBlock); window.removeEventListener('mp-card-acc', this._onAcc);
-    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect();
+    window.removeEventListener('keydown', this._key); window.removeEventListener('resize', this._kvr); if(this._ro) this._ro.disconnect(); if(this.state.histOpen || this.state.chronoOpen) this.lock(false);
     if(this._fit){ window.removeEventListener('scroll', this._fit); window.removeEventListener('resize', this._fit); }
     document.body.removeAttribute('data-mp-modal');
   }
+  // фокус остаётся внутри открытого окна (Tab / Shift+Tab по кругу)
+  trap(e){
+    const m = document.querySelector('.acx-modal[aria-modal="true"]'); if(!m) return;
+    const f = Array.prototype.filter.call(m.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'), (x) => !x.disabled && x.offsetParent !== null);
+    if(!f.length) return;
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if(!m.contains(a)){ e.preventDefault(); first.focus(); return; }
+    if(e.shiftKey && a === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && a === last){ e.preventDefault(); first.focus(); }
+  }
+  // страница под окном не прокручивается
+  lock(on){ document.body.style.overflow = on ? 'hidden' : ''; }
   // окно внутри закреплённого блока: на время окна блок поднимается над шапкой и меню кабинета
   layer(on){ const root = document.getElementById(this._id); const w = root && root.closest('.acx-sticky'); if(w) w.classList.toggle('acx-modal-on', on); }
   openHist(){
     this._back = document.activeElement;
-    this.setState({ histOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.layer(true);
+    this.setState({ histOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.layer(true); this.lock(true);
     setTimeout(() => { const x = document.getElementById('acx-hist-x'); if(x) x.focus(); }, 30);
   }
   closeHist(){
-    this.setState({ histOpen:false }); document.body.removeAttribute('data-mp-modal'); this.layer(false);
+    this.setState({ histOpen:false }); document.body.removeAttribute('data-mp-modal'); this.layer(false); this.lock(false);
     const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 0);
   }
 
@@ -850,11 +862,11 @@ class Component extends DCLogic {
   openChrono(){
     const M = this.model(); this._chrT = M && M.chrono ? M.chrono.title : '';
     this._backC = document.activeElement;
-    this.setState({ chronoOpen:true }); document.body.setAttribute('data-mp-modal', '1');
+    this.setState({ chronoOpen:true }); document.body.setAttribute('data-mp-modal', '1'); this.lock(true);
     setTimeout(() => { const x = document.getElementById('acx-chr-x'); if(x) x.focus(); }, 30);
   }
   closeChrono(){
-    this.setState({ chronoOpen:false }); document.body.removeAttribute('data-mp-modal');
+    this.setState({ chronoOpen:false }); document.body.removeAttribute('data-mp-modal'); this.lock(false);
     const b = this._backC; this._backC = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 0);
   }
   chronoVals(M){
@@ -868,7 +880,7 @@ class Component extends DCLogic {
       if(!b.style){ const t = TONE[b.tone] || TONE.gray;
         b = { label:b.label, style:`display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:2px 8px 2px 7px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;line-height:16px;font-weight:500;box-sizing:border-box;`, dot:`width:6px;height:6px;border-radius:50%;background:${t.dot};flex:0 0 auto;` }; }
       return { n: String(h.n != null ? h.n : i + 1), role: h.role || '—', fio: h.fio || '—', start: h.start || '—', end: h.end || '—', comment: h.comment || '—', bStyle:b.style, bDot:b.dot, bLabel:b.label }; });
-    return { chronoOpen: open, chronoTitle: C ? C.title || 'Хронология заявки' : '', chronoRows, closeChrono: () => this.closeChrono(), stop: (e) => e.stopPropagation() };
+    return { chronoOpen: open, chronoTitle: C ? (C.title || 'Хронология заявки').replace('№ ', '№ ') : '', chronoRows, closeChrono: () => this.closeChrono(), stop: (e) => e.stopPropagation() };
   }
 
   // ── сборка частей ──
