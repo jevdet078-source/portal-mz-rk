@@ -17,6 +17,9 @@
   Сверху вниз: путь → индекс, код и наименование таблицы → вкладки таблиц формы → плашка статуса и панель действий (одна строка,
   закреплена под шапкой) → сетка (многоуровневая шапка и столбцы наименования / кода строки закреплены) → сноски бланка → результаты проверки.
   Кнопки — по матрицам 3.4 / 3.5: роли не положено — кнопки нет; статус не позволяет — кнопка на месте, aria-disabled, причина в подсказке.
+  Маршрут Медорганизация → ННЦРЗ → УЗ (docs/tz/2026-12-06-otchetnye-formy-marshrut.md): в плашке статуса — стадии (подсказка «Сейчас у: …»);
+  исполнитель ННЦРЗ — «Подписать», «Отправить в УЗ», «Вернуть на доработку» (в МО); руководитель ННЦРЗ / УЗ — «Согласовать»;
+  исполнитель УЗ — «Подписать», «Вернуть на доработку» (в ННЦРЗ). Подпись — то же окно ЭЦП, возврат — то же окно с причиной.
   Форма 17 — ввод в ячейки; форма 12 — значения только из Excel (шаблон → загрузка → проверка файла → «Применить»), ячейки для просмотра.
   Сетка строится императивно (innerHTML в gridRef): объединённые ячейки шапки, ~1000 полей ввода, делегирование событий.
   Состояния: скелетон, «Таблица недоступна», «Отчёт не создан», только просмотр, несохранённые изменения (окно при уходе и смене вкладки).
@@ -43,9 +46,13 @@
 
   /* заголовок */
   .tf-hd{ padding:clamp(10px,.9vw,16px) 0 0; }
-  .tf-meta{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
+  /* реквизиты: разделитель «•» — в начале элемента; у первого элемента строки он уходит за левый край (обрезка) — не висит ни в начале, ни в конце строки */
+  .tf-mw{ overflow:hidden; margin-bottom:8px; }
+  .tf-meta{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-left:-12px; font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .tf-meta .mi{ display:inline-flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+  .tf-meta .mi::before{ content:''; flex:0 0 auto; width:4px; height:4px; border-radius:50%; background:var(--n300); }
+  .tf-meta .mi.ns::before{ visibility:hidden; }
   .tf-idx{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:8px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13.5px; }
-  .tf-meta .sep{ width:4px; height:4px; border-radius:50%; background:var(--n300); }
   .tf-meta b{ color:var(--n900); font-weight:600; }
   .tf-h1{ margin:0; max-width:92ch; font-size:clamp(21px,.62vw + 13px,29px); line-height:1.25; font-weight:600; letter-spacing:-.022em; text-wrap:balance; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
@@ -70,12 +77,30 @@
   .tf-sb{ flex:1 1 150px; min-width:0; display:flex; align-items:center; gap:6px 12px; }
   .tf-sb .rp-st{ flex:0 0 auto; height:30px; padding:0 12px 0 9px; font-size:13.5px; background:#fff; }
   .tf-stt{ min-width:0; font-size:14px; line-height:1.4; font-weight:600; color:var(--n700); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tf-bar.cmp1 .c1 .lb, .tf-bar.cmp2 .c2 .lb{ display:none; }
+  .tf-bar.cmp1 .c1 .lb, .tf-bar.cmp2 .c2 .lb, .tf-bar.cmp4 .c4 .lb{ display:none; }
   .tf-bar.cmpw .tf-sb{ flex:1 0 auto; max-width:100%; flex-wrap:wrap; }
   .tf-bar.cmpw .tf-stt{ white-space:normal; }
-  .tf-bar.cmp1 .rp-btn.c1, .tf-bar.cmp2 .rp-btn.c2{ padding:0 11px; gap:2px; }
+  .tf-bar.cmp1 .rp-btn.c1, .tf-bar.cmp2 .rp-btn.c2, .tf-bar.cmp4 .rp-btn.c4{ padding:0 11px; gap:2px; }
   .tf-acts .rp-btn .dd{ margin-right:-4px; font-size:16px; }
   .t-blue .tf-stt{ color:var(--b800); } .t-green .tf-stt{ color:var(--green-d); }
+  /* маршрут Медорганизация → ННЦРЗ → УЗ: пройденные с галочкой, текущая выделена; при сжатии панели — «МО» */
+  .tf-rt{ flex:0 0 auto; display:inline-flex; align-items:center; gap:0; height:30px; border-radius:8px; font-size:13px; line-height:1; font-weight:500; white-space:nowrap; cursor:default; }
+  .tf-rt .s{ display:inline-flex; align-items:center; gap:4px; color:var(--n500); }
+  .tf-rt .s + .s::before{ content:''; width:14px; height:1.5px; margin:0 7px; border-radius:1px; background:var(--n300); }
+  .tf-rt .s.done + .s::before{ background:var(--rp-g700); }
+  .tf-rt .s i{ font-size:16px; }
+  .tf-rt .done{ color:var(--n600); } .tf-rt .done i{ color:var(--rp-g700); }
+  .tf-rt .cur{ color:var(--n900); font-weight:600; } .tf-rt .cur i{ color:var(--b600); }
+  .t-yellow .tf-rt .cur i{ color:var(--rp-y700); }
+  .tf-rt .todo{ color:var(--n500); } .tf-rt .todo i{ color:var(--n300); }
+  .tf-rt .done.cur i{ color:var(--rp-g700); }
+  .tf-rt .ls{ display:none; }
+  .tf-bar.cmp1 .tf-rt .lf{ display:none; } .tf-bar.cmp1 .tf-rt .ls{ display:inline; }
+  .tf-bar.cmp3 .tf-rt .s:not(.cur) .ls{ display:none; }
+  .tf-bar.cmp3 .tf-rt .s + .s::before{ width:10px; margin:0 5px; }
+  .tf-rt:focus-visible{ outline:2px solid var(--b500); outline-offset:3px; }
+  .tf-org{ display:inline-flex; align-items:center; gap:5px; } .tf-org i{ font-size:16px; color:var(--n400); }
+  .rp-m-bd > p.tf-sgt{ margin-top:14px; } .rp-m-bd > p.tf-sgt:first-child{ margin-top:0; }
   .tf-ret{ display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:2px 10px; align-items:baseline; padding:10px clamp(14px,1.2vw,20px); background:color-mix(in srgb, var(--rp-y50) 55%, #fff); border-bottom:1px solid var(--rp-y200); font-size:14px; line-height:1.45; color:var(--rp-y900); }
   .tf-ret > i{ flex:0 0 auto; align-self:flex-start; font-size:18px; line-height:20px; color:var(--rp-y700); }
   .tf-ret b{ font-weight:600; }
@@ -241,6 +266,7 @@
   }
   @media (max-width:720px){
     .tf-bar{ position:static; }
+    .tf-sb{ flex-wrap:wrap; }
     .tf-acts{ width:100%; justify-content:flex-start; }
     .tf-acts > .rp-btn, .tf-acts > .rp-dd{ flex:1 1 auto; }
     .tf-acts > .rp-dd > .rp-btn{ width:100%; }
@@ -337,7 +363,7 @@
 
       <sc-if value="{{ show }}" hint-placeholder-val="{{ true }}">
         <div class="tf-hd">
-          <div class="tf-meta"><span class="tf-idx">{{ idx }}</span><span>Таблица <b>{{ code }}</b></span><span class="sep" aria-hidden="true"></span><span>Отчёт за <b>{{ year }}</b> год</span></div>
+          <div class="tf-mw"><div class="tf-meta"><span class="mi ns"><span class="tf-idx">{{ idx }}</span><span>Таблица <b>{{ code }}</b></span></span><span class="mi"><span>Отчёт за <b>{{ year }}</b> год</span></span><sc-if value="{{ orgOf }}" hint-placeholder-val="{{ false }}"><span class="mi"><span class="tf-org"><i class="ri-hospital-line" aria-hidden="true"></i><b>{{ orgName }}</b></span></span></sc-if></div></div>
           <h1 class="tf-h1" data-tip="{{ h1Tip }}">{{ title }}</h1>
         </div>
 
@@ -369,6 +395,9 @@
                 <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}"><span class="rp-ln" style="width:140px;height:30px;border-radius:999px;"></span></sc-if>
                 <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
                   <span class="{{ stCls }}"><i class="{{ stIcon }}"></i>{{ stLabel }}</span>
+                  <sc-if value="{{ hasRoute }}" hint-placeholder-val="{{ false }}">
+                    <span class="tf-rt" tabindex="0" role="img" aria-label="{{ rtAria }}" data-tip="{{ rtTip }}"><sc-for list="{{ route }}" as="r" hint-placeholder-count="3"><span class="{{ r.cls }}"><i class="{{ r.icon }}" aria-hidden="true"></i><span class="lf">{{ r.full }}</span><span class="ls">{{ r.short }}</span></span></sc-for></span>
+                  </sc-if>
                   <sc-if value="{{ stText }}" hint-placeholder-val="{{ false }}"><span class="tf-stt" data-tip="{{ stTip }}">{{ stText }}</span></sc-if>
                   <sc-if value="{{ dirty }}" hint-placeholder-val="{{ false }}"><span class="tf-dirty">Есть несохранённые изменения</span></sc-if>
                 </sc-if>
@@ -410,7 +439,7 @@
                     </div>
                   </sc-if>
                   <sc-for list="{{ actsP }}" as="b" hint-placeholder-count="1">
-                    <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" aria-haspopup="{{ b.pop }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}"><sc-if value="{{ b.spin }}" hint-placeholder-val="{{ false }}"><span class="rp-spin" aria-hidden="true"></span></sc-if><sc-if value="{{ b.ico }}" hint-placeholder-val="{{ true }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if>{{ b.label }}</button>
+                    <button type="button" class="{{ b.cls }}" aria-disabled="{{ b.dis }}" aria-busy="{{ b.busy }}" aria-haspopup="{{ b.pop }}" aria-label="{{ b.aria }}" data-tip="{{ b.tip }}" onClick="{{ b.fn }}"><sc-if value="{{ b.spin }}" hint-placeholder-val="{{ false }}"><span class="rp-spin" aria-hidden="true"></span></sc-if><sc-if value="{{ b.ico }}" hint-placeholder-val="{{ true }}"><i class="{{ b.icon }}" aria-hidden="true"></i></sc-if><span class="lb">{{ b.label }}</span></button>
                   </sc-for>
                 </div>
               </sc-if>
@@ -513,13 +542,15 @@
 
           <!-- подписать и направить -->
           <sc-if value="{{ isSign }}" hint-placeholder-val="{{ false }}">
+            <sc-if value="{{ signCk }}" hint-placeholder-val="{{ true }}">
             <div class="tf-sg"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span>Ошибок: 0, предупреждений: {{ nWarn }}</span><sc-if value="{{ hasWarnS }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ toggleSignW }}" aria-expanded="{{ signWOpen }}">{{ signWLabel }}</button></sc-if></div>
             <sc-if value="{{ signWOpenB }}" hint-placeholder-val="{{ false }}">
               <ul class="tf-xl" style="margin-top:10px;">
                 <sc-for list="{{ warns }}" as="w" hint-placeholder-count="1"><li class="warn"><i class="ri-error-warning-fill" aria-hidden="true"></i><span class="a">{{ w.addr }}</span><span class="m">{{ w.text }}</span></li></sc-for>
               </ul>
             </sc-if>
-            <p style="margin-top:14px;">Отчёт будет подписан и направлен руководителю. После этого редактирование недоступно</p>
+            </sc-if>
+            <p class="tf-sgt">{{ signText }}</p>
           </sc-if>
 
           <!-- вернуть на доработку -->
@@ -570,7 +601,7 @@
           <sc-if value="{{ isHist }}" hint-placeholder-val="{{ false }}">
             <ol class="tf-hist">
               <sc-for list="{{ hist }}" as="h" hint-placeholder-count="3">
-                <li><span class="{{ h.cls }}" aria-hidden="true"><i class="{{ h.icon }}"></i></span><span class="e">{{ h.ev }}</span><span class="w">{{ h.when }} · {{ h.who }}</span><sc-if value="{{ h.note }}" hint-placeholder-val="{{ false }}"><span class="n">{{ h.note }}</span></sc-if></li>
+                <li><span class="{{ h.cls }}" aria-hidden="true"><i class="{{ h.icon }}"></i></span><span class="e">{{ h.ev }}</span><span class="w" data-tip="{{ h.orgTip }}">{{ h.when }} · {{ h.who }}</span><sc-if value="{{ h.note }}" hint-placeholder-val="{{ false }}"><span class="n">{{ h.note }}</span></sc-if></li>
               </sc-for>
             </ol>
           </sc-if>
@@ -610,7 +641,8 @@ const sigOf = (v) => JSON.stringify(norm(v));
 const EV = {
   create: ['Отчёт создан', 'ri-file-add-line', ''], save: ['Изменения сохранены', 'ri-save-3-line', ''], excel: ['Значения загружены из Excel', 'ri-file-excel-2-line', ''],
   check: ['Проверка выполнена', 'ri-shield-check-line', ''], sign: ['Подписан и направлен руководителю', 'ri-quill-pen-line', 'blue'],
-  approve: ['Согласован и отправлен', 'ri-checkbox-circle-line', 'green'], 'return': ['Возвращён на доработку', 'ri-arrow-go-back-line', 'yellow'],
+  approve: ['Согласован и отправлен в ННЦРЗ', 'ri-checkbox-circle-line', 'green'], 'return': ['Возвращён на доработку', 'ri-arrow-go-back-line', 'yellow'],
+  send: ['Отправлен в УЗ', 'ri-send-plane-line', 'blue'],
 };
 const SCN_TABLE = [ { id:'ok', label:'Таблица' }, { id:'loading', label:'Загрузка' }, { id:'na', label:'Таблица недоступна' } ];
 const SCN_SAVE = [ { id:'ok', label:'Успешно' }, { id:'fail', label:'Сервер не отвечает' } ];
@@ -678,9 +710,10 @@ class Component extends DCLogic {
     const t = tables.find(x => x.code === tcode) || null;
     const g = t ? R.grid(f.id, t.code) : null;
     const inst = t ? R.inst(f.id, Y, t.code) : null;
-    const role = R.role(), isHead = role === 'head';
+    // роль: исполнитель МО — ввод и подпись; руководитель МО (isHead), ННЦРЗ и УЗ — просмотр и действия маршрута
+    const role = R.role(), isHead = role === 'head', isExec = role === 'exec';
     const st = inst ? inst.st : 'none';
-    return { R, f, tables, mode, Y, t, g, inst, role, isHead, st, excel: mode === 'excel', editSt: st === 'work' || st === 'rework' };
+    return { R, f, tables, mode, Y, t, g, inst, role, isHead, isExec, st, excel: mode === 'excel', editSt: st === 'work' || st === 'rework' };
   }
   boot(){
     clearTimeout(this._t);
@@ -695,7 +728,7 @@ class Component extends DCLogic {
   url(t, cell){ const c = this.ctx(); if(!c || !c.f) return; try { history.replaceState(null, '', TURL(c.f.id, t, c.Y, cell)); } catch(e){} }
 
   // ——— сетка ———
-  isRo(c){ return !c || c.isHead || !c.editSt || c.excel; }
+  isRo(c){ return !c || !c.isExec || !c.editSt || c.excel; }
   gridHtml(c){
     const R = c.R, g = c.g, ro = this.isRo(c), v = this.vals, fmt = R.fmtNum;
     const cell = (r, gr, x, lab) => {
@@ -786,6 +819,8 @@ class Component extends DCLogic {
   sync(){
     const host = this.gridRef.current, c = this.ctx();
     if(this.barRef.current && this._ro && !this.barRef.current.__ro){ this.barRef.current.__ro = 1; this._ro.observe(this.barRef.current); }
+    // маршрут меняет ширину без изменения размера панели (подгрузка шрифта, смена статуса) — тоже повод подобрать сжатие
+    const rt = this.barRef.current && this.barRef.current.querySelector('.tf-rt'); if(rt && this._ro && !rt.__ro){ rt.__ro = 1; this._ro.observe(rt); }
     // состав панели меняется без изменения её размера (статус, «Есть несохранённые изменения», «Проверка…») — подобрать сжатие заново
     const s = this.state, fk = [s.t, s.dirty, s.checking, s.saving, s.loading, s.tick, s.form].join('|');
     if(this.barRef.current && fk !== this._fk){ this._fk = fk; this.fitBar(); }
@@ -811,13 +846,17 @@ class Component extends DCLogic {
     const bar = this.barRef.current; if(!bar) return;
     const sb = bar.querySelector('.tf-sb'), acts = bar.querySelector('.tf-acts'), stt = bar.querySelector('.tf-stt'); if(!sb || !acts) return;
     const bad = () => acts.offsetTop - sb.offsetTop > 12 || acts.offsetHeight > 48 || sb.scrollWidth > sb.clientWidth + 1 || (!!stt && stt.scrollWidth > stt.clientWidth + 1);
-    const set = (l) => { bar.classList.toggle('cmp1', l >= 1); bar.classList.toggle('cmp2', l >= 2); };
+    // уровни: 1 — c1 и маршрут «МО · ННЦРЗ · УЗ»; 2 — c2; 3 — маршрут значками, подпись только у текущей стадии; 4 — c4 (Проверить, Сохранить, неактивные кнопки маршрута)
+    const MAX = 4, set = (l) => { for(let k = 1; k <= MAX; k++) bar.classList.toggle('cmp' + k, l >= k); };
     let lvl = 0;
     bar.classList.remove('cmpw');
-    if(window.innerWidth > 720){ for(lvl = 0; lvl < 2; lvl++){ set(lvl); if(!bad()) break; } set(lvl); }
+    if(window.innerWidth > 720){ for(lvl = 0; lvl < MAX; lvl++){ set(lvl); if(!bad()) break; } set(lvl); }
     else { lvl = 1; set(1); }   // телефон: панель всё равно в несколько строк, «Выгрузить», «История», «Ещё» — иконками
-    // и в сжатом виде не влезает (планшет) — статус занимает свою строку, кнопки переносятся под него
-    const w = lvl === 2 && sb.scrollWidth > sb.clientWidth + 1; bar.classList.toggle('cmpw', w);
+    // и в сжатом виде не влезает (планшет) — статус занимает свою строку, кнопки переносятся под него;
+    // во второй строке кнопкам места больше — сжатие подбирается заново, наименьшее, при котором и кнопки, и строка статуса
+    // (статус, маршрут, текст) — каждая в одну строку: панель не выше двух строк
+    const w = lvl === MAX && window.innerWidth > 720 && bad(); bar.classList.toggle('cmpw', w);
+    if(w){ for(lvl = 0; lvl < MAX; lvl++){ set(lvl); if(acts.offsetHeight <= 48 && sb.scrollWidth <= sb.clientWidth + 1 && sb.offsetHeight <= 40) break; } set(lvl); }
     const cut = !!stt && stt.scrollWidth > stt.clientWidth + 1, p = this.state.cmp;
     if(p.lvl !== lvl || p.cut !== cut || !!p.w !== w) this.setState({ cmp:{ lvl, cut, w } });
   }
@@ -1024,11 +1063,11 @@ class Component extends DCLogic {
   }
   closeModal(){ if(this.state.busy) return; this.setState({ modal:'', mErr:'' }); this.restoreFocus(); }
   restoreFocus(){ const b = this._back; this._back = null; if(b && b.focus && document.body.contains(b)) setTimeout(() => { try { b.focus(); } catch(e){} }, 20); }
-  closable(){ return !['example', 'clear', 'delete', 'approve'].includes(this.state.modal); }
+  closable(){ return !['example', 'clear', 'delete', 'approve', 'send'].includes(this.state.modal); }
   onWinKey(e){
     const s = this.state;
     if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'ы') && !s.modal){
-      const c = this.ctx(); if(c && !c.isHead && c.editSt && s.dirty){ e.preventDefault(); this.save(); } else if(c && c.inst){ e.preventDefault(); }
+      const c = this.ctx(); if(c && c.isExec && c.editSt && s.dirty){ e.preventDefault(); this.save(); } else if(c && c.inst){ e.preventDefault(); }
       return;
     }
     if(s.modal){
@@ -1051,9 +1090,9 @@ class Component extends DCLogic {
       c.R.sign(c.f.id, c.Y, c.t.code);
       this.setState({ busy:false, modal:'', dirty:false });
       this._back = null;
-      window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Отчёт направлен руководителю', tone:'ok' } }));
+      window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text: c.isExec ? 'Отчёт направлен руководителю' : 'Отчёт подписан и направлен руководителю', tone:'ok' } }));
     }, 900);
-    if(this.state.dirty){
+    if(this.state.dirty && c.isExec){
       this.save('save', (ok) => { if(!ok){ this.setState({ busy:false, mErr:'Не удалось сохранить значения перед подписью: ' + (this.state.saveErr || 'сервер не отвечает') + '. Повторите попытку' }); return; } fin(); });
     } else fin();
   }
@@ -1088,15 +1127,16 @@ class Component extends DCLogic {
     const na = !!c && (!f || !f.avail || c.mode === 'list' || !c.t || sc.table === 'na');
     const loading = !c || s.loading || sc.table === 'loading';
     const show = !na;
-    const isHead = c ? c.isHead : false, st = c ? c.st : 'work', S = R ? R.STATUS[st] : { tone:'grey', icon:'', label:'' };
+    const isHead = c ? c.isHead : false, isExec = c ? c.isExec : true, role = c ? c.role : 'exec', st = c ? c.st : 'work', S = R ? R.STATUS[st] : { tone:'grey', icon:'', label:'' };
     const inst = c ? c.inst : null;
     const noRep = !!c && !na && !loading && !inst;
     const work = !na && !noRep;
     const editSt = c ? c.editSt : false, excel = c ? c.excel : false;
-    const lockWhy = st === 'agree' ? 'Отчёт на согласовании у руководителя' : st === 'sent' ? 'Отчёт отправлен' : '';
+    // исполнитель МО: после подписи — «на согласовании у руководителя», после согласования (любая стадия ННЦРЗ / УЗ) — «отправлен»
+    const lockWhy = st === 'agree' ? 'Отчёт на согласовании у руководителя' : !editSt && st !== 'none' ? 'Отчёт отправлен' : '';
     const ck = inst && inst.check ? inst.check : null;
     // проверка без подписи значений (старые данные) устаревшей не считается
-    const stale = !!ck && !!ck.sig && !isHead && editSt && ck.sig !== sigOf(this.vals);
+    const stale = !!ck && !!ck.sig && isExec && editSt && ck.sig !== sigOf(this.vals);
     const filled = Object.keys(this.vals).some(k => this.vals[k] !== '' && this.vals[k] !== undefined);
     const nErr = ck ? (ck.errors || []).length : 0, nWarn = ck ? (ck.warnings || []).length : 0;
     const g = c ? c.g : null;
@@ -1116,7 +1156,7 @@ class Component extends DCLogic {
       { icon:'ri-file-excel-2-line', label:'Excel — все таблицы формы', fn:() => { R.exportXlsx(f.id, c.Y); toast(`Выгрузка ${f.idx} за ${c.Y} год сформирована`); } },
       { icon:'ri-printer-line', label:'Печатный бланк', fn:() => { if(this.state.dirty){ this.askLeave({ href:'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + '&year=' + c.Y }); return; } location.href = 'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + '&year=' + c.Y; } },
     ] : [];
-    if(c && inst && !isHead){
+    if(c && inst && isExec){
       const editWhy = lockWhy;
       if(!excel && editSt) acts.push(btn({ k:'demo', c:2, icon:'ri-magic-line', label:'Заполнить примером', tip:'Только в демонстрационной версии: подставляет согласованный набор значений', pop: filled ? 'dialog' : 'false',
         fn:() => { if(filled) this.openModal('example'); else this.fillExample(); } }));
@@ -1124,8 +1164,8 @@ class Component extends DCLogic {
         acts.push(btn({ c:2, icon:'ri-file-download-line', label:'Скачать шаблон', dis:!editSt, why:editWhy, tip:'Шаблон Excel со структурой таблицы ' + c.t.code, fn:() => { R.templateXlsx(f.id, c.t.code); toast('Шаблон таблицы ' + c.t.code + ' скачан'); } }));
         acts.push(btn({ c:2, icon:'ri-upload-2-line', label:'Загрузить Excel', dis:!editSt, why:editWhy, pop:'dialog', tip:XL_CAP, fn:() => this.openModal('excel', { xl:{ phase:'pick', name:'', size:0, res:null, drag:false, bad:false, err:'' } }) }));
       }
-      acts.push(btn({ icon:'ri-shield-check-line', label: s.checking ? 'Проверка…' : 'Проверить', spin:s.checking, dis:!editSt, why:editWhy, tip:'Арифметико-логический контроль таблицы', fn:() => this.check() }));
-      acts.push(btn({ icon:'ri-save-3-line', label: s.saving && !s.modal ? 'Сохранение…' : 'Сохранить', spin: s.saving && !s.modal, dis: !editSt || !s.dirty, why: !editSt ? editWhy : 'Нет несохранённых изменений', tip:'Ctrl + S', fn:() => this.save() }));
+      acts.push(btn({ c:4, icon:'ri-shield-check-line', label: s.checking ? 'Проверка…' : 'Проверить', spin:s.checking, dis:!editSt, why:editWhy, tip:'Арифметико-логический контроль таблицы', fn:() => this.check() }));
+      acts.push(btn({ c:4, icon:'ri-save-3-line', label: s.saving && !s.modal ? 'Сохранение…' : 'Сохранить', spin: s.saving && !s.modal, dis: !editSt || !s.dirty, why: !editSt ? editWhy : 'Нет несохранённых изменений', tip:'Ctrl + S', fn:() => this.save() }));
       actsH.push(btn({ c:1, icon:'ri-history-line', label:'История', pop:'dialog', fn:() => this.openModal('history') }));
       menu = [
         { icon:'ri-eraser-line', label:'Очистить', dis: !editSt || !filled, why: !editSt ? editWhy : 'Таблица пуста', fn:() => this.openModal('clear') },
@@ -1140,20 +1180,67 @@ class Component extends DCLogic {
       actsP.push(btn({ k:'pri', icon:'ri-quill-pen-line', label:'Подписать и направить', dis:!!signWhy, why:signWhy, onDis, pop:'dialog', fn:() => this.openModal('sign') }));
     }
     if(c && inst && isHead){
-      const why = st === 'work' ? 'Отчёт ещё не направлен' : st === 'rework' ? 'Отчёт возвращён исполнителю' : st === 'sent' ? 'Отчёт отправлен' : '';
+      const why = st === 'work' ? 'Отчёт ещё не направлен' : st === 'rework' ? 'Отчёт возвращён исполнителю' : st !== 'agree' ? 'Отчёт отправлен' : '';
       actsH.push(btn({ c:1, icon:'ri-history-line', label:'История', pop:'dialog', fn:() => this.openModal('history') }));
       actsP.push(btn({ icon:'ri-arrow-go-back-line', label:'Вернуть на доработку', dis: st !== 'agree', why, pop:'dialog', fn:() => this.openModal('return', { retDraft:'' }) }));
       actsP.push(btn({ k:'pri', icon:'ri-check-double-line', label:'Согласовать', dis: st !== 'agree', why, pop:'dialog', fn:() => this.openModal('approve') }));
+    }
+    // ННЦРЗ и УЗ: таблица только для просмотра; «Подписать» и «Отправить в УЗ» — раздельно (ответ аналитика 06.12.2026)
+    if(c && inst && !isExec && !isHead){
+      const org = R.ROLE[role].org, atMo = R.STATUS[st].stage === 'mo';
+      const ret = () => this.openModal('return', { retDraft:'' });
+      // неактивные второстепенные кнопки маршрута при нехватке ширины — значками, причина и название в подсказке (уровень сжатия 4); главная — с подписью
+      const rb = (o) => btn(o.dis && o.k !== 'pri' ? { ...o, c:4 } : o);
+      actsH.push(btn({ c:1, icon:'ri-history-line', label:'История', pop:'dialog', fn:() => this.openModal('history') }));
+      if(org === 'nn'){
+        const away = atMo ? 'Отчёт ещё не направлен в ННЦРЗ' : st === 'uzAgree' ? 'Отчёт на согласовании УЗ' : st === 'uzOk' ? 'Отчёт согласован УЗ' : '';
+        if(role === 'nnExec'){
+          const signWhy = away || (st === 'nnAgree' ? 'Отчёт на согласовании у руководителя ННЦРЗ' : st === 'nnOk' ? 'Отчёт согласован руководителем ННЦРЗ' : '');
+          const sendWhy = away || (st === 'nnAgree' ? 'Отчёт на согласовании у руководителя ННЦРЗ' : st !== 'nnOk' ? 'Сначала подпишите отчёт' : '');
+          actsP.push(rb({ icon:'ri-arrow-go-back-line', label:'Вернуть на доработку', dis:!!signWhy, why:signWhy, pop:'dialog', fn:ret }));
+          actsP.push(rb({ k: st === 'nnOk' ? 'sec' : 'pri', icon:'ri-quill-pen-line', label:'Подписать', dis:!!signWhy, why:signWhy, pop:'dialog', fn:() => this.openModal('sign') }));
+          actsP.push(rb({ k: st === 'nnOk' ? 'pri' : 'sec', icon:'ri-send-plane-line', label:'Отправить в УЗ', dis:!!sendWhy, why:sendWhy, pop:'dialog', fn:() => this.openModal('send') }));
+        } else {
+          const why = away || (st === 'sent' || st === 'nnRework' ? 'Отчёт не подписан исполнителем ННЦРЗ' : st === 'nnOk' ? 'Отчёт согласован' : '');
+          actsP.push(rb({ k:'pri', icon:'ri-check-double-line', label:'Согласовать', dis:!!why, why, pop:'dialog', fn:() => this.openModal('approve') }));
+        }
+      } else {
+        const away = st === 'nnRework' ? 'Отчёт возвращён в ННЦРЗ' : R.STATUS[st].stage !== 'uz' ? 'Отчёт ещё не направлен в УЗ' : st === 'uzOk' ? 'Отчёт согласован УЗ' : '';
+        if(role === 'uzExec'){
+          const why = away || (inst.uzSig ? 'Отчёт на согласовании у руководителя УЗ' : '');
+          actsP.push(rb({ icon:'ri-arrow-go-back-line', label:'Вернуть на доработку', dis:!!why, why, pop:'dialog', fn:ret }));
+          actsP.push(rb({ k:'pri', icon:'ri-quill-pen-line', label:'Подписать', dis:!!why, why, pop:'dialog', fn:() => this.openModal('sign') }));
+        } else {
+          const why = away || (!inst.uzSig ? 'Отчёт не подписан исполнителем УЗ' : '');
+          actsP.push(rb({ k:'pri', icon:'ri-check-double-line', label:'Согласовать', dis:!!why, why, pop:'dialog', fn:() => this.openModal('approve') }));
+        }
+      }
     }
     const mi = (m) => ({ cls:'rp-mi' + (m.danger ? ' danger' : ''), dis: m.dis ? 'true' : 'false', tip: m.dis ? (m.why || '') : '', icon:m.icon, label:m.label,
       fn: () => { if(m.dis) return; this.setState({ menuOpen:false, expOpen:false }); m.fn(); } });
     const menuOut = menu.map(mi), expOut = c && inst ? exportItems.map(mi) : [];
 
     // ——— плашка статуса ———
+    // текст рядом со статусом: решение за ролью — «Требуется ваше решение»; подписавший ждёт руководителя; иначе — дата перехода в статус
     let stText = '';
-    if(st === 'agree') stText = isHead ? 'Требуется ваше решение' : 'Отчёт на согласовании у руководителя';
-    if(st === 'sent' && inst && inst.sentAt) stText = R.fmtDT(inst.sentAt);
-    const hasRet = st === 'rework' && !!(inst && inst.ret);
+    const holder = R && inst ? R.holder(inst) : '';
+    const signedWait = (st === 'agree' && isExec) || (st === 'nnAgree' && role === 'nnExec') || (st === 'uzAgree' && role === 'uzExec' && inst && inst.uzSig);
+    if(holder && holder === role && R.ROLE[role].head) stText = 'Требуется ваше решение';
+    else if(signedWait) stText = 'Отчёт на согласовании у руководителя';
+    // ННЦРЗ и УЗ: «у руководителя» без уточнения читается как свой руководитель — называем медорганизацию (статус «На согласовании» — в бейдже)
+    else if(st === 'agree') stText = isHead ? 'Требуется ваше решение' : 'У руководителя медорганизации';
+    else if(st === 'sent' && inst && inst.sentAt) stText = R.fmtDT(inst.sentAt);
+    else if(inst && inst.stAt && !['work', 'rework', 'nnRework'].includes(st)) stText = R.fmtDT(inst.stAt);
+    // причина возврата: ННЦРЗ → МО видят МО и ННЦРЗ; возврат УЗ → ННЦРЗ («На доработке ННЦРЗ») — только ННЦРЗ и УЗ, у МО отчёта нет
+    const fromMo = R ? R.ROLE[role].org === 'mo' : true;
+    const hasRet = !!(inst && inst.ret) && (st === 'rework' || (st === 'nnRework' && !fromMo));
+    // маршрут: Медорганизация → ННЦРЗ → УЗ — пройденные с галочкой, текущая выделена; в подсказке — у кого отчёт сейчас
+    const stage = R ? R.STATUS[st].stage : 'mo', si = R ? R.STAGES.indexOf(stage) : 0, fin = st === 'uzOk';
+    const route = R && inst ? R.STAGES.map((k, i) => { const o = R.ORGS[k], done = i < si || fin, cur = i === si && !fin;
+      return { cls:'s ' + (done ? 'done' : cur ? 'cur' : 'todo') + (fin && i === 2 ? ' cur' : ''), icon: done ? 'ri-checkbox-circle-fill' : cur ? 'ri-record-circle-fill' : 'ri-circle-line',
+        full:o.stage, short: k === 'mo' ? 'МО' : o.stage }; }) : [];
+    const now = R && inst ? R.nowAt(inst) : '';
+    const rtTip = fin ? 'Маршрут пройден' : now ? 'Сейчас у: ' + now : '';
 
     // ——— результаты проверки ———
     const issue = (lvl) => (x) => {
@@ -1177,13 +1264,17 @@ class Component extends DCLogic {
     if(m === 'clear') M = { title:'Очистить таблицу', text:'Все значения таблицы будут удалены', icon:'ri-eraser-line', ic:'red', btns:[cancel(), mb({ k:'danger', label:'Очистить', fn:() => this.clearAll() })] };
     if(m === 'delete') M = { title:'Удалить отчёт', sub: f ? `${f.idx}, ${tName}` : '', text:`Отчёт за ${c ? c.Y : ''} год и введённые значения будут удалены`, icon:'ri-delete-bin-6-line', ic:'red',
       btns:[cancel(), mb({ k:'danger', label:'Удалить', fn:() => { R.remove(f.id, c.Y, c.t.code); R.flash('Отчёт удалён'); this._leaving = true; location.href = PASS(f.id, c.Y); } })] };
-    if(m === 'sign') M = { title:'Подписать и направить', sub: f ? `${f.idx}, ${tName}` : '', icon:'ri-quill-pen-line', ic:'', size:'md',
-      btns:[cancel(), mb({ label: busy ? 'Подписание…' : 'Подписать и направить', spin:busy, icon:'ri-quill-pen-line', fn:() => this.doSign() })] };
-    if(m === 'approve') M = { title:'Согласовать отчёт', sub: f ? `${f.idx}, ${tName}` : '', text:'Отчёт будет согласован и отправлен. Это действие нельзя отменить', icon:'ri-check-double-line', ic:'green',
-      btns:[cancel(), mb({ label:'Согласовать', icon:'ri-check-double-line', fn:() => { R.approve(f.id, c.Y, c.t.code); this.setState({ modal:'' }); this._back = null; toast('Отчёт согласован и отправлен'); } })] };
+    // подпись ЭЦП — одно окно для исполнителей МО, ННЦРЗ и УЗ; у ННЦРЗ и УЗ отправка — отдельной кнопкой
+    const signLabel = isExec ? 'Подписать и направить' : 'Подписать';
+    if(m === 'sign') M = { title:signLabel, sub: f ? `${f.idx}, ${tName}` : '', icon:'ri-quill-pen-line', ic:'', size:'md',
+      btns:[cancel(), mb({ label: busy ? 'Подписание…' : signLabel, spin:busy, icon:'ri-quill-pen-line', fn:() => this.doSign() })] };
+    if(m === 'approve') M = { title:'Согласовать отчёт', sub: f ? `${f.idx}, ${tName}` : '', text: isHead ? 'Отчёт будет согласован и отправлен в ННЦРЗ. Это действие нельзя отменить' : 'Отчёт будет согласован. Это действие нельзя отменить', icon:'ri-check-double-line', ic:'green',
+      btns:[cancel(), mb({ label:'Согласовать', icon:'ri-check-double-line', fn:() => { R.approve(f.id, c.Y, c.t.code); this.setState({ modal:'' }); this._back = null; toast(isHead ? 'Отчёт согласован и отправлен в ННЦРЗ' : 'Отчёт согласован'); } })] };
+    if(m === 'send') M = { title:'Отправить в УЗ', sub: f ? `${f.idx}, ${tName}` : '', text:`Отчёт будет отправлен на согласование в ${R.ORGS.uz.name}. Это действие нельзя отменить`, icon:'ri-send-plane-line', ic:'',
+      btns:[cancel(), mb({ label:'Отправить', icon:'ri-send-plane-line', fn:() => { R.send(f.id, c.Y, c.t.code); this.setState({ modal:'' }); this._back = null; toast('Отчёт отправлен в УЗ'); } })] };
     if(m === 'return'){ const empty = !s.retDraft.trim();
       M = { title:'Вернуть на доработку', sub: f ? `${f.idx}, ${tName}` : '', icon:'ri-arrow-go-back-line', ic:'yellow', size:'md',
-        btns:[cancel(), mb({ label:'Вернуть', icon:'ri-arrow-go-back-line', dis:empty, why:'Укажите причину возврата', onDis:() => { const t = this.retRef.current; if(t) t.focus(); },
+        btns:[cancel(), mb({ label: role === 'nnExec' ? 'Вернуть в медорганизацию' : role === 'uzExec' ? 'Вернуть в ННЦРЗ' : 'Вернуть', icon:'ri-arrow-go-back-line', dis:empty, why:'Укажите причину возврата', onDis:() => { const t = this.retRef.current; if(t) t.focus(); },
           fn:() => { R.ret(f.id, c.Y, c.t.code, s.retDraft.trim()); this.setState({ modal:'', retDraft:'' }); this._back = null; toast('Отчёт возвращён на доработку'); } })] }; }
     const x = s.xl, xr = x.res;
     const xBlock = !!xr && (!!xr.conflict || !!xr.structure || (xr.errors || []).length > 0);
@@ -1200,19 +1291,21 @@ class Component extends DCLogic {
       btns:[cancel('Остаться'), mb({ k:'sec', label:'Перейти без сохранения', fn:() => { this.setState({ modal:'', dirty:false }); this.proceed(); } }),
         mb({ label: s.saving ? 'Сохранение…' : 'Сохранить и перейти', spin:s.saving, icon:'ri-save-3-line', fn:() => this.save('save', (ok) => { if(ok){ this.setState({ modal:'' }); this.proceed(); } else { this.setState({ modal:'' }); this._pending = null; } }) })] };
     if(m === 'history') M = { title:'История', sub: c && c.t ? `${f.idx}, таблица ${c.t.code}, ${c.Y} год` : '', icon:'ri-history-line', ic:'', size:'md', btns:[cancel('Закрыть')] };
-    const hist = inst && inst.hist ? inst.hist.slice().reverse().map(h => { const e = EV[h.ev] || [h.ev, 'ri-time-line', '']; return { ev:e[0], icon:e[1], cls:'ic ' + e[2], when:R.fmtDT(h.at), who:h.who, note: h.ev === 'check' || h.ev === 'return' ? (h.note || '') : '' }; }) : [];
+    // событие маршрута — с организацией: подпись и согласование ННЦРЗ / УЗ — «Подписан», «Согласован»
+    const hist = inst && inst.hist ? inst.hist.slice().reverse().map(h => { const org = h.org || 'mo', e = EV[h.ev] || [h.ev, 'ri-time-line', ''];
+      const ev = org !== 'mo' && h.ev === 'sign' ? 'Подписан' : org !== 'mo' && h.ev === 'approve' ? 'Согласован' : e[0];
+      return { ev, icon:e[1], cls:'ic ' + e[2], when:R.fmtDT(h.at), who:`${h.who}, ${R.ORGS[org].short}`, orgTip: R.ORGS[org].name !== R.ORGS[org].short ? R.ORGS[org].name : '', note: h.ev === 'check' || h.ev === 'return' ? (h.note || '') : '' }; }) : [];
 
     // ——— показ прототипа ———
     const demo = [];
     const lb = (label) => demo.push({ isLb:true, isSep:false, isItem:false, label });
     const it = (label, on, fn, icon) => demo.push({ isLb:false, isSep:false, isItem:true, role:'menuitemradio', label, on: on ? 'true' : 'false', icon: icon || '', fn:() => { this.setState({ demoOpen:false }); fn(); } });
     if(R && c){
-      lb('Роль пользователя');
-      it('Исполнитель', !isHead, () => { R.setRole('exec'); }, 'ri-edit-2-line');
-      it('Руководитель', isHead, () => { R.setRole('head'); }, 'ri-user-star-line');
+      R.STAGES.forEach(o => { lb('Роль: ' + (o === 'mo' ? 'медорганизация' : R.ORGS[o].stage));
+        R.ROLES.filter(r => r.org === o).forEach(r => it(r.label, role === r.key, () => { R.setRole(r.key); }, r.icon)); });
       if(c.t && !na){
         lb(`Статус таблицы ${c.t.code}`);
-        ['none', 'work', 'agree', 'rework', 'sent'].forEach(k => it(R.STATUS[k].label, st === k, () => { R.demoStatus(f.id, c.Y, c.t.code, k); this.loadTable(); }));
+        R.ST_ORDER.forEach(k => it(R.STATUS[k].label, st === k, () => { R.demoStatus(f.id, c.Y, c.t.code, k); this.loadTable(); }));
       }
       lb('Состояние экрана');
       SCN_TABLE.forEach(o => it(o.label, sc.table === o.id, () => { R.setScn({ table:o.id }); this.boot(); }));
@@ -1244,13 +1337,17 @@ class Component extends DCLogic {
         const list = Array.from(e.currentTarget.querySelectorAll('.tf-tab')), i = list.indexOf(document.activeElement); if(i < 0) return;
         e.preventDefault(); const n = list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length]; n.focus();
       },
-      noRep, noRepText: isHead ? 'Исполнитель ещё не создал отчёт по этой таблице' : 'Создайте отчёт, чтобы заполнить таблицу',
-      canCreate: noRep && !isHead, create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:c.Y } })),
+      noRep, noRepText: isExec ? 'Создайте отчёт, чтобы заполнить таблицу' : isHead ? 'Исполнитель ещё не создал отчёт по этой таблице' : 'Медорганизация ещё не создала отчёт по этой таблице',
+      canCreate: noRep && isExec,
+      // ННЦРЗ и УЗ работают с отчётами медорганизации — её название в строке реквизитов
+      orgOf: !!R && !isExec && !isHead, orgName: R ? R.ORG.short : '', create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:c.Y } })),
       work, loading, ready: !loading, cardRef:this.cardRef, barRef:this.barRef, gridRef:this.gridRef, resRef:this.resRef, resHRef:this.resHRef,
       cardAria: c && c.t ? `Таблица ${c.t.code}` : 'Таблица', gridAria: c && c.t ? `Таблица ${c.t.code}. ${title}` : 'Таблица',
       gsCls: 'tf-gs' + (loading ? ' wait' : ''),
-      barCls: 'tf-bar t-' + (S.tone === 'none' ? 'grey' : S.tone) + (lvl ? ' cmp' + lvl : '') + (lvl >= 2 ? ' cmp1' : '') + (s.cmp.w ? ' cmpw' : ''), stCls:'rp-st ' + S.tone, stIcon:S.icon, stLabel:S.label, stText,
-      dirty: s.dirty && !isHead, hasRet, retText: hasRet ? inst.ret.reason : '', retBy: hasRet ? `${inst.ret.who} · ${R.fmtDT(inst.ret.at)}` : '',
+      barCls: 'tf-bar t-' + (S.tone === 'none' ? 'grey' : S.tone) + [1, 2, 3, 4].filter(k => lvl >= k).map(k => ' cmp' + k).join('') + (s.cmp.w ? ' cmpw' : ''), stCls:'rp-st ' + S.tone, stIcon:S.icon, stLabel:S.label, stText,
+      dirty: s.dirty && isExec, hasRet, retText: hasRet ? inst.ret.reason : '',
+      retBy: hasRet ? `${inst.ret.who}${inst.ret.org && inst.ret.org !== 'mo' ? ', ' + R.ORGS[inst.ret.org].stage : ''} · ${R.fmtDT(inst.ret.at)}` : '',
+      hasRoute: route.length > 0, route, rtTip, rtAria: route.length ? 'Маршрут: ' + route.map(r => r.full + (r.cls.includes('done') ? ' — пройдено' : r.cls.includes('cur') ? ' — текущая стадия' : '')).join(', ') + (rtTip ? '. ' + rtTip : '') : '',
       acts, actsH, actsP, hasMenu: menu.length > 0, menu:menuOut, menuTip: lvl >= 1 ? 'Ещё: очистить, удалить отчёт' : '',
       menuOpen: s.menuOpen ? 'true' : 'false', menuOpenB: s.menuOpen,
       toggleMenu: () => this.setState(x => ({ menuOpen:!x.menuOpen, expOpen:false, demoOpen:false })),
@@ -1265,7 +1362,7 @@ class Component extends DCLogic {
       saveErr: !!s.saveErr && !s.modal, saveErrText: (s.saveErr || '').toLowerCase(), retrySave: () => this.save(),
       skel: [64, 52, 70, 46, 58, 66, 50, 60].map(w => ({ w:`width:${w}%;` })),
       hasNotes: !!(g && g.notes && g.notes.length) && work, notes: g && g.notes ? g.notes : [],
-      hasRes: !!ck && work && !loading, resTitle: isHead || !editSt ? 'Результаты последней проверки' : 'Результаты проверки',
+      hasRes: !!ck && work && !loading, resTitle: !isExec || !editSt ? 'Результаты последней проверки' : 'Результаты проверки',
       sumCls: 'tf-sum ' + (nErr ? 'bad' : nWarn ? 'mid' : 'ok'), sumIcon: nErr ? 'ri-close-circle-fill' : nWarn ? 'ri-error-warning-fill' : 'ri-checkbox-circle-fill',
       sumText: `Ошибок: ${nErr}, предупреждений: ${nWarn}`, resAt: ck ? 'Проверка ' + R.fmtDT(ck.at) : '',
       stale, clean: !!ck && !nErr && !nWarn, hasErr: nErr > 0, hasWarn: nWarn > 0, nErr, nWarn, errs, warns,
@@ -1273,7 +1370,8 @@ class Component extends DCLogic {
       mOpen: !!m, mCls: 'rp-modal' + (M.size ? ' ' + M.size : ''), mIcCls: 'rp-m-ic' + (M.ic ? ' ' + M.ic : ''), mIcon:M.icon, mTitle:M.title, mSub:M.sub, mText:M.text,
       mClosable: !!m && this.closable() && !busy, closeModal: () => this.closeModal(), ovClick: () => { if(this.closable()) this.closeModal(); },
       boxRef:this.boxRef, mBtns:M.btns, mErr: s.mErr,
-      isSign: m === 'sign', hasWarnS: nWarn > 0, signWOpen: s.signW ? 'true' : 'false', signWOpenB: s.signW && nWarn > 0, signWLabel: s.signW ? 'Скрыть предупреждения' : 'Показать предупреждения',
+      isSign: m === 'sign', signCk: m === 'sign' && !!ck, signText: isExec ? 'Отчёт будет подписан и направлен руководителю. После этого редактирование недоступно' : 'Отчёт будет подписан и направлен руководителю',
+      hasWarnS: nWarn > 0, signWOpen: s.signW ? 'true' : 'false', signWOpenB: s.signW && nWarn > 0, signWLabel: s.signW ? 'Скрыть предупреждения' : 'Показать предупреждения',
       toggleSignW: () => this.setState(z => ({ signW:!z.signW })),
       isReturn: m === 'return', retDraft: s.retDraft, onRetDraft: (e) => this.setState({ retDraft:e.target.value }), retRef:this.retRef,
       isExcel: m === 'excel', fileRef:this.fileRef, pickRef:this.pickRef,
