@@ -36,7 +36,10 @@
 
   .fp-hero{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px 24px; padding:clamp(12px,1vw,18px) 0 clamp(16px,1.2vw,22px); }
   .fp-ht{ min-width:0; }
-  .fp-idx{ display:inline-flex; align-items:center; height:28px; padding:0 10px; margin-bottom:8px; border-radius:8px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:14px; font-weight:600; }
+  .fp-idx{ display:inline-flex; align-items:center; height:28px; padding:0 10px; border-radius:8px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:14px; font-weight:600; }
+  .fp-ir{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-bottom:8px; }
+  .fp-org{ display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--n700); }
+  .fp-org i{ font-size:17px; color:var(--n400); }
   .fp-h1{ margin:0; max-width:46ch; font-size:clamp(24px,.9vw + 14px,34px); line-height:1.2; font-weight:600; letter-spacing:-.026em; text-wrap:balance; }
   .fp-acts{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding-top:36px; }
   .fp-acts .rp-btn{ height:44px; padding:0 18px; border-radius:12px; font-size:14.5px; }
@@ -122,9 +125,9 @@
           <sc-if value="{{ demoOpenB }}" hint-placeholder-val="{{ false }}">
             <div class="rp-veil" onClick="{{ closeAll }}"></div>
             <div class="rp-menu" role="menu">
-              <div class="rp-mlb">Роль пользователя</div>
-              <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="2">
-                <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+              <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="9">
+                <sc-if value="{{ o.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ o.label }}</div></sc-if>
+                <sc-if value="{{ o.isItem }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button></sc-if>
               </sc-for>
               <div class="rp-mlb">Состояние экрана</div>
               <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
@@ -170,7 +173,7 @@
               <span class="rp-ln" style="width:min(380px,50vw);height:22px;margin-top:10px;"></span>
             </sc-if>
             <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
-              <span class="fp-idx">{{ idx }}</span>
+              <div class="fp-ir"><span class="fp-idx">{{ idx }}</span><sc-if value="{{ orgOf }}" hint-placeholder-val="{{ false }}"><span class="fp-org" data-tip="Медорганизация"><i class="ri-hospital-line" aria-hidden="true"></i>{{ orgName }}</span></sc-if></div>
               <h1 class="fp-h1">{{ name }}</h1>
             </sc-if>
           </div>
@@ -294,7 +297,8 @@ class Component extends DCLogic {
     const s = this.state, R = typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null;
     const sc = R ? R.scn().pass : 'ok';
     const f = R ? R.form(s.form) : null;
-    const role = R ? R.role() : 'exec', isHead = role === 'head';
+    // создаёт отчёты только исполнитель МО; руководители и ННЦРЗ / УЗ — просмотр и решения по маршруту
+    const role = R ? R.role() : 'exec', isExec = role === 'exec', other = !!R && R.ROLE[role].org !== 'mo';
     const na = !!R && (!f || !f.avail || sc === 'na');
     const err = !!R && !na && !s.loading && sc === 'error';
     const loading = !R || s.loading || sc === 'loading';
@@ -306,14 +310,14 @@ class Component extends DCLogic {
     const firstOpen = has ? tables.find(t => R.inst(f.id, Y, t.code)) : null;
     const rows = tables.map(t => {
       const st = rep ? R.st(f.id, Y, t.code) : 'none', S = R ? R.STATUS[st] : {};
-      const can = rep && st !== 'none', href = can ? TBL(f.id, t.code, Y) : '', need = isHead && st === 'agree';
+      const can = rep && st !== 'none', href = can ? TBL(f.id, t.code, Y) : '', need = rep && !isExec && R.holder(R.inst(f.id, Y, t.code)) === role;
       const go = can ? () => { location.href = href; } : null;
       return {
         cls: 'fp-row' + (can ? ' on' : '') + (need ? ' need' : ''), tab: can ? '0' : '-1',
         code:t.code, title:t.title, tip: t.title.length > 110 ? t.title : '', dims:t.dims,
         stCls:'rp-st ' + S.tone, stIcon:S.icon, stLabel:S.label, need, can, href,
         // отчёт за год есть, а эту таблицу удалили — исполнитель создаёт её заново прямо в строке
-        canNew: rep && !isHead && has && st === 'none', newAria:`Создать отчёт по таблице ${t.code}`,
+        canNew: rep && isExec && has && st === 'none', newAria:`Создать отчёт по таблице ${t.code}`,
         mk: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:Y } })),
         go: can ? (e) => { if(e.target.closest && e.target.closest('a')) return; go(); } : null,
         key: can ? (e) => { if(e.key === 'Enter' && e.target === e.currentTarget){ e.preventDefault(); go(); } } : null,
@@ -337,7 +341,9 @@ class Component extends DCLogic {
       withSt: rep, hasYears: rep && !loading,
       years: years.map(y => ({ y, on: y === Y ? 'true' : 'false', onClick:() => this.setYear(y) })),
       rows, skel: [62, 48, 70, 54].map(w => ({ w:`width:${w}%;` })),
-      canCreate: rep && !isHead && !has, canOpen: rep && has && !!firstOpen, openHref: firstOpen ? TBL(f.id, firstOpen.code, Y) : '#',
+      canCreate: rep && isExec && !has,
+      // ННЦРЗ и УЗ: отчёты медорганизации — её название рядом с индексом формы
+      orgOf: other && rep, orgName: R ? R.ORG.short : '', canOpen: rep && has && !!firstOpen, openHref: firstOpen ? TBL(f.id, firstOpen.code, Y) : '#',
       canExport: rep && has, onlyPrint: !rep,
       printHref: f ? 'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + (rep ? '&year=' + Y : '') : '#',
       expOpen: s.expOpen ? 'true' : 'false', expOpenB: s.expOpen,
@@ -348,8 +354,7 @@ class Component extends DCLogic {
       demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
       toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, expOpen:false })),
       closeAll: () => this.setState({ demoOpen:false, expOpen:false }),
-      demoRoles: [ { id:'exec', label:'Исполнитель', icon:'ri-edit-2-line' }, { id:'head', label:'Руководитель', icon:'ri-user-star-line' } ]
-        .map(o => ({ ...o, on: role === o.id ? 'true' : 'false', onClick:() => { R.setRole(o.id); this.setState({ demoOpen:false }); this.boot(); } })),
+      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false }); this.boot(); }) : [],
       demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ pass:o.id }); this.setState({ demoOpen:false }); this.boot(); } })),
       resetData: () => { R.reset(); this.setState({ demoOpen:false }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
     };
