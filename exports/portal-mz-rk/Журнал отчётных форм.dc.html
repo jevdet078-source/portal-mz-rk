@@ -14,10 +14,11 @@
 <!--
   «Журнал отчётных форм» (ПЗ 07.12.2026, п. 8.1). Первый экран МО; у ННЦРЗ, УЗ, ЦА — вкладка. У МЗ журнала нет (R-10): сообщение и ссылка на рабочую страницу.
   Одна строка — форма за период по организации (mpRep.journal(): отчёт МО, свод филиала, свод по Республике; видимость по уровню — таблица 14).
-  Столбцы: Форма (индекс, год) · Заявка (организация, тип, наименование) · Статус (у МО — разбивка по таблицам со счётчиком, «Устарел» у свода) ·
+  Столбцы: Форма (индекс, год) · Заявка (организация, тип, наименование) · Статус (у МО — один по форме: «В работе», пока не отправлены все таблицы, затем «Отправлена в ННЦРЗ N»; разбивка — в подсказке; «Устарел» у свода) ·
   Маршрут (RepRoute, 8 стадий + «Сейчас у» / возврат) · Дата · Действие («Открыть» + раскрытие: таблицы МО или состав свода).
   Поиск по индексу, наименованию, организации, типу; фильтр стадии (8 стадий + «Возвращено на доработку»); «Показано 1–N из M» + страницы.
   Состояния (Показ прототипа → mpRep.setScn({ journal })): ok · loading (скелетон) · error («Повторить») · empty; пустой фильтр — «Сбросить фильтр».
+  Окно «Создать отчёт» (Показ прототипа, исполнитель → mpRep.setScn({ cat })): portal — формы портала 12 / 17 / 26 (годовые) · all — весь каталог, чтобы проверить периоды месячных и квартальных форм (отчёт по ним не создаётся).
   «Создать отчёт» у исполнителя МО — окно выбора формы и года (событие mp-rep-create без формы, RepFormsUi).
 -->
 <x-dc>
@@ -76,7 +77,7 @@
   .jr-tbl td{ padding:12px 10px; border-bottom:1px solid var(--n100); vertical-align:middle; color:var(--n700); line-height:1.35; }
   .jr-tbl th:first-child, .jr-tbl td:first-child{ padding-left:clamp(16px,1.4vw,24px); }
   .jr-tbl th:last-child, .jr-tbl td:last-child{ padding-right:clamp(16px,1.4vw,24px); text-align:right; }
-  .jr-tbl .c-f{ width:clamp(118px,8vw,150px); } .jr-tbl .c-st{ width:clamp(290px,22vw,400px); } .jr-tbl .c-rt{ width:224px; }
+  .jr-tbl .c-f{ width:clamp(118px,8vw,150px); } .jr-tbl .c-st{ width:clamp(250px,17vw,300px); } .jr-tbl .c-rt{ width:224px; }
   .jr-tbl .c-dt{ width:112px; } .jr-tbl .c-act{ width:158px; }
   .jr-row{ transition:background .12s; cursor:pointer; }
   .jr-row:hover{ background:var(--n50); }
@@ -190,6 +191,12 @@
               <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
                 <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
               </sc-for>
+              <sc-if value="{{ isExec }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-mlb">Окно «Создать отчёт»</div>
+                <sc-for list="{{ demoCat }}" as="o" hint-placeholder-count="2">
+                  <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                </sc-for>
+              </sc-if>
               <div class="rp-msep"></div>
               <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
             </div>
@@ -355,6 +362,8 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const PER = 10;
+// Окно «Создать отчёт»: формы портала (ПЗ — 12-ИППП, 17-Кадры, 26-Сеть, все годовые) или весь каталог — проверить периоды месячных и квартальных форм
+const CATS = [ { id:'portal', label:'Формы портала', tip:'12-ИППП, 17-Кадры, 26-Сеть — годовые' }, { id:'all', label:'Все формы: проверка периода', tip:'Месячные и квартальные формы можно выбрать, чтобы проверить список периодов; отчёт по ним не создаётся' } ];
 const STATES = [ { id:'ok', label:'Журнал с записями' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка получения журнала' }, { id:'empty', label:'Пустой журнал' } ];
 const TYPE_IC = { mo:'ri-hospital-line', svod:'ri-stack-line', rk:'ri-government-line' };
 // подсветка найденного: [{ t, hl, pl }]
@@ -404,8 +413,8 @@ class Component extends DCLogic {
     const toggle = (id) => this.setState(st => ({ open:{ ...st.open, [id]:!st.open[id] } }));
     const rows = list.slice((page - 1) * PER, page * PER).map(r => {
       const isOpen = !!s.open[r.id], mo = r.kind === 'mo';
-      const sts = (r.statuses || []).map(x => ({ cls:'rp-st ' + x.tone, icon:x.icon, label:x.label, n:x.n, hasN: mo && x.n > 0,
-        tip: mo ? `${x.label}: ${x.n} ${R.plural(x.n, 'таблица', 'таблицы', 'таблиц')}` : '' }));
+      // у отчёта МО — один статус по форме (R.agg): «В работе», пока не отправлены все таблицы; разбивка — в подсказке и в раскрытой строке
+      const sts = (r.statuses || []).filter(Boolean).map(x => ({ cls:'rp-st ' + x.tone, icon:x.icon, label:x.label, n:x.n, hasN: mo && x.n > 0, tip: mo ? x.tip || '' : '' }));
       if(r.old) sts.push({ cls:'rp-st ' + R.OLD.tone, icon:R.OLD.icon, label:R.OLD.label, n:0, hasN:false, tip:'Состав свода изменился: сформируйте его заново' });
       const now = r.now || {};
       const nowText = r.back ? r.backText : now.done ? now.text : now.who ? `Сейчас у: ${now.who}` : '';
@@ -461,6 +470,7 @@ class Component extends DCLogic {
       toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, stOpen:false })),
       closeAll: () => this.setState({ demoOpen:false, stOpen:false }),
       demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, st:'', q:'', page:1, open:{} }); this.boot(); }) : [],
+      demoCat: CATS.map(o => ({ ...o, on: ((R && R.scn().cat) || 'portal') === o.id ? 'true' : 'false', onClick:() => { R.setScn({ cat:o.id }); this.setState({ demoOpen:false }); } })),
       demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ journal:o.id }); this.setState({ demoOpen:false, page:1 }); this.boot(); } })),
       resetData: () => { R.reset(); this.setState({ demoOpen:false, q:'', st:'', page:1, open:{} }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
     };
