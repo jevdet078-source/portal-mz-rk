@@ -18,6 +18,7 @@
   Маршрут (RepRoute, 8 стадий + «Сейчас у» / возврат) · Дата · Действие («Открыть» + раскрытие: таблицы МО или состав свода).
   Поиск по индексу, наименованию, организации, типу; фильтр стадии (8 стадий + «Возвращено на доработку»); «Показано 1–N из M» + страницы.
   Состояния (Показ прототипа → mpRep.setScn({ journal })): ok · loading (скелетон) · error («Повторить») · empty; пустой фильтр — «Сбросить фильтр».
+  Окно «Создать отчёт» (Показ прототипа, исполнитель → mpRep.setScn({ cat })): portal — формы портала 12 / 17 / 26 (годовые) · all — весь каталог, чтобы проверить периоды месячных и квартальных форм (отчёт по ним не создаётся).
   «Создать отчёт» у исполнителя МО — окно выбора формы и года (событие mp-rep-create без формы, RepFormsUi).
 -->
 <x-dc>
@@ -190,6 +191,12 @@
               <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
                 <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
               </sc-for>
+              <sc-if value="{{ isExec }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-mlb">Окно «Создать отчёт»</div>
+                <sc-for list="{{ demoCat }}" as="o" hint-placeholder-count="2">
+                  <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                </sc-for>
+              </sc-if>
               <div class="rp-msep"></div>
               <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
             </div>
@@ -355,6 +362,8 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const PER = 10;
+// Окно «Создать отчёт»: формы портала (ПЗ — 12-ИППП, 17-Кадры, 26-Сеть, все годовые) или весь каталог — проверить периоды месячных и квартальных форм
+const CATS = [ { id:'portal', label:'Формы портала', tip:'12-ИППП, 17-Кадры, 26-Сеть — годовые' }, { id:'all', label:'Все формы: проверка периода', tip:'Месячные и квартальные формы можно выбрать, чтобы проверить список периодов; отчёт по ним не создаётся' } ];
 const STATES = [ { id:'ok', label:'Журнал с записями' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка получения журнала' }, { id:'empty', label:'Пустой журнал' } ];
 const TYPE_IC = { mo:'ri-hospital-line', svod:'ri-stack-line', rk:'ri-government-line' };
 // подсветка найденного: [{ t, hl, pl }]
@@ -461,6 +470,7 @@ class Component extends DCLogic {
       toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, stOpen:false })),
       closeAll: () => this.setState({ demoOpen:false, stOpen:false }),
       demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, st:'', q:'', page:1, open:{} }); this.boot(); }) : [],
+      demoCat: CATS.map(o => ({ ...o, on: ((R && R.scn().cat) || 'portal') === o.id ? 'true' : 'false', onClick:() => { R.setScn({ cat:o.id }); this.setState({ demoOpen:false }); } })),
       demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ journal:o.id }); this.setState({ demoOpen:false, page:1 }); this.boot(); } })),
       resetData: () => { R.reset(); this.setState({ demoOpen:false, q:'', st:'', page:1, open:{} }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
     };
