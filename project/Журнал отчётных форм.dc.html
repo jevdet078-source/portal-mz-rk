@@ -7,10 +7,13 @@
 </head>
 <body>
 <!--
-  «Журнал отчётных форм» первого руководителя медорганизации.
-  На текущем этапе — заглушка: название раздела и сообщение «Раздел находится в разработке»
-  (функционал журнала, фильтрация и работа со статусами — отдельная ПЗ, там же согласование ЭЦП).
-  Слева — меню раздела (OrgReportsNav), доступ — как у «Администрирования отчётности».
+  «Журнал отчётных форм» (ПЗ 07.12.2026, п. 8.1). Первый экран МО; у ННЦРЗ, УЗ, ЦА — вкладка. У МЗ журнала нет (R-10): сообщение и ссылка на рабочую страницу.
+  Одна строка — форма за период по организации (mpRep.journal(): отчёт МО, свод филиала, свод по Республике; видимость по уровню — таблица 14).
+  Столбцы: Форма (индекс, год) · Заявка (организация, тип, наименование) · Статус (у МО — разбивка по таблицам со счётчиком, «Устарел» у свода) ·
+  Маршрут (RepRoute, 8 стадий + «Сейчас у» / возврат) · Дата · Действие («Открыть» + раскрытие: таблицы МО или состав свода).
+  Поиск по индексу, наименованию, организации, типу; фильтр стадии (8 стадий + «Возвращено на доработку»); «Показано 1–N из M» + страницы.
+  Состояния (Показ прототипа → mpRep.setScn({ journal })): ok · loading (скелетон) · error («Повторить») · empty; пустой фильтр — «Сбросить фильтр».
+  «Создать отчёт» у исполнителя МО — окно выбора формы и года (событие mp-rep-create без формы, RepFormsUi).
 -->
 <x-dc>
 <helmet>
@@ -18,12 +21,13 @@
   body{ margin:0; background:#fff; }
   .rf{ display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
   .rf, .rf *, .rf *::before, .rf *::after{ box-sizing:border-box; }
+  .rf button, .rf input{ font-family:inherit; }
   .rf :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
   .rf-top{ position:sticky; top:0; z-index:40; }
   .rf-main{ flex:1 0 auto; background:linear-gradient(180deg, color-mix(in srgb, var(--b50) 75%, #fff) 0, #fff 340px); padding-bottom:clamp(32px,3.4vw,64px); }
   html[data-fill="flat"] .rf-main{ background:#fff; }
 
-  .rf-crow{ display:flex; align-items:center; gap:16px; min-height:36px; padding-top:clamp(12px,1vw,18px); }
+  .rf-crow{ display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:36px; padding-top:clamp(12px,1vw,18px); }
   .rf-crumbs{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; font-size:13.5px; line-height:20px; color:var(--n500); }
   .rf-crumbs li{ display:inline-flex; align-items:center; gap:6px; }
   .rf-crumbs a{ display:inline-flex; align-items:center; gap:6px; color:var(--n500); text-decoration:none; border-radius:6px; transition:color .15s; }
@@ -32,30 +36,131 @@
   .rf-crumbs > li > i{ font-size:16px; color:var(--n300); }
   .rf-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
 
-  /* левое меню + рабочая область */
-  .rf-lay{ display:grid; grid-template-columns:clamp(264px,17vw,300px) minmax(0,1fr); gap:clamp(20px,1.6vw,28px); align-items:start; margin-top:clamp(14px,1.2vw,22px); }
-  .rf-side{ position:sticky; top:88px; }
-  .rf-h1{ margin:0 0 clamp(14px,1.1vw,20px); font-size:clamp(24px,.8vw + 14px,32px); line-height:1.2; font-weight:600; letter-spacing:-.026em; }
+  /* шапка: иконка, H1, количество, организация роли, действие справа */
+  .rf-hero{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:clamp(10px,.9vw,16px) 0 clamp(14px,1.1vw,20px); }
+  .rf-hic{ flex:0 0 auto; width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; background:#fff; color:var(--b600); font-size:22px; box-shadow:inset 0 0 0 1px var(--b100), 0 1px 2px rgba(10,13,20,.04); }
+  .rf-h1{ margin:0; font-size:clamp(26px,1vw + 15px,36px); line-height:1.15; font-weight:600; letter-spacing:-.028em; }
+  .rf-cnt{ height:28px; min-width:32px; padding:0 10px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .rf-ctx{ display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px 0 10px; border-radius:9px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n700); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .rf-ctx i{ font-size:17px; color:var(--n400); }
+  .rf-hero-r{ margin-left:auto; display:flex; align-items:center; gap:10px; min-width:0; }
 
-  .rf-stub{ display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:16px; min-height:clamp(320px,48vh,560px); padding:40px 24px; border:1px solid var(--n200); border-radius:20px; background:#fff; box-shadow:var(--hm-sh1); }
-  .rf-stub-ic{ width:64px; height:64px; border-radius:20px; display:flex; align-items:center; justify-content:center; background:var(--b50); color:var(--b600); font-size:30px; box-shadow:inset 0 0 0 1px var(--b100); }
-  .rf-stub p{ margin:0; font-size:17px; line-height:1.4; font-weight:600; letter-spacing:-.012em; color:var(--n900); }
+  /* плашка реестра: обводка — рамкой */
+  .rf-reg{ border:1px solid var(--n200); border-radius:20px; background:#fff; box-shadow:var(--hm-sh1); overflow:clip; }
+  .rf-bar{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:14px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); }
+  .rf-q{ position:relative; flex:1 1 320px; max-width:560px; }
+  .rf-q > i{ position:absolute; left:13px; top:50%; transform:translateY(-50%); font-size:18px; color:var(--n400); pointer-events:none; }
+  .rf-q input{ width:100%; height:42px; padding:0 40px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14.5px; font-weight:500; color:var(--n900); transition:box-shadow .15s; }
+  .rf-q input::placeholder{ color:var(--n400); font-weight:400; }
+  .rf-q input:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .rf-q input:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .rf-q .clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border:none; border-radius:8px; background:none; color:var(--n400); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .rf-q .clr:hover{ background:var(--n100); color:var(--n900); }
+  .rf-sel{ height:42px; padding:0 10px 0 13px; display:inline-flex; align-items:center; gap:8px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n900); font-size:14px; font-weight:500; cursor:pointer; white-space:nowrap; transition:box-shadow .15s, background .15s; }
+  .rf-sel small{ color:var(--n500); font-size:13.5px; font-weight:500; }
+  .rf-sel > i{ font-size:18px; color:var(--n400); transition:transform .2s; }
+  .rf-sel:hover{ box-shadow:inset 0 0 0 1px var(--n300); background:var(--n50); }
+  .rf-sel[aria-expanded="true"]{ box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .rf-sel[aria-expanded="true"] > i{ transform:rotate(180deg); }
+  .rf-sel.set{ box-shadow:inset 0 0 0 1px var(--b300); background:var(--b50); color:var(--b800); }
+  .rf-bar .rp-menu{ left:0; right:auto; min-width:260px; }
 
-  @media (max-width:1024px){
-    .rf-lay{ grid-template-columns:minmax(0,1fr); gap:20px; }
-    .rf-side{ position:static; }
+  /* таблица */
+  .jr-tbl{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:14px; }
+  .jr-tbl th{ position:sticky; top:72px; z-index:2; height:44px; padding:6px 10px; text-align:left; font-size:12.5px; line-height:16px; font-weight:600; color:var(--n500); background:var(--n50); border-bottom:1px solid var(--n200); vertical-align:middle; }
+  .jr-tbl td{ padding:12px 10px; border-bottom:1px solid var(--n100); vertical-align:middle; color:var(--n700); line-height:1.35; }
+  .jr-tbl th:first-child, .jr-tbl td:first-child{ padding-left:clamp(16px,1.4vw,24px); }
+  .jr-tbl th:last-child, .jr-tbl td:last-child{ padding-right:clamp(16px,1.4vw,24px); text-align:right; }
+  .jr-tbl .c-f{ width:clamp(118px,8vw,150px); } .jr-tbl .c-st{ width:clamp(290px,22vw,400px); } .jr-tbl .c-rt{ width:224px; }
+  .jr-tbl .c-dt{ width:112px; } .jr-tbl .c-act{ width:158px; }
+  .jr-row{ transition:background .12s; cursor:pointer; }
+  .jr-row:hover{ background:var(--n50); }
+  .jr-row.open{ background:color-mix(in srgb, var(--b50) 55%, #fff); }
+  .jr-row.open td{ border-bottom-color:transparent; }
+  .jr-idx{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:7px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13.5px; font-weight:600; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .jr-y{ display:block; margin-top:5px; font-size:13px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .jr-org{ display:block; font-weight:600; color:var(--n900); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .jr-type{ display:inline-flex; align-items:center; gap:5px; margin-top:3px; font-size:13px; font-weight:500; color:var(--n600, var(--n500)); }
+  .jr-type i{ font-size:15px; color:var(--n400); }
+  .jr-nm{ display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; margin-top:2px; font-size:13px; color:var(--n500); }
+  mark{ background:color-mix(in srgb, var(--bacc) 32%, transparent); color:inherit; border-radius:3px; padding:0 1px; }
+  .jr-sts{ display:flex; flex-wrap:wrap; gap:4px 5px; }
+  .jr-sts .rp-st{ height:auto; min-height:24px; padding:3px 8px 3px 6px; font-size:12.5px; line-height:16px; max-width:100%; }
+  @media (max-width:1180px){ .jr-sts .rp-st{ white-space:normal; } }
+  .jr-dt{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .jr-act{ display:inline-flex; align-items:center; gap:6px; }
+  .jr-xp{ width:36px; height:36px; flex:0 0 auto; border:none; border-radius:9px; background:none; color:var(--n500); font-size:20px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
+  .jr-xp:hover{ background:var(--n100); color:var(--n900); }
+  .jr-xp i{ transition:transform .18s; }
+  .jr-xp[aria-expanded="true"] i{ transform:rotate(180deg); }
+  /* раскрытие: таблицы отчёта МО или состав свода */
+  .jr-sub td{ padding-top:0; background:color-mix(in srgb, var(--b50) 55%, #fff); }
+  .jr-sub td:last-child{ text-align:left; }
+  .jr-in{ margin-left:calc(clamp(118px,8vw,150px) - 10px); border:1px solid var(--n200); border-radius:12px; background:#fff; overflow:hidden; }
+  .jr-it{ display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; align-items:center; gap:6px 16px; min-height:48px; padding:7px 8px 7px 14px; border-bottom:1px solid var(--n100); }
+  .jr-it:last-child{ border-bottom:none; }
+  .jr-it-m{ min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.35; font-weight:500; color:var(--n900); }
+  .jr-it-m small{ margin-right:8px; font-size:13px; font-weight:600; color:var(--n500); }
+  .jr-it-s{ font-size:13px; color:var(--n500); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .jr-it .rp-st{ height:24px; font-size:12.5px; padding:0 8px 0 6px; }
+  .jr-ns{ display:flex; gap:8px; padding:10px 14px; background:var(--rp-y50); color:var(--rp-y900); font-size:13.5px; line-height:1.4; font-weight:500; }
+  .jr-ns i{ font-size:16px; line-height:19px; color:var(--rp-y700); }
+  .jr-none{ padding:12px 14px; font-size:13.5px; color:var(--n500); }
+
+  /* скелетон */
+  .jr-sk{ display:grid; grid-template-columns:clamp(118px,8vw,150px) minmax(0,1fr) clamp(290px,22vw,400px) 224px 112px 158px; align-items:center; gap:0 20px; height:72px; padding:0 clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n100); }
+  .jr-sk:last-child{ border-bottom:none; }
+
+  /* пагинация */
+  .rf-pgr{ display:flex; align-items:center; justify-content:space-between; gap:12px 16px; flex-wrap:wrap; padding:14px clamp(16px,1.4vw,24px); border-top:1px solid var(--n200); }
+  .rf-rng{ font-size:14px; line-height:20px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .rf-pgs{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .pg{ min-width:32px; height:32px; padding:0 8px; border:1px solid var(--n200); border-radius:8px; background:#fff; color:var(--n500); font-size:14px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums; transition:background .15s, color .15s, border-color .15s; }
+  .pg i{ font-size:18px; }
+  .pg:hover{ background:var(--n100); color:var(--n900); }
+  .pg:disabled{ color:var(--n300); background:#fff; cursor:not-allowed; }
+  .pg[aria-current="page"]{ background:var(--b50); color:var(--b700); border-color:var(--b200); }
+
+  @media (max-width:1180px){
+    .jr-tbl th{ position:static; }
+    .jr-tbl .c-dt{ display:none; }
+    .jr-sk{ grid-template-columns:120px minmax(0,1fr) 200px 224px 140px; } .jr-sk .c-dt{ display:none; }
+  }
+  @media (max-width:900px){
+    .jr-tbl, .jr-tbl tbody, .jr-tbl tr, .jr-tbl td{ display:block; width:auto; }
+    .jr-tbl thead{ display:none; }
+    .jr-row{ display:grid !important; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:14px 16px; border-bottom:1px solid var(--n100); }
+    .jr-row.open{ border-bottom-color:transparent; }
+    .jr-tbl td, .jr-tbl td:first-child, .jr-tbl td:last-child{ padding:0; border:none; text-align:left; }
+    .jr-row td.c-f{ grid-column:1; } .jr-row td.c-act{ grid-column:2; grid-row:1; text-align:right; }
+    .jr-row td.c-z, .jr-row td.c-st, .jr-row td.c-rt{ grid-column:1 / -1; }
+    .jr-row td.c-dt{ display:none; }
+    .jr-y{ display:inline; margin:0 0 0 8px; }
+    .jr-org{ white-space:normal; overflow:visible; }
+    .jr-sub td{ padding:0 16px 14px !important; }
+    .jr-in{ margin-left:0; }
+    .jr-it{ grid-template-columns:minmax(0,1fr) auto; }
+    .jr-it-s.dt{ display:none; }
+    .jr-sk{ grid-template-columns:90px minmax(0,1fr); } .jr-sk .c-st, .jr-sk .c-rt, .jr-sk .c-act, .jr-sk .c-dt{ display:none; }
   }
   @media (max-width:640px){
-    .rf-stub{ min-height:280px; }
-    .rf-stub p{ font-size:16px; }
+    .rf-q{ max-width:none; flex-basis:100%; }
+    .rf-hero-r{ margin-left:0; width:100%; }
+    .rf-hero-r .rp-btn{ flex:1; }
+    .rf-ctx{ order:5; }
+    .jr-it{ grid-template-columns:minmax(0,1fr); }
+    .jr-it .rp-btn{ justify-self:start; }
   }
 </style>
 </helmet>
 
 <div class="rf">
   <dc-import name="HomeData" hint-size="0px,0px"></dc-import>
-  <dc-import name="OrgRepData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsSchema" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
   <div class="rf-top"><dc-import name="PortalHeader" look="light" section="reports" hint-size="100%,72px"></dc-import></div>
+  <dc-import name="RepTabs" active="journal" hint-size="100%,49px"></dc-import>
 
   <main class="rf-main">
     <div class="hm-wrap">
@@ -63,21 +168,179 @@
         <nav aria-label="Хлебные крошки">
           <ol class="rf-crumbs">
             <li><a href="{{ homeHref }}"><i class="ri-home-5-line" aria-hidden="true"></i>Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
-            <li><span aria-current="page">Отчётные формы</span></li>
+            <li><a href="Отчётные формы.dc.html">Отчётные формы</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><span aria-current="page">Журнал отчётных форм</span></li>
           </ol>
         </nav>
-      </div>
-
-      <div class="rf-lay">
-        <aside class="rf-side"><dc-import name="OrgReportsNav" active="journal" hint-size="300px,280px"></dc-import></aside>
-        <div>
-          <h1 class="rf-h1" id="rf-h1">Журнал отчётных форм</h1>
-          <section class="rf-stub" aria-labelledby="rf-h1">
-            <span class="rf-stub-ic" aria-hidden="true"><i class="ri-tools-line"></i></span>
-            <p role="status">Раздел находится в разработке</p>
-          </section>
+        <div class="rp-demo">
+          <button type="button" class="rp-demo-btn" onClick="{{ toggleDemo }}" aria-expanded="{{ demoOpen }}" aria-haspopup="menu" aria-label="Показ прототипа: роль и состояние" data-tip="Только для показа прототипа: роль из авторизации и состояния экрана"><i class="ri-slideshow-3-line"></i><span>Показ прототипа</span><i class="ri-arrow-down-s-line"></i></button>
+          <sc-if value="{{ demoOpenB }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-veil" onClick="{{ closeAll }}"></div>
+            <div class="rp-menu" role="menu">
+              <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="9">
+                <sc-if value="{{ o.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ o.label }}</div></sc-if>
+                <sc-if value="{{ o.isItem }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button></sc-if>
+              </sc-for>
+              <div class="rp-mlb">Состояние журнала</div>
+              <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
+                <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+              </sc-for>
+              <div class="rp-msep"></div>
+              <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
+            </div>
+          </sc-if>
         </div>
       </div>
+
+      <div class="rf-hero">
+        <span class="rf-hic" aria-hidden="true"><i class="ri-file-list-3-line"></i></span>
+        <h1 class="rf-h1">Журнал отчётных форм</h1>
+        <sc-if value="{{ showCnt }}" hint-placeholder-val="{{ true }}"><span class="rf-cnt" aria-label="{{ cntAria }}">{{ total }}</span></sc-if>
+        <sc-if value="{{ hasOrg }}" hint-placeholder-val="{{ true }}"><span class="rf-ctx" data-tip="{{ orgTip }}"><i class="ri-building-2-line" aria-hidden="true"></i>{{ roleOrg }}</span></sc-if>
+        <sc-if value="{{ isExec }}" hint-placeholder-val="{{ false }}">
+          <div class="rf-hero-r"><button type="button" class="rp-btn pri" onClick="{{ create }}" aria-haspopup="dialog"><i class="ri-add-line"></i>Создать отчёт</button></div>
+        </sc-if>
+      </div>
+
+      <sc-if value="{{ isMz }}" hint-placeholder-val="{{ false }}">
+        <section class="rf-reg">
+          <div class="rp-state" role="status">
+            <span class="ic"><i class="ri-lock-line"></i></span>
+            <h3>У Министерства здравоохранения журнала нет</h3>
+            <a class="rp-btn pri" href="Отчётные формы.dc.html"><i class="ri-dashboard-line"></i>Открыть рабочую страницу</a>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ notMz }}" hint-placeholder-val="{{ true }}">
+        <section class="rf-reg" aria-label="Журнал отчётных форм">
+          <div class="rf-bar">
+            <div class="rf-q">
+              <i class="ri-search-line" aria-hidden="true"></i>
+              <input type="search" value="{{ q }}" onChange="{{ onQ }}" placeholder="Поиск по индексу, наименованию, организации, типу" aria-label="Поиск по индексу, наименованию, организации и типу" autocomplete="off">
+              <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="clr" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-line"></i></button></sc-if>
+            </div>
+            <div class="rp-dd">
+              <button type="button" class="{{ stCls }}" onClick="{{ toggleSt }}" aria-expanded="{{ stOpen }}" aria-haspopup="listbox" aria-label="{{ stAria }}"><small>Стадия:</small>{{ stLabel }}<i class="ri-arrow-down-s-line"></i></button>
+              <sc-if value="{{ stOpenB }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-veil" onClick="{{ closeAll }}"></div>
+                <div class="rp-menu" role="listbox" aria-label="Стадия маршрута">
+                  <sc-for list="{{ stOpts }}" as="o" hint-placeholder-count="10">
+                    <button type="button" class="rp-mi" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+
+          <sc-if value="{{ loading }}" hint-placeholder-val="{{ true }}">
+            <div aria-busy="true" aria-label="Загрузка журнала">
+              <sc-for list="{{ skel }}" as="k" hint-placeholder-count="6">
+                <div class="jr-sk">
+                  <span><span class="rp-ln" style="width:76px;height:24px;border-radius:7px;"></span></span>
+                  <span><span class="rp-ln" style="{{ k.w }}"></span><span class="rp-ln" style="width:30%;margin-top:8px;"></span></span>
+                  <span class="c-st"><span class="rp-ln" style="width:70%;height:24px;border-radius:999px;"></span></span>
+                  <span class="c-rt"><span class="rp-ln" style="width:180px;height:10px;"></span></span>
+                  <span class="c-dt"><span class="rp-ln" style="width:76px;"></span></span>
+                  <span class="c-act"><span class="rp-ln" style="width:110px;height:36px;border-radius:9px;margin-left:auto;"></span></span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showError }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state err" role="alert">
+              <span class="ic"><i class="ri-cloud-off-line"></i></span>
+              <h3>Не удалось получить журнал</h3>
+              <p>Сервис отчётности не ответил. Повторите попытку</p>
+              <button type="button" class="rp-btn pri" onClick="{{ retry }}"><i class="ri-refresh-line"></i>Повторить</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showEmpty }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state" role="status">
+              <span class="ic"><i class="ri-file-list-3-line"></i></span>
+              <h3>{{ emptyText }}</h3>
+              <sc-if value="{{ isExec }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" onClick="{{ create }}" aria-haspopup="dialog"><i class="ri-add-line"></i>Создать отчёт</button></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showNone }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state" role="status">
+              <span class="ic"><i class="ri-file-search-line"></i></span>
+              <h3>Ничего не найдено</h3>
+              <button type="button" class="rp-btn sec" onClick="{{ resetFilter }}"><i class="ri-filter-off-line"></i>Сбросить фильтр</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showTable }}" hint-placeholder-val="{{ false }}">
+            <table class="jr-tbl">
+              <thead><tr>
+                <th class="c-f" scope="col">Форма</th>
+                <th class="c-z" scope="col">Заявка</th>
+                <th class="c-st" scope="col">Статус</th>
+                <th class="c-rt" scope="col">Маршрут</th>
+                <th class="c-dt" scope="col">Дата</th>
+                <th class="c-act" scope="col">Действие</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+                  <tr class="{{ r.cls }}" onClick="{{ r.toggle }}">
+                    <td class="c-f"><span class="jr-idx"><sc-for list="{{ r.idxP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span><span class="jr-y">{{ r.y }}</span></td>
+                    <td class="c-z">
+                      <span class="jr-org" title="{{ r.orgName }}"><sc-for list="{{ r.orgP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span>
+                      <span class="jr-type"><i class="{{ r.typeIc }}" aria-hidden="true"></i><sc-for list="{{ r.typeP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span>
+                      <span class="jr-nm" title="{{ r.formName }}"><sc-for list="{{ r.nmP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span>
+                    </td>
+                    <td class="c-st">
+                      <div class="jr-sts">
+                        <sc-for list="{{ r.sts }}" as="s" hint-placeholder-count="2">
+                          <span class="{{ s.cls }}" data-tip="{{ s.tip }}"><i class="{{ s.icon }}"></i>{{ s.label }}<sc-if value="{{ s.hasN }}" hint-placeholder-val="{{ false }}"><b>{{ s.n }}</b></sc-if></span>
+                        </sc-for>
+                      </div>
+                    </td>
+                    <td class="c-rt"><dc-import name="RepRoute" stage="{{ r.stage }}" back="{{ r.backS }}" now="{{ r.nowText }}" size="sm" hint-size="200px,40px"></dc-import></td>
+                    <td class="c-dt"><span class="jr-dt">{{ r.date }}</span></td>
+                    <td class="c-act">
+                      <span class="jr-act">
+                        <a class="rp-btn sec sm" href="{{ r.href }}" onClick="{{ r.stop }}" aria-label="{{ r.openAria }}">Открыть</a>
+                        <button type="button" class="jr-xp" onClick="{{ r.toggle }}" aria-expanded="{{ r.exp }}" aria-label="{{ r.xpAria }}" data-tip="{{ r.xpTip }}"><i class="ri-arrow-down-s-line"></i></button>
+                      </span>
+                    </td>
+                  </tr>
+                  <sc-if value="{{ r.isOpen }}" hint-placeholder-val="{{ false }}">
+                    <tr class="jr-sub"><td colspan="6">
+                      <div class="jr-in" role="region" aria-label="{{ r.subAria }}">
+                        <sc-for list="{{ r.kids }}" as="c" hint-placeholder-count="3">
+                          <div class="jr-it">
+                            <span class="jr-it-m" title="{{ c.title }}"><sc-if value="{{ c.hasCode }}" hint-placeholder-val="{{ false }}"><small>{{ c.code }}</small></sc-if>{{ c.main }}</span>
+                            <sc-if value="{{ c.hasSt }}" hint-placeholder-val="{{ false }}"><span class="{{ c.stCls }}"><i class="{{ c.stIc }}"></i>{{ c.stLb }}</span></sc-if>
+                            <sc-if value="{{ c.hasSub }}" hint-placeholder-val="{{ false }}"><span class="jr-it-s">{{ c.sub }}</span></sc-if>
+                            <span class="jr-it-s dt">{{ c.date }}</span>
+                            <sc-if value="{{ c.hasHref }}" hint-placeholder-val="{{ true }}"><a class="rp-btn ghost sm" href="{{ c.href }}">Открыть<i class="ri-arrow-right-s-line"></i></a></sc-if>
+                          </div>
+                        </sc-for>
+                        <sc-if value="{{ r.noKids }}" hint-placeholder-val="{{ false }}"><div class="jr-none">Состав свода пуст</div></sc-if>
+                        <sc-if value="{{ r.hasNs }}" hint-placeholder-val="{{ false }}"><div class="jr-ns"><i class="ri-error-warning-line" aria-hidden="true"></i><span>Не подали: {{ r.ns }}</span></div></sc-if>
+                      </div>
+                    </td></tr>
+                  </sc-if>
+                </sc-for>
+              </tbody>
+            </table>
+            <nav class="rf-pgr" aria-label="Страницы журнала">
+              <span class="rf-rng">{{ rangeText }}</span>
+              <sc-if value="{{ multiPage }}" hint-placeholder-val="{{ false }}">
+                <div class="rf-pgs">
+                  <button type="button" class="pg" onClick="{{ prev }}" disabled="{{ noPrev }}" aria-label="Предыдущая страница"><i class="ri-arrow-left-s-line"></i></button>
+                  <sc-for list="{{ pageBtns }}" as="p" hint-placeholder-count="3">
+                    <button type="button" class="pg" onClick="{{ p.go }}" disabled="{{ p.gap }}" aria-current="{{ p.cur }}" aria-label="{{ p.aria }}">{{ p.n }}</button>
+                  </sc-for>
+                  <button type="button" class="pg" onClick="{{ next }}" disabled="{{ noNext }}" aria-label="Следующая страница"><i class="ri-arrow-right-s-line"></i></button>
+                </div>
+              </sc-if>
+            </nav>
+          </sc-if>
+        </section>
+      </sc-if>
     </div>
   </main>
 
@@ -86,16 +349,116 @@
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const PER = 10;
+const STATES = [ { id:'ok', label:'Журнал с записями' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка получения журнала' }, { id:'empty', label:'Пустой журнал' } ];
+const TYPE_IC = { mo:'ri-hospital-line', svod:'ri-stack-line', rk:'ri-government-line' };
+// подсветка найденного: [{ t, hl, pl }]
+function parts(text, q){
+  text = String(text || ''); if(!q) return [{ t:text, hl:false, pl:true }];
+  const low = text.toLowerCase(), ql = q.toLowerCase(), out = []; let i = 0;
+  while(i < text.length){ const j = low.indexOf(ql, i); if(j < 0){ out.push({ t:text.slice(i), hl:false, pl:true }); break; } if(j > i) out.push({ t:text.slice(i, j), hl:false, pl:true }); out.push({ t:text.slice(j, j + q.length), hl:true, pl:false }); i = j + q.length; }
+  return out;
+}
 
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    // раздел первого руководителя: без входа — авторизация с возвратом, остальным — общий раздел «Отчётные формы»
     if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Журнал отчётных форм.dc.html')); } catch(e){} }
-    else if(!lsGet('mp-org-head')){ try { location.replace('Отчётные формы.dc.html'); } catch(e){} }
+    this.state = { tick:0, q:'', st:'', page:1, open:{}, demoOpen:false, stOpen:false, loading:true };
   }
+  componentDidMount(){
+    this._ch = () => this.setState(s => ({ tick:s.tick + 1 }));
+    this._rd = () => { this._ch(); this.boot(); };
+    window.addEventListener('mp-rep-change', this._ch);
+    window.addEventListener('mp-rep-created', this._ch);
+    window.addEventListener('mp-rep-done', this._ch);
+    if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
+    this._key = (e) => { if(e.key === 'Escape' && (this.state.demoOpen || this.state.stOpen)) this.setState({ demoOpen:false, stOpen:false }); };
+    window.addEventListener('keydown', this._key);
+  }
+  componentWillUnmount(){
+    clearTimeout(this._t);
+    ['mp-rep-change', 'mp-rep-created', 'mp-rep-done'].forEach(n => window.removeEventListener(n, this._ch));
+    window.removeEventListener('keydown', this._key);
+  }
+  boot(){ clearTimeout(this._t); this.setState({ loading:true }); this._t = setTimeout(() => this.setState({ loading:false }), 520); }
   renderVals(){
-    return { homeHref: lsGet('mp-home-page') || 'Главная H - Витрина.dc.html' };
+    const s = this.state, R = typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null;
+    const sc = R ? R.scn().journal : 'ok', role = R ? R.role() : 'exec', L = R ? R.level() : 'mo';
+    const isMz = !!R && L === 'mz', isExec = role === 'exec';
+    const loading = !isMz && (!R || s.loading || sc === 'loading'), error = !!R && !isMz && !s.loading && sc === 'error';
+    const all = R && !isMz && sc !== 'empty' && sc !== 'error' ? R.journal() : [];
+    const q = s.q.trim(), ql = q.toLowerCase();
+    const list = all.filter(r => {
+      if(ql && ![r.idx, r.formName, r.orgName, r.type].some(x => String(x || '').toLowerCase().includes(ql))) return false;
+      if(s.st === 'back') return !!r.back;
+      if(s.st !== '') return r.stage === Number(s.st);
+      return true;
+    });
+    const pages = Math.max(1, Math.ceil(list.length / PER)), page = Math.min(s.page, pages);
+    const toggle = (id) => this.setState(st => ({ open:{ ...st.open, [id]:!st.open[id] } }));
+    const rows = list.slice((page - 1) * PER, page * PER).map(r => {
+      const isOpen = !!s.open[r.id], mo = r.kind === 'mo';
+      const sts = (r.statuses || []).map(x => ({ cls:'rp-st ' + x.tone, icon:x.icon, label:x.label, n:x.n, hasN: mo && x.n > 0,
+        tip: mo ? `${x.label}: ${x.n} ${R.plural(x.n, 'таблица', 'таблицы', 'таблиц')}` : '' }));
+      if(r.old) sts.push({ cls:'rp-st ' + R.OLD.tone, icon:R.OLD.icon, label:R.OLD.label, n:0, hasN:false, tip:'Состав свода изменился: сформируйте его заново' });
+      const now = r.now || {};
+      const nowText = r.back ? r.backText : now.done ? now.text : now.who ? `Сейчас у: ${now.who}` : '';
+      const kids = (r.children || []).map(c => mo
+        ? { main:c.title || '', code:`Таблица ${c.code}`, hasCode:true, title:c.title || '', hasSt:true, stCls:'rp-st ' + c.tone, stIc:c.icon, stLb:c.label, hasSub:false, sub:'', date: c.at ? R.fmtDate(c.at) : '', href:c.href, hasHref:!!c.href }
+        : r.kind === 'svod'
+          ? { main:c.name, code:'', hasCode:false, title:c.name, hasSt:false, stCls:'', stIc:'', stLb:'', hasSub:true, sub:`${c.n} ${R.plural(c.n, 'таблица', 'таблицы', 'таблиц')}`, date: c.sentAt ? R.fmtDate(c.sentAt) : '', href:c.href, hasHref:!!c.href }
+          : { main:c.name, code:'', hasCode:false, title:c.name, hasSt:false, stCls:'', stIc:'', stLb:'', hasSub:true, sub:`версия ${c.ver}`, date:'', href:c.href, hasHref:!!c.href });
+      const ns = r.kind === 'svod' && r.notSent && r.notSent.length ? r.notSent.join(', ') : '';
+      return {
+        id:r.id, cls:'jr-row' + (isOpen ? ' open' : ''), isOpen, exp: isOpen ? 'true' : 'false',
+        y:r.y, orgName:r.orgName, formName:r.formName, typeIc:TYPE_IC[r.kind] || 'ri-file-line',
+        idxP:parts(r.idx, q), orgP:parts(r.orgName, q), typeP:parts(r.type, q), nmP:parts(r.formName, q),
+        sts, stage:String(r.stage), backS: r.back ? 'true' : 'false', nowText,
+        date: r.at ? R.fmtDate(r.at) : '—', href:r.href,
+        openAria:`Открыть: ${r.idx}, ${r.y}, ${r.orgName}`, xpAria: (isOpen ? 'Свернуть' : 'Раскрыть') + (mo ? ' таблицы отчёта' : ' состав свода'),
+        xpTip: mo ? 'Таблицы отчёта' : 'Состав свода', subAria: mo ? 'Таблицы отчёта' : 'Состав свода',
+        kids, noKids: !mo && !kids.length, hasNs:!!ns, ns,
+        toggle: (e) => { if(e && e.target && e.target.closest && e.target.closest('a')) return; if(e) e.stopPropagation(); toggle(r.id); },
+        stop: (e) => e.stopPropagation(),
+      };
+    });
+    const nums = [];
+    if(pages <= 7){ for(let i = 1; i <= pages; i++) nums.push(i); }
+    else { nums.push(1); const lo = Math.max(2, page - 1), hi = Math.min(pages - 1, page + 1); if(lo > 2) nums.push(0); for(let i = lo; i <= hi; i++) nums.push(i); if(hi < pages - 1) nums.push(0); nums.push(pages); }
+    const ROUTE = R ? R.ROUTE : [];
+    const ST_OPTS = [['', 'Все'], ...ROUTE.map((l, i) => [String(i), `${i + 1}. ${l}`]), ['back', 'Возвращено на доработку']];
+    const stOpt = ST_OPTS.find(o => o[0] === s.st), stLabel = stOpt ? (s.st === '' || s.st === 'back' ? stOpt[1] : ROUTE[Number(s.st)]) : 'Все';
+    const roleOrg = R ? R.ORGS[L].name : '';
+    const go = (p) => this.setState({ page:Math.max(1, Math.min(pages, p)), open:{} });
+    return {
+      homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
+      showCnt: !!R && !loading && !error && !isMz, total: all.length, cntAria: `Записей: ${all.length}`,
+      hasOrg: !!roleOrg, roleOrg, orgTip: R ? `${R.ROLE[role].label} · ${R.LEVEL[L].name}` : '',
+      isExec, isMz, notMz: !isMz,
+      create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{} })),
+      q: s.q, hasQ: !!s.q, onQ: (e) => this.setState({ q:e.target.value, page:1 }), clearQ: () => this.setState({ q:'', page:1 }),
+      stOpen: s.stOpen ? 'true' : 'false', stOpenB: s.stOpen, stLabel, stCls: 'rf-sel' + (s.st !== '' ? ' set' : ''), stAria: `Стадия: ${stLabel}`,
+      toggleSt: () => this.setState(st => ({ stOpen:!st.stOpen, demoOpen:false })),
+      stOpts: ST_OPTS.map(([id, label]) => ({ label, on: s.st === id ? 'true' : 'false', onClick:() => this.setState({ st:id, stOpen:false, page:1 }) })),
+      loading, showError: error,
+      showEmpty: !!R && !loading && !error && !isMz && all.length === 0, emptyText: isExec ? 'Отчётов пока нет' : 'Записей пока нет',
+      showNone: !!R && !loading && !error && all.length > 0 && list.length === 0,
+      showTable: !!R && !loading && !error && list.length > 0,
+      skel: Array.from({ length:6 }, (_, i) => ({ w:`width:${[62, 48, 74, 55, 68, 44][i]}%;` })),
+      rows,
+      rangeText: list.length ? `Показано ${(page - 1) * PER + 1}–${Math.min(page * PER, list.length)} из ${list.length}` : '',
+      multiPage: pages > 1, noPrev: page <= 1, noNext: page >= pages, prev: () => go(page - 1), next: () => go(page + 1),
+      pageBtns: nums.map(n => n === 0 ? { n:'…', cur:'false', aria:'', go:null, gap:true } : { n, cur: n === page ? 'page' : 'false', aria:`Страница ${n}`, go:() => go(n), gap:false }),
+      retry: () => { R.setScn({ journal:'ok' }); this.boot(); },
+      resetFilter: () => this.setState({ q:'', st:'', page:1 }),
+      demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
+      toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, stOpen:false })),
+      closeAll: () => this.setState({ demoOpen:false, stOpen:false }),
+      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, st:'', q:'', page:1, open:{} }); this.boot(); }) : [],
+      demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ journal:o.id }); this.setState({ demoOpen:false, page:1 }); this.boot(); } })),
+      resetData: () => { R.reset(); this.setState({ demoOpen:false, q:'', st:'', page:1, open:{} }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
+    };
   }
 }
 </script>
