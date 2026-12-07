@@ -214,5 +214,14 @@ await scenario('Главная J на телефоне 375 px — без гор�
 });
 
 await browser.close();
+
+// Классы без префикса у страницы и общего компонента (белая плашка в полях окна «Создать отчёт», 07.12.2026)
+{
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, [join(root, 'tools', 'class-conflicts.mjs')], { encoding: 'utf8' });
+  if (r.status === 0) console.log('✓ Конфликтов классов со стилями общих компонентов нет');
+  else { console.log((r.stdout || r.stderr).trim()); fails.push('конфликт классов со стилями общих компонентов (tools/class-conflicts.mjs)'); }
+}
+
 if (fails.length) { console.log('\nПроблемы:\n' + fails.map((f) => '• ' + f).join('\n')); process.exit(1); }
 console.log('\nВыгрузка работает: ошибок нет.');
