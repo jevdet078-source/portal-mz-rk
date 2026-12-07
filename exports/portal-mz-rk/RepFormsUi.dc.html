@@ -12,11 +12,12 @@
 <body>
 <!--
   Общие элементы раздела «Отчётные формы»: стили (кнопки rp-btn, статусы rp-st, окна rp-modal, меню rp-menu, скелетон, состояния),
-  уведомления и окно «Создать отчёт» (ПЗ 3.7). Подключается на страницах раздела после RepFormsData:
+  уведомления и окно «Создать отчёт» (ПЗ 3.7, порядок полей — по прототипу аналитика 07.12.2026). Подключается на страницах раздела после RepFormsData:
     <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
   События window:
     mp-rep-toast  { text, tone: ok | err | info }       — уведомление внизу экрана, исчезает через 4 с;
-    mp-rep-create { form?, year? }                      — окно «Создать отчёт» (исполнитель); без form — поиск и выбор формы каталога, после «Создать» — паспорт;
+    mp-rep-create { form?, year?, table? }              — окно «Создать отчёт» (исполнитель): Год → Форма → Таблица → Период (по периодичности формы) + организация,
+                                                          район и область из профиля; без form — выбор формы каталога с поиском; после «Создать» — таблица (форма без таблиц — паспорт);
     mp-rep-created { form, year }                       — отчёт создан (страница обновляет данные);
     mp-rep-open   { form, year }                        — «Открыть существующий» (страница переходит к отчёту за год).
     mp-rep-act    { kind, ref, key }                    — действие маршрута (ПЗ 9): окно подтверждения из mpRep.actions(kind, ref) → mpRep.run;
@@ -157,33 +158,55 @@
   .rp-demo .rp-menu{ width:320px; max-height:min(620px,78vh); overflow-y:auto; scrollbar-width:thin; }
   .rp-demo .rp-mi{ min-height:36px; padding:7px 10px; }
 
-  /* окно «Создать отчёт»: поиск и список форм каталога (ПЗ 07.12.2026, п. 7.3) */
-  .rp-cr-q{ position:relative; }
-  .rp-cr-q > i{ position:absolute; left:13px; top:50%; transform:translateY(-50%); font-size:18px; color:var(--n400); pointer-events:none; }
-  .rp-cr-q input{ width:100%; height:42px; padding:0 14px 0 40px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font:500 14.5px/1 'Inter',sans-serif; color:var(--n900); transition:box-shadow .15s; }
-  .rp-cr-q input::placeholder{ color:var(--n400); font-weight:400; }
-  .rp-cr-q input:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
-  .rp-cr-q input:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
-  .rp-cr-ls{ max-height:min(300px,36vh); overflow-y:auto; margin-top:8px; padding:4px; border:1px solid var(--n200); border-radius:12px; scrollbar-width:thin; }
-  .rp-cr-it{ width:100%; display:grid; grid-template-columns:120px minmax(0,1fr) auto; align-items:center; gap:4px 12px; min-height:52px; padding:7px 10px; border:none; border-radius:9px; background:none; text-align:left; font:inherit; color:var(--n700); cursor:pointer; transition:background .12s; }
-  .rp-cr-it + .rp-cr-it{ margin-top:2px; }
-  .rp-cr-it:hover{ background:var(--n50); }
-  .rp-cr-it:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
-  .rp-cr-it[aria-checked="true"]{ background:var(--b50); box-shadow:inset 0 0 0 1.5px var(--b400); }
-  .rp-cr-idx{ justify-self:start; display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:7px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13px; font-weight:600; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-  .rp-cr-nm{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.35; font-weight:500; color:var(--n900); }
-  .rp-cr-mt{ display:block; margin-top:2px; font-size:12.5px; line-height:16px; color:var(--n500); }
-  .rp-cr-ck{ font-size:20px; color:var(--b600); visibility:hidden; }
-  .rp-cr-it[aria-checked="true"] .rp-cr-ck{ visibility:visible; }
-  .rp-cr-it[aria-disabled="true"]{ cursor:not-allowed; background:none; }
-  .rp-cr-it[aria-disabled="true"] .rp-cr-idx{ background:var(--n100); color:var(--n400); box-shadow:inset 0 0 0 1px var(--n200); }
-  .rp-cr-it[aria-disabled="true"] .rp-cr-nm{ color:var(--n400); }
-  .rp-cr-it[aria-disabled="true"] .rp-cr-mt{ color:var(--n400); }
-  .rp-cr-na{ display:inline-flex; align-items:center; gap:4px; font-size:12.5px; font-weight:500; color:var(--n500); white-space:nowrap; }
-  .rp-cr-na i{ font-size:15px; }
-  .rp-cr-none{ padding:20px 12px; text-align:center; font-size:14px; color:var(--n500); }
+  /* окно «Создать отчёт»: Год → Форма → Таблица → Период + организация из профиля (прототип аналитика, замечание 07.12.2026).
+     Поля-выпадашки — как в «Администрировании отчётности» (ad-sel / ad-menu); тело окна не обрезает списки */
+  .rp-modal.cr .rp-m-bd{ overflow:visible; }
+  .rp-cf{ position:relative; min-width:0; }
+  .rp-sel{ width:100%; min-height:44px; padding:6px 10px 6px 14px; display:flex; align-items:center; gap:8px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n900); font:500 14.5px/1.35 'Inter',sans-serif; text-align:left; cursor:pointer; transition:box-shadow .15s, background .15s; }
+  .rp-sel .vl{ flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+  .rp-sel .tx{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rp-sel .ph{ flex:1; color:var(--n400); font-weight:400; }
+  .rp-sel .ar{ flex:0 0 auto; margin-left:auto; font-size:19px; color:var(--n400); transition:transform .2s; }
+  .rp-sel:hover{ box-shadow:inset 0 0 0 1px var(--n300); background:var(--n50); }
+  .rp-sel:focus-visible{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .rp-sel[aria-expanded="true"]{ box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); background:#fff; }
+  .rp-sel[aria-expanded="true"] .ar{ transform:rotate(180deg); color:var(--b600); }
+  .rp-sel[aria-disabled="true"]{ background:var(--n50); box-shadow:inset 0 0 0 1px var(--n200); cursor:not-allowed; }
+  .rp-sel[aria-disabled="true"] .ph, .rp-sel[aria-disabled="true"] .ar{ color:var(--n300); }
+  .rp-cf .ix, .rp-opt .ix{ flex:0 0 auto; display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:7px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13px; font-weight:600; white-space:nowrap; }
+  .rp-cf .cd, .rp-opt .cd{ flex:0 0 auto; min-width:40px; font-weight:600; color:var(--n900); font-variant-numeric:tabular-nums; }
+  .rp-ddm{ position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:60; max-height:min(320px,42vh); overflow-y:auto; padding:6px; border-radius:14px; background:#fff; box-shadow:0 0 0 1px rgba(10,13,20,.06), 0 20px 40px -16px rgba(10,13,20,.28); animation:rp-drop .16s ease; scrollbar-width:thin; }
+  .rp-ms{ position:sticky; top:-6px; z-index:1; margin:-6px -6px 6px; padding:6px; background:#fff; border-bottom:1px solid var(--n100); }
+  .rp-ms i{ position:absolute; left:17px; top:50%; transform:translateY(-50%); font-size:17px; color:var(--n400); pointer-events:none; }
+  .rp-ms input{ width:100%; height:38px; padding:0 12px 0 34px; border:none; border-radius:9px; background:var(--n100); font:500 14px/1 'Inter',sans-serif; color:var(--n900); }
+  .rp-ms input::placeholder{ color:var(--n400); font-weight:400; }
+  .rp-ms input:focus{ outline:none; background:#fff; box-shadow:inset 0 0 0 1px var(--b400), 0 0 0 3px color-mix(in srgb, var(--b400) 20%, transparent); }
+  .rp-opt{ width:100%; display:flex; align-items:center; gap:10px; min-height:40px; padding:8px 10px; border:none; border-radius:9px; background:none; text-align:left; font:500 14px/1.35 'Inter',sans-serif; color:var(--n700); cursor:pointer; }
+  .rp-opt + .rp-opt{ margin-top:2px; }
+  .rp-opt .tx{ flex:1; min-width:0; }
+  .rp-opt .nm{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:var(--n900); }
+  .rp-opt small{ display:block; margin-top:2px; font-size:12.5px; line-height:16px; font-weight:500; color:var(--n500); }
+  .rp-opt.fo .ix{ width:118px; justify-content:center; }
+  .rp-opt .ck{ flex:0 0 auto; font-size:18px; color:var(--b600); visibility:hidden; }
+  .rp-opt .rp-ost i{ margin-right:4px; font-size:14px; line-height:1; vertical-align:-2px; color:var(--n400); }
+  .rp-opt .rp-ost.blue i{ color:var(--b600); } .rp-opt .rp-ost.yellow i{ color:var(--rp-y700); } .rp-opt .rp-ost.green i{ color:var(--rp-g700); }
+  .rp-opt:hover, .rp-opt:focus-visible{ background:var(--n100); outline:none; }
+  .rp-opt:focus-visible{ box-shadow:inset 0 0 0 1.5px var(--b400); }
+  .rp-opt[aria-selected="true"]{ background:var(--b50); }
+  .rp-opt[aria-selected="true"] .nm{ color:var(--b800); font-weight:600; }
+  .rp-opt[aria-selected="true"] .ck{ visibility:visible; }
+  .rp-opt[aria-disabled="true"]{ cursor:not-allowed; background:none; }
+  .rp-opt[aria-disabled="true"] .ix{ background:var(--n100); color:var(--n400); box-shadow:inset 0 0 0 1px var(--n200); }
+  .rp-opt[aria-disabled="true"] .nm, .rp-opt[aria-disabled="true"] small{ color:var(--n400); }
+  .rp-opt .na{ flex:0 0 auto; display:inline-flex; align-items:center; gap:4px; font-size:12.5px; font-weight:500; color:var(--n500); white-space:nowrap; }
+  .rp-opt .na i{ font-size:15px; }
+  .rp-none{ padding:16px 10px; text-align:center; font-size:14px; color:var(--n500); }
+  .rp-prof{ position:relative; margin:2px 0 0; padding:12px 40px 12px 16px; display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 20px; border-radius:12px; background:var(--n50); box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; line-height:1.4; }
+  .rp-prof dt{ color:var(--n500); white-space:nowrap; }
+  .rp-prof dd{ margin:0; font-weight:600; color:var(--n900); overflow-wrap:anywhere; }
+  .rp-prof > i{ position:absolute; top:11px; right:12px; font-size:18px; color:var(--n400); cursor:help; }
   .rp-m-ft .rp-btn.pri[aria-disabled="true"]{ cursor:not-allowed; }
-  @media (max-width:560px){ .rp-cr-it{ grid-template-columns:minmax(0,1fr) auto; } .rp-cr-it .rp-cr-idx{ grid-column:1; } .rp-cr-it > span:nth-child(2){ grid-column:1 / -1; grid-row:2; } }
+  @media (max-width:560px){ .rp-opt.fo{ flex-wrap:wrap; } .rp-opt.fo .ix{ width:auto; } .rp-opt.fo .tx{ flex-basis:100%; order:3; } .rp-prof{ grid-template-columns:minmax(0,1fr); gap:2px; } .rp-prof dd + dt{ margin-top:6px; } }
 
   @media (prefers-reduced-motion:reduce){ .rp-modal, .rp-ov, .rp-menu, .rp-toast{ animation:none !important; } }
   @media (max-width:560px){
@@ -207,37 +230,89 @@
         </div>
         <div class="rp-m-bd">
           <div class="rp-fl">
-            <sc-if value="{{ pick }}" hint-placeholder-val="{{ true }}">
-              <div class="rp-f">
-                <span class="lb" id="rp-cr-f">Форма</span>
-                <div class="rp-cr-q"><i class="ri-search-line" aria-hidden="true"></i><input type="search" ref="{{ qRef }}" value="{{ q }}" onChange="{{ onQ }}" placeholder="Поиск по индексу и наименованию" aria-label="Поиск формы по индексу и наименованию" autocomplete="off"></div>
-                <div class="rp-cr-ls" role="radiogroup" aria-labelledby="rp-cr-f">
-                  <sc-for list="{{ forms }}" as="o" hint-placeholder-count="6">
-                    <button type="button" class="rp-cr-it" role="radio" aria-checked="{{ o.on }}" aria-disabled="{{ o.dis }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}">
-                      <span class="rp-cr-idx">{{ o.idx }}</span>
-                      <span><span class="rp-cr-nm">{{ o.name }}</span><span class="rp-cr-mt">{{ o.meta }}</span></span>
-                      <sc-if value="{{ o.off }}" hint-placeholder-val="{{ false }}"><span class="rp-cr-na"><i class="ri-lock-line" aria-hidden="true"></i>Недоступна</span></sc-if>
-                      <sc-if value="{{ o.av }}" hint-placeholder-val="{{ true }}"><i class="ri-checkbox-circle-fill rp-cr-ck" aria-hidden="true"></i></sc-if>
-                    </button>
-                  </sc-for>
-                  <sc-if value="{{ noForms }}" hint-placeholder-val="{{ false }}"><div class="rp-cr-none">Ничего не найдено</div></sc-if>
-                </div>
-              </div>
-            </sc-if>
-            <sc-if value="{{ fixed }}" hint-placeholder-val="{{ false }}">
-              <div class="rp-f"><span class="lb">Форма</span><div class="ro" aria-readonly="true"><small>{{ fIdx }}</small>{{ fName }}</div></div>
-            </sc-if>
-            <div class="rp-f"><span class="lb">Организация</span><div class="ro" aria-readonly="true">{{ org }}</div></div>
             <div class="rp-f">
-              <span class="lb" id="rp-cr-y">Отчётный год</span>
+              <span class="lb" id="rp-cr-y">Год</span>
               <div class="rp-seg" role="radiogroup" aria-labelledby="rp-cr-y">
                 <sc-for list="{{ years }}" as="y" hint-placeholder-count="3">
                   <button type="button" role="radio" aria-checked="{{ y.on }}" onClick="{{ y.onClick }}">{{ y.y }}</button>
                 </sc-for>
               </div>
             </div>
+            <sc-if value="{{ pick }}" hint-placeholder-val="{{ true }}">
+              <div class="rp-f rp-cf">
+                <span class="lb" id="rp-cr-f">Форма</span>
+                <button type="button" class="rp-sel" id="rp-cr-fb" onClick="{{ toggleForm }}" aria-haspopup="listbox" aria-expanded="{{ formOpen }}" aria-labelledby="rp-cr-f rp-cr-fb">
+                  <sc-if value="{{ hasForm }}" hint-placeholder-val="{{ false }}"><span class="vl"><span class="ix">{{ fIdx }}</span><span class="tx">{{ fName }}</span></span></sc-if>
+                  <sc-if value="{{ noFormSel }}" hint-placeholder-val="{{ true }}"><span class="ph">Выберите форму</span></sc-if>
+                  <i class="ri-arrow-down-s-line ar" aria-hidden="true"></i>
+                </button>
+                <sc-if value="{{ formShow }}" hint-placeholder-val="{{ false }}">
+                  <div class="rp-veil" onClick="{{ closeDd }}"></div>
+                  <div class="rp-ddm" role="listbox" aria-labelledby="rp-cr-f">
+                    <div class="rp-ms"><i class="ri-search-line" aria-hidden="true"></i><input type="search" ref="{{ qRef }}" value="{{ q }}" onChange="{{ onQ }}" placeholder="Поиск по индексу и наименованию" aria-label="Поиск формы по индексу и наименованию" autocomplete="off" spellcheck="false"></div>
+                    <sc-for list="{{ forms }}" as="o" hint-placeholder-count="6">
+                      <button type="button" class="rp-opt fo" role="option" aria-selected="{{ o.on }}" aria-disabled="{{ o.dis }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}">
+                        <span class="ix">{{ o.idx }}</span>
+                        <span class="tx"><span class="nm">{{ o.name }}</span><small>{{ o.meta }}</small></span>
+                        <sc-if value="{{ o.off }}" hint-placeholder-val="{{ false }}"><span class="na"><i class="ri-lock-line" aria-hidden="true"></i>Недоступна</span></sc-if>
+                        <sc-if value="{{ o.av }}" hint-placeholder-val="{{ true }}"><i class="ri-check-line ck" aria-hidden="true"></i></sc-if>
+                      </button>
+                    </sc-for>
+                    <sc-if value="{{ noForms }}" hint-placeholder-val="{{ false }}"><div class="rp-none" role="status">Ничего не найдено</div></sc-if>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-if>
+            <sc-if value="{{ fixed }}" hint-placeholder-val="{{ false }}">
+              <div class="rp-f"><span class="lb">Форма</span><div class="ro" aria-readonly="true"><small>{{ fIdx }}</small>{{ fName }}</div></div>
+            </sc-if>
+            <div class="rp-f rp-cf">
+              <span class="lb" id="rp-cr-tl">Таблица</span>
+              <button type="button" class="rp-sel" id="rp-cr-tb" onClick="{{ toggleTable }}" aria-haspopup="listbox" aria-expanded="{{ tableOpen }}" aria-disabled="{{ tDis }}" aria-labelledby="rp-cr-tl rp-cr-tb" data-tip="{{ tTip }}">
+                <sc-if value="{{ hasTable }}" hint-placeholder-val="{{ false }}"><span class="vl"><span class="cd">{{ tCode }}</span><span class="tx">{{ tTitle }}</span></span></sc-if>
+                <sc-if value="{{ noTableSel }}" hint-placeholder-val="{{ true }}"><span class="ph">{{ tPh }}</span></sc-if>
+                <i class="ri-arrow-down-s-line ar" aria-hidden="true"></i>
+              </button>
+              <sc-if value="{{ tableShow }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-veil" onClick="{{ closeDd }}"></div>
+                <div class="rp-ddm" role="listbox" aria-labelledby="rp-cr-tl">
+                  <sc-for list="{{ tableOpts }}" as="o" hint-placeholder-count="4">
+                    <button type="button" class="rp-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}">
+                      <span class="cd">{{ o.code }}</span>
+                      <span class="tx"><span class="nm">{{ o.title }}</span><sc-if value="{{ o.made }}" hint-placeholder-val="{{ false }}"><small class="{{ o.stCls }}"><i class="{{ o.stIc }}" aria-hidden="true"></i>{{ o.stLb }}</small></sc-if></span>
+                      <i class="ri-check-line ck" aria-hidden="true"></i>
+                    </button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <div class="rp-f rp-cf">
+              <span class="lb" id="rp-cr-pl">Период</span>
+              <sc-if value="{{ perOne }}" hint-placeholder-val="{{ false }}"><div class="ro" aria-readonly="true" aria-labelledby="rp-cr-pl">{{ perLabel }}</div></sc-if>
+              <sc-if value="{{ perMany }}" hint-placeholder-val="{{ true }}">
+              <button type="button" class="rp-sel" id="rp-cr-pb" onClick="{{ togglePer }}" aria-haspopup="listbox" aria-expanded="{{ perOpen }}" aria-disabled="{{ pDis }}" aria-labelledby="rp-cr-pl rp-cr-pb" data-tip="{{ pTip }}">
+                <sc-if value="{{ hasPer }}" hint-placeholder-val="{{ false }}"><span class="vl"><span class="tx">{{ perLabel }}</span></span></sc-if>
+                <sc-if value="{{ noPerSel }}" hint-placeholder-val="{{ true }}"><span class="ph">Выберите период</span></sc-if>
+                <i class="ri-arrow-down-s-line ar" aria-hidden="true"></i>
+              </button>
+              </sc-if>
+              <sc-if value="{{ perShow }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-veil" onClick="{{ closeDd }}"></div>
+                <div class="rp-ddm" role="listbox" aria-labelledby="rp-cr-pl">
+                  <sc-for list="{{ perOpts }}" as="o" hint-placeholder-count="4">
+                    <button type="button" class="rp-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span class="tx"><span class="nm">{{ o.label }}</span></span><i class="ri-check-line ck" aria-hidden="true"></i></button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <dl class="rp-prof" aria-label="Отчитывающаяся организация из профиля пользователя">
+              <i class="ri-information-line" aria-hidden="true" data-tip="Организация, район и область заполнены из профиля пользователя"></i>
+              <dt>Отчитывающаяся организация</dt><dd>{{ org }}</dd>
+              <dt>Район</dt><dd>{{ district }}</dd>
+              <dt>Область</dt><dd>{{ region }}</dd>
+            </dl>
             <sc-if value="{{ exists }}" hint-placeholder-val="{{ false }}">
-              <div class="rp-note info" role="status"><i class="ri-information-line"></i><span>Отчёт за {{ year }} год уже создан</span></div>
+              <div class="rp-note info" role="status"><i class="ri-information-line"></i><span>{{ existsText }}</span></div>
             </sc-if>
           </div>
         </div>
@@ -246,8 +321,11 @@
           <sc-if value="{{ exists }}" hint-placeholder-val="{{ false }}">
             <button type="button" class="rp-btn pri" onClick="{{ openExisting }}"><i class="ri-arrow-right-line"></i>Открыть существующий</button>
           </sc-if>
+          <sc-if value="{{ passOnly }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="rp-btn pri" onClick="{{ openPass }}"><i class="ri-arrow-right-line"></i>Открыть паспорт</button>
+          </sc-if>
           <sc-if value="{{ fresh }}" hint-placeholder-val="{{ true }}">
-            <button type="button" class="rp-btn pri" onClick="{{ create }}" aria-disabled="{{ noForm }}" data-tip="{{ createTip }}"><i class="ri-add-line"></i>Создать</button>
+            <button type="button" class="rp-btn pri" onClick="{{ create }}" aria-disabled="{{ createOff }}" data-tip="{{ createTip }}"><i class="ri-add-line"></i>Создать</button>
           </sc-if>
         </div>
       </div>
@@ -298,7 +376,7 @@
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    this.state = { open:false, form:'', pick:false, q:'', year:2026, toast:'', tone:'ok', act:null, aErr:'' };
+    this.state = { open:false, form:'', pick:false, q:'', year:2026, table:'', per:'', dd:null, toast:'', tone:'ok', act:null, aErr:'' };
     this.aBoxRef = React.createRef(); this.aCancelRef = React.createRef(); this.aTaRef = React.createRef();
     this.boxRef = React.createRef(); this.cancelRef = React.createRef(); this.qRef = React.createRef();
   }
@@ -306,10 +384,12 @@ class Component extends DCLogic {
     this._toast = (e) => this.say((e.detail || {}).text, (e.detail || {}).tone);
     this._create = (e) => { const d = e.detail || {}; const R = window.mpRep; if(!R) return;
       this._back = document.activeElement;
-      // без формы — выбор формы из каталога (журнал, 7.3); с формой — форма задана (паспорт)
-      const y = d.year || R.YEAR, pick = !d.form;
-      this.setState({ open:true, form:d.form || '', pick, q:'', year:y });
-      setTimeout(() => { const c = pick ? this.qRef.current : this.cancelRef.current; if(c) c.focus(); }, 30);
+      // без формы — выбор формы из каталога (журнал); с формой — форма задана (паспорт, таблица); table — таблица уже выбрана
+      const y = d.year || R.YEAR, pick = !d.form, ps = d.form ? R.periods(d.form) : [];
+      this.setState({ open:true, form:d.form || '', pick, q:'', year:y, table:d.table || '', per: ps.length === 1 ? ps[0].id : '', dd:null });
+      setTimeout(() => { const box = this.boxRef.current; if(!box) return;
+        const c = pick ? box.querySelector('#rp-cr-fb') : !d.table && R.tables(d.form).length ? box.querySelector('#rp-cr-tb') : box.querySelector('.rp-m-ft .rp-btn.pri');
+        if(c) c.focus(); }, 30);
     };
     // действие маршрута: окно по матрице прав (mpRep.actions) или сразу, если окна нет
     this._act = (e) => { const d = e.detail || {}, R = window.mpRep; if(!R) return;
@@ -329,6 +409,16 @@ class Component extends DCLogic {
         return;
       }
       if(!this.state.open) return;
+      // открытый список поля: Esc закрывает только его, стрелки ходят по вариантам
+      if(this.state.dd){
+        if(e.key === 'Escape'){ e.preventDefault(); this.ddClose(true); return; }
+        if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+          const box = this.boxRef.current, m = box && box.querySelector('.rp-ddm'); if(!m) return; e.preventDefault();
+          const opts = Array.from(m.querySelectorAll('.rp-opt:not([aria-disabled="true"])')); if(!opts.length) return;
+          const i = opts.indexOf(document.activeElement), d = e.key === 'ArrowDown' ? 1 : -1;
+          opts[i < 0 ? (d > 0 ? 0 : opts.length - 1) : (i + d + opts.length) % opts.length].focus(); return;
+        }
+      }
       if(e.key === 'Escape'){ e.preventDefault(); this.close(); return; }
       if(e.key === 'Tab'){
         const box = this.boxRef.current; if(!box) return;
@@ -363,34 +453,67 @@ class Component extends DCLogic {
     if(!res.ok && d.a.dlg.reason){ this.setState({ aErr:res.err }); return; }
     this.aClose(); this.done(d, res);
   }
-  close(){ this.setState({ open:false }); const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 10); }
+  // списки полей окна «Создать отчёт»: открыть (фокус — в поиск или на выбранный вариант), закрыть (фокус — на поле)
+  ddOpen(k){ this.setState({ dd:k, q:'' }); setTimeout(() => { const box = this.boxRef.current, m = box && box.querySelector('.rp-ddm'); if(!m) return;
+    const c = m.querySelector('input') || m.querySelector('.rp-opt[aria-selected="true"]') || m.querySelector('.rp-opt:not([aria-disabled="true"])'); if(c) c.focus(); }, 20); }
+  ddClose(back){ const k = this.state.dd; this.setState({ dd:null, q:'' }); if(!back) return;
+    setTimeout(() => { const box = this.boxRef.current, t = box && box.querySelector({ form:'#rp-cr-fb', table:'#rp-cr-tb', per:'#rp-cr-pb' }[k]); if(t) t.focus(); }, 10); }
+  close(){ this.setState({ open:false, dd:null }); const b = this._back; this._back = null; if(b && b.focus) setTimeout(() => { try { b.focus(); } catch(e){} }, 10); }
   renderVals(){
     const s = this.state, R = typeof window !== 'undefined' ? window.mpRep : null;
     const f = R && s.form ? R.form(s.form) : null;
-    // таблицу удалили — «Создать» восстановит только её; форма без таблиц (26-Сеть) — только паспорт
-    const exists = !!(R && f && R.tables(s.form).length && R.missing(s.form, s.year) === 0);
+    // Год → Форма → Таблица → Период (прототип аналитика): таблицы и периоды зависят от формы; период — по периодичности формы
+    // 26-Сеть (режим «перечень»): таблицы на портале не заполняются — только паспорт и печатный бланк
+    const list = !!f && R.MODE[s.form] !== 'excel' && R.MODE[s.form] !== 'input', tbls = R && f && !list ? R.tables(s.form) : [], noTbl = !!f && !tbls.length;
+    const t = tbls.find(x => x.code === s.table) || null;
+    const pers = R && f ? R.periods(s.form) : [], per = pers.find(x => x.id === s.per) || null;
+    const made = (code) => R && f ? R.st(s.form, s.year, code) : 'none';
+    const exists = !!(t && made(t.code) !== 'none');
+    const tw = (x) => x.title || '';
     // список форм каталога: доступные первыми, недоступные — неактивны «Недоступна»
     const q = s.q.trim().toLowerCase(), cat = R && s.pick ? [...R.catalog().filter(x => x.avail), ...R.catalog().filter(x => !x.avail)] : [];
     const forms = cat.filter(x => !q || x.idx.toLowerCase().includes(q) || x.name.toLowerCase().includes(q)).map(x => ({
       idx:x.idx, name:x.name, meta:`${x.perLabel} · ${x.due}`, off:!x.avail, av:x.avail, dis: x.avail ? 'false' : 'true', tip: x.avail ? '' : 'Форма пока недоступна в портале',
-      on: x.id === s.form ? 'true' : 'false', onClick:() => { if(x.avail) this.setState({ form:x.id }); } }));
-    // после создания — паспорт формы; на паспорте этой же формы — без перехода (страница обновится по событию)
-    const goPass = (ev, msg) => {
-      window.dispatchEvent(new CustomEvent(ev, { detail:{ form:s.form, year:s.year } }));
-      let here = false; try { here = /Паспорт формы/.test(decodeURIComponent(location.pathname)) && new URLSearchParams(location.search).get('f') === s.form; } catch(e){}
+      on: x.id === s.form ? 'true' : 'false', onClick:() => { if(!x.avail) return;
+        const ps = R.periods(x.id), keep = x.id === s.form;
+        this.setState({ form:x.id, table: keep ? s.table : '', per: keep ? s.per : ps.length === 1 ? ps[0].id : '' }); this.ddClose(true); } }));
+    const tableOpts = tbls.map(x => { const st = made(x.code), info = R.STATUS[st] || {};
+      return { code:x.code, title:tw(x), on: x.code === s.table ? 'true' : 'false', made: st !== 'none', stCls:'rp-ost ' + (info.tone || 'grey'), stIc:info.icon || '', stLb:info.label || '',
+        onClick:() => { this.setState({ table:x.code }); this.ddClose(true); } }; });
+    const perOpts = pers.map(x => ({ label:x.label, on: x.id === s.per ? 'true' : 'false', onClick:() => { this.setState({ per:x.id }); this.ddClose(true); } }));
+    const need = !f ? 'Выберите форму' : !noTbl && !t ? 'Выберите таблицу' : !per ? 'Выберите период' : '';
+    const tDis = !f || noTbl, pDis = !f;
+    const toggle = (k, off) => () => { if(off) return; if(s.dd === k) this.ddClose(true); else this.ddOpen(k); };
+    // после создания — таблица (там работа исполнителя); форма без таблиц — паспорт; на той же странице — без перехода (страница обновится по событию)
+    const go = (ev, msg) => {
+      window.dispatchEvent(new CustomEvent(ev, { detail:{ form:s.form, year:s.year, table:t ? t.code : '' } }));
+      let here = false; try { const p = decodeURIComponent(location.pathname), u = new URLSearchParams(location.search);
+        const uf = u.get('f') || u.get('form'), uy = Number(u.get('y') || u.get('year') || R.YEAR);
+        here = t ? /Таблица формы/.test(p) && uf === s.form && u.get('t') === t.code && uy === s.year : /Паспорт формы/.test(p) && uf === s.form; } catch(e){}
       if(here){ if(msg) this.say(msg, 'ok'); return; }
-      if(msg) R.flash(msg); location.href = R.hrefs.passport(s.form, s.year);
+      if(msg) R.flash(msg); location.href = t ? R.hrefs.table(s.form, s.year, t.code) : R.hrefs.passport(s.form, s.year);
     };
     return {
       open: s.open && (s.pick || !!f), boxRef:this.boxRef, cancelRef:this.cancelRef, qRef:this.qRef,
-      crCls: 'rp-modal' + (s.pick ? ' lg' : ''), pick:s.pick, fixed:!s.pick,
+      crCls: 'rp-modal md cr', pick:s.pick, fixed:!s.pick,
       q:s.q, onQ:(e) => this.setState({ q:e.target.value }), forms, noForms: s.pick && !forms.length,
-      fIdx: f ? f.idx : '', fName: f ? f.name : '', org: R ? R.ORG.name : '',
-      year: s.year, exists, fresh: !exists, noForm: f ? 'false' : 'true', createTip: f ? '' : 'Выберите форму',
+      fIdx: f ? f.idx : '', fName: f ? f.name : '', hasForm:!!f, noFormSel:!f,
+      formOpen: s.dd === 'form' ? 'true' : 'false', formShow: s.dd === 'form', toggleForm: toggle('form', false),
+      tableOpts, hasTable:!!t, noTableSel:!t, tCode: t ? t.code : '', tTitle: t ? tw(t) : '', tPh: noTbl ? 'Не заполняются на портале' : 'Выберите таблицу',
+      tDis: tDis ? 'true' : 'false', tTip: !f ? 'Сначала выберите форму' : noTbl ? `Таблицы формы ${f.idx} на портале не заполняются: доступны паспорт формы и печатный бланк` : '',
+      tableOpen: s.dd === 'table' ? 'true' : 'false', tableShow: s.dd === 'table', toggleTable: toggle('table', tDis),
+      perOpts, perOne: pers.length === 1 && !!per, perMany: !(pers.length === 1 && !!per), hasPer:!!per, noPerSel:!per, perLabel: per ? per.label : '', pDis: pDis ? 'true' : 'false', pTip: pDis ? 'Сначала выберите форму' : '',
+      perOpen: s.dd === 'per' ? 'true' : 'false', perShow: s.dd === 'per', togglePer: toggle('per', pDis),
+      closeDd: () => this.ddClose(false),
+      org: R ? R.ORG.name : '', district: R ? R.ORG.district || '—' : '', region: R ? R.ORG.region || '—' : '',
+      year: s.year, exists, fresh: !exists && !noTbl, passOnly: noTbl, openPass: () => { this.close(); go('mp-rep-open'); }, existsText: t ? `Отчёт по таблице ${t.code} за ${s.year} год уже создан, статус «${(R.STATUS[made(t.code)] || {}).label || ''}»` : '',
+      createOff: need ? 'true' : 'false', createTip: need,
       years: (R ? R.YEARS : []).map(y => ({ y, on: y === s.year ? 'true' : 'false', onClick:() => this.setState({ year:y }) })),
       close: () => this.close(),
-      create: () => { if(!f) return; if(R.tables(s.form).length) R.create(s.form, s.year); this.close(); goPass('mp-rep-created', 'Отчёт создан'); },
-      openExisting: () => { this.close(); goPass('mp-rep-open'); },
+      create: () => { if(need){ const box = this.boxRef.current, k = !f ? 'form' : !noTbl && !t ? 'table' : 'per';
+          if(k !== 'form' || s.pick) this.ddOpen(k); else if(box) box.querySelector('#rp-cr-fb').focus(); return; }
+        if(t) R.create(s.form, s.year, t.code); this.close(); go('mp-rep-created', t ? `Отчёт по таблице ${t.code} создан` : 'Отчёт создан'); },
+      openExisting: () => { this.close(); go('mp-rep-open'); },
       ...(() => { const A = s.act, a = A ? A.a : null, g = a ? a.dlg : {}, danger = g.tone === 'danger', ret = !!(g && g.reason), sign = !!a && a.key === 'sign';
         const who = R && sign ? R.person(R.role()) : null;
         const obj = !A ? '' : A.kind === 'rk' ? `Свод по Республике · ${R.form(A.ref.f).idx} · ${A.ref.y}` : A.kind === 'svod' ? `Свод филиала · ${R.form(A.ref.f).idx} · ${A.ref.y}` : `${R.form(A.ref.f).idx} · ${A.ref.y} · ${R.srcName({ org:A.ref.org })}`;
