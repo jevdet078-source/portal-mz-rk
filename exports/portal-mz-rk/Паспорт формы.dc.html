@@ -12,18 +12,19 @@
 </head>
 <body>
 <!--
-  «Паспорт формы» — реквизиты статической формы и перечень её таблиц (ПЗ UI/UX «Статические отчётные формы», раздел 5).
-    Паспорт формы.dc.html?form=17[&year=2025]
-  Состав: путь → индекс и наименование, действия по роли → реквизиты (приложение к приказу, периодичность, срок, кто представляет,
-  кому представляется) → перечень таблиц (код, наименование, размерность; у форм 12 и 17 — статус таблицы и «Открыть») → «Назад к списку форм».
-  Исполнитель: «Создать отчёт» (нет отчёта за год) или «Открыть», «Выгрузить». Руководитель: «Открыть», «Выгрузить», признак «Требует решения».
-  Форма 26 — только паспорт и перечень таблиц (+ печатный бланк). Неизвестная или недоступная форма — состояние «Форма недоступна».
+  «Паспорт формы» — реквизиты статической формы и её таблицы по уровню роли (ПЗ 07.12.2026, 8.4).
+    Паспорт формы.dc.html?f=17[&y=2025]   (старые параметры form / year тоже принимаются)
+  МО: таблицы организации со статусами (mpRep.STATUS), «Открыть», у исполнителя — «Создать отчёт», если отчёта за год нет.
+  ННЦРЗ: карточка свода филиала (статус, версия, «Устарел», «Создать свод» / «Открыть свод») и таблицы со сводкой «Отправлено N из M МО»;
+         «Состав по МО» раскрывает медорганизации: статус, «Открыть», «Вернуть» (эксперт; неактивна с причиной) — данные mpRep.nnBoard.
+  УЗ, ЦА, МЗ: карточки сводов (ЦА — своды филиалов и свод РК) и сводные таблицы только для чтения — ссылки в «Свод формы».
+  Форма 26 — только паспорт и перечень таблиц (+ печатный бланк). Неизвестная или недоступная форма — «Форма недоступна».
 -->
 <x-dc>
 <helmet>
 <style>
   body{ margin:0; background:#fff; }
-  .fp{ --wrap:100%; display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .fp{ display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
   .fp, .fp *, .fp *::before, .fp *::after{ box-sizing:border-box; }
   .fp button{ font-family:inherit; }
   .fp :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
@@ -38,6 +39,9 @@
   .fp-crumbs a i{ font-size:16px; }
   .fp-crumbs > li > i{ font-size:16px; color:var(--n300); }
   .fp-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
+  .sv-menu{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 6px; width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 150px); overflow:auto; }
+  .sv-menu > div{ min-width:0; }
+  .sv-menu .rp-mi{ min-height:36px; padding:6px 10px; }
 
   .fp-hero{ display:flex; align-items:flex-start; justify-content:space-between; gap:16px 24px; padding:clamp(12px,1vw,18px) 0 clamp(16px,1.2vw,22px); }
   .fp-ht{ min-width:0; }
@@ -48,7 +52,6 @@
   .fp-h1{ margin:0; max-width:46ch; font-size:clamp(24px,.9vw + 14px,34px); line-height:1.2; font-weight:600; letter-spacing:-.026em; text-wrap:balance; }
   .fp-acts{ flex:0 0 auto; display:flex; align-items:center; gap:8px; padding-top:36px; }
   .fp-acts .rp-btn{ height:44px; padding:0 18px; border-radius:12px; font-size:14.5px; }
-  /* ННЦРЗ и УЗ: организация пользователя (рабочий контекст, как в списке форм) — над действиями, в высоту отступа до заголовка */
   .fp-side{ flex:0 0 auto; min-width:0; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
   .fp-side.ctx .fp-acts{ padding-top:0; }
   .fp-ctx{ display:inline-flex; align-items:center; gap:7px; height:32px; max-width:100%; padding:0 12px 0 10px; border-radius:9px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n700); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -61,29 +64,55 @@
   .fp-req dt{ margin:0 0 5px; font-size:12.5px; line-height:18px; font-weight:600; color:var(--n500); white-space:nowrap; }
   .fp-req dd{ margin:0; font-size:14.5px; line-height:1.45; font-weight:600; color:var(--n900); text-wrap:pretty; }
 
-  /* перечень таблиц */
   .fp-card{ margin-top:clamp(12px,1vw,16px); border:1px solid var(--n200); border-radius:20px; background:#fff; box-shadow:var(--hm-sh1); overflow:clip; }
   .fp-chd{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; min-height:64px; padding:12px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); }
   .fp-h2{ display:flex; align-items:center; gap:10px; margin:0; font-size:clamp(18px,.4vw + 14px,21px); line-height:1.25; font-weight:600; letter-spacing:-.018em; }
   .fp-cnt{ height:26px; min-width:28px; padding:0 9px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:var(--n100); box-shadow:inset 0 0 0 1px var(--n200); font-size:13.5px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; letter-spacing:0; }
   .fp-yr{ display:flex; align-items:center; gap:10px; font-size:13.5px; font-weight:600; color:var(--n500); }
-  .fp-tbl{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:clamp(14px,.12vw + 12.4px,15px); }
-  .fp-tbl th{ height:44px; padding:6px 10px; text-align:left; font-size:12.5px; line-height:16px; font-weight:600; color:var(--n500); background:var(--n50); border-bottom:1px solid var(--n200); }
-  .fp-tbl td{ height:58px; padding:9px 10px; border-bottom:1px solid var(--n100); vertical-align:middle; color:var(--n700); line-height:1.4; }
-  .fp-tbl th:first-child, .fp-tbl td:first-child{ padding-left:clamp(16px,1.4vw,24px); }
-  .fp-tbl th:last-child, .fp-tbl td:last-child{ padding-right:clamp(16px,1.4vw,24px); }
-  .fp-tbl tr:last-child td{ border-bottom:none; }
-  .fp-tbl .c-code{ width:96px; } .fp-tbl .c-dim{ width:clamp(176px,11.5vw,210px); } .fp-tbl .c-st{ width:clamp(230px,15vw,300px); } .fp-tbl .c-act{ width:clamp(182px,11vw,192px); text-align:right; }
+
+  /* своды */
+  .sc-li{ display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) auto; align-items:center; gap:10px 24px; min-height:76px; padding:12px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n100); }
+  .sc-li:last-child{ border-bottom:none; }
+  .sc-nm{ display:flex; align-items:center; gap:8px; font-size:15px; font-weight:600; color:var(--n900); line-height:1.35; }
+  .sc-nm i{ font-size:18px; color:var(--n400); }
+  .sc-pl{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:6px; }
+  .sc-ver{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:8px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:13px; font-weight:600; color:var(--n600); white-space:nowrap; }
+  .sc-rt{ min-width:0; }
+  .sc-act{ display:flex; gap:8px; justify-content:flex-end; }
+  .sc-none{ font-size:14px; color:var(--n500); }
+
+  /* таблицы формы — список на сетке */
+  .fp-ls{ --cols:96px minmax(0,1fr) clamp(170px,11vw,210px) clamp(240px,15vw,300px) clamp(176px,11vw,200px); }
+  .fp-ls.m-nn{ --cols:96px minmax(0,1fr) clamp(170px,11vw,210px) clamp(220px,14vw,280px) clamp(176px,11vw,200px); }
+  .fp-ls.m-ro{ --cols:96px minmax(0,1fr) clamp(170px,11vw,210px) clamp(176px,11vw,200px); }
+  .fp-ls.m-list{ --cols:96px minmax(0,1fr) clamp(170px,11vw,210px); }
+  .fp-lh, .fp-li{ display:grid; grid-template-columns:var(--cols); align-items:center; column-gap:20px; padding:0 clamp(16px,1.4vw,24px); }
+  .fp-lh{ height:44px; background:var(--n50); border-bottom:1px solid var(--n200); font-size:12.5px; font-weight:600; color:var(--n500); }
+  .fp-lh .r, .fp-li .c-act{ text-align:right; justify-self:end; }
+  .fp-li{ min-height:58px; padding-top:9px; padding-bottom:9px; border-bottom:1px solid var(--n100); font-size:clamp(14px,.12vw + 12.4px,15px); color:var(--n700); }
+  .fp-ls > .fp-it:last-child > .fp-li, .fp-ls > .fp-it:last-child > .fp-sub{ border-bottom:none; }
   .fp-code{ font-weight:600; color:var(--n900); font-variant-numeric:tabular-nums; }
-  .fp-nm{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:500; color:var(--n900); text-wrap:pretty; transition:color .12s; }
+  .fp-nm{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:500; color:var(--n900); line-height:1.4; text-wrap:pretty; transition:color .12s; }
   .fp-dim{ white-space:nowrap; color:var(--n500); font-variant-numeric:tabular-nums; }
   .fp-stc{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-  .fp-row.on{ cursor:pointer; transition:background .12s; }
-  .fp-row.on:hover{ background:var(--n50); }
-  .fp-row.on:hover .fp-nm{ color:var(--b700); }
-  .fp-row.on:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
-  .fp-row.need{ background:color-mix(in srgb, var(--b50) 55%, #fff); }
-  .fp-row.need td:first-child{ box-shadow:inset 3px 0 0 var(--b500); }
+  .fp-li.on{ cursor:pointer; transition:background .12s; }
+  .fp-li.on:hover{ background:var(--n50); }
+  .fp-li.on:hover .fp-nm{ color:var(--b700); }
+  .fp-li.on:focus-visible{ outline:2px solid var(--b500); outline-offset:-2px; }
+  .fp-li.need{ background:color-mix(in srgb, var(--b50) 55%, #fff); box-shadow:inset 3px 0 0 var(--b500); }
+  .fp-li.open{ background:var(--n50); }
+  .fp-sent{ display:flex; flex-direction:column; gap:6px; font-size:13.5px; font-weight:600; color:var(--n700); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fp-bar{ height:6px; border-radius:3px; background:var(--n100); overflow:hidden; max-width:180px; }
+  .fp-bar i{ display:block; height:100%; border-radius:3px; background:var(--b500); }
+  .fp-bar i.full{ background:var(--green); }
+  .fp-tog i{ transition:transform .15s; }
+  .fp-tog[aria-expanded="true"] i{ transform:rotate(180deg); }
+  .fp-sub{ padding:4px 0 8px; background:var(--n50); border-bottom:1px solid var(--n200); }
+  .fp-mo{ display:grid; grid-template-columns:96px minmax(0,1fr) clamp(240px,17vw,320px) auto; align-items:center; column-gap:20px; min-height:48px; padding:6px clamp(16px,1.4vw,24px); font-size:14px; }
+  .fp-mo + .fp-mo{ border-top:1px solid var(--n100); }
+  .fp-mo .nm{ grid-column:2; font-weight:500; color:var(--n900); }
+  .fp-mo .ac{ display:flex; gap:6px; justify-content:flex-end; }
+  .fp-mini{ display:none; }
 
   .fp-foot{ display:flex; justify-content:flex-start; margin-top:clamp(16px,1.3vw,22px); }
 
@@ -91,26 +120,35 @@
     .fp-req{ grid-template-columns:repeat(3, minmax(0,1fr)); }
     .fp-req > div:nth-child(4){ border-left:none; }
     .fp-req > div:nth-child(n+4){ border-top:1px solid var(--n100); }
+    .sc-li{ grid-template-columns:minmax(0,1fr) auto; }
+    .sc-rt{ grid-column:1 / -1; grid-row:2; }
   }
   @media (max-width:900px){
     .fp-hero{ flex-direction:column; }
     .fp-acts{ padding-top:0; flex-wrap:wrap; }
     .fp-side{ align-self:stretch; align-items:stretch; gap:10px; }
     .fp-side .fp-ctx{ align-self:flex-start; }
-    .fp-tbl .c-dim{ display:none; }
-    .fp-mini{ display:block !important; margin-top:2px; font-size:13px; color:var(--n500); }
+    .sv-menu{ grid-template-columns:minmax(0,1fr); }
+    .fp-ls{ --cols:72px minmax(0,1fr) auto auto !important; }
+    .fp-ls.m-ro{ --cols:72px minmax(0,1fr) auto !important; }
+    .fp-ls.m-list{ --cols:72px minmax(0,1fr) !important; }
+    .fp-lh .c-dim, .fp-li .c-dim{ display:none; }
+    .fp-mini{ display:block; margin-top:2px; font-size:13px; color:var(--n500); }
+    .fp-mo{ grid-template-columns:minmax(0,1fr) auto; row-gap:6px; }
+    .fp-mo .nm{ grid-column:1 / -1; }
+    .fp-mo > span:first-child{ display:none; }
   }
-  .fp-mini{ display:none; }
   @media (max-width:720px){
     .fp-req{ grid-template-columns:minmax(0,1fr); }
     .fp-req > div + div{ border-left:none; border-top:1px solid var(--n100); }
     .fp-acts .rp-btn{ flex:1 1 auto; }
-    .fp-tbl, .fp-tbl tbody, .fp-tbl tr, .fp-tbl td{ display:block; width:auto; }
-    .fp-tbl thead{ display:none; }
-    .fp-tbl tr{ padding:12px 16px; border-bottom:1px solid var(--n100); }
-    .fp-tbl td, .fp-tbl td:first-child, .fp-tbl td:last-child{ height:auto; padding:0; border:none; text-align:left; }
-    .fp-tbl td + td{ margin-top:6px; }
-    .fp-tbl td.c-act:empty{ display:none; }
+    .fp-lh{ display:none; }
+    .fp-ls .fp-li{ grid-template-columns:minmax(0,1fr) !important; row-gap:6px; padding:12px 16px; }
+    .fp-li .c-act{ justify-self:start; text-align:left; }
+    .fp-li .c-act:empty{ display:none; }
+    .sc-li{ grid-template-columns:minmax(0,1fr); }
+    .sc-act{ justify-content:flex-start; flex-wrap:wrap; }
+    .sc-rt{ overflow-x:auto; }
   }
 </style>
 </helmet>
@@ -133,20 +171,34 @@
           </ol>
         </nav>
         <div class="rp-demo">
-          <button type="button" class="rp-demo-btn" onClick="{{ toggleDemo }}" aria-expanded="{{ demoOpen }}" aria-haspopup="menu" aria-label="Показ прототипа: роль и состояние" data-tip="Только для показа прототипа: роль из авторизации и состояния экрана"><i class="ri-slideshow-3-line"></i><span>Показ прототипа</span><i class="ri-arrow-down-s-line"></i></button>
+          <button type="button" class="rp-demo-btn" onClick="{{ toggleDemo }}" aria-expanded="{{ demoOpen }}" aria-haspopup="menu" aria-label="Показ прототипа: роль, статусы сводов и состояние" data-tip="Только для показа прототипа: роль из авторизации, статусы сводов и состояния экрана"><i class="ri-slideshow-3-line"></i><span>Показ прототипа</span><i class="ri-arrow-down-s-line"></i></button>
           <sc-if value="{{ demoOpenB }}" hint-placeholder-val="{{ false }}">
             <div class="rp-veil" onClick="{{ closeAll }}"></div>
-            <div class="rp-menu" role="menu">
-              <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="9">
-                <sc-if value="{{ o.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ o.label }}</div></sc-if>
-                <sc-if value="{{ o.isItem }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button></sc-if>
-              </sc-for>
-              <div class="rp-mlb">Состояние экрана</div>
-              <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
-                <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
-              </sc-for>
-              <div class="rp-msep"></div>
-              <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
+            <div class="rp-menu sv-menu" role="menu">
+              <div>
+                <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="9">
+                  <sc-if value="{{ o.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ o.label }}</div></sc-if>
+                  <sc-if value="{{ o.isItem }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button></sc-if>
+                </sc-for>
+              </div>
+              <div>
+                <sc-if value="{{ demoSvOn }}" hint-placeholder-val="{{ true }}">
+                  <div class="rp-mlb">Свод филиала</div>
+                  <sc-for list="{{ demoSv }}" as="o" hint-placeholder-count="9">
+                    <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                  </sc-for>
+                  <div class="rp-mlb">Свод по Республике</div>
+                  <sc-for list="{{ demoRk }}" as="o" hint-placeholder-count="4">
+                    <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                  </sc-for>
+                </sc-if>
+                <div class="rp-mlb">Состояние экрана</div>
+                <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
+                  <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                </sc-for>
+                <div class="rp-msep"></div>
+                <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
+              </div>
             </div>
           </sc-if>
         </div>
@@ -225,9 +277,41 @@
           </sc-for>
         </dl>
 
+        <!-- СВОДЫ (ННЦРЗ, УЗ, ЦА, МЗ) -->
+        <sc-if value="{{ showSv }}" hint-placeholder-val="{{ false }}">
+          <section class="fp-card" aria-labelledby="fp-s">
+            <div class="fp-chd"><h2 class="fp-h2" id="fp-s">{{ svTitle }}<sc-if value="{{ svMany }}" hint-placeholder-val="{{ false }}"><span class="fp-cnt">{{ svN }}</span></sc-if></h2></div>
+            <sc-for list="{{ svRows }}" as="c" hint-placeholder-count="1">
+              <div class="sc-li">
+                <div>
+                  <div class="sc-nm"><i class="{{ c.icon }}" aria-hidden="true"></i><span data-tip="{{ c.tip }}">{{ c.title }}</span></div>
+                  <div class="sc-pl">
+                    <sc-if value="{{ c.has }}" hint-placeholder-val="{{ true }}">
+                      <span class="{{ c.stCls }}"><i class="{{ c.stIcon }}"></i>{{ c.stLabel }}</span>
+                      <span class="sc-ver">{{ c.ver }}</span>
+                      <sc-if value="{{ c.old }}" hint-placeholder-val="{{ false }}"><span class="rp-st red" data-tip="{{ c.oldTip }}"><i class="ri-error-warning-line"></i>Устарел</span></sc-if>
+                    </sc-if>
+                    <sc-if value="{{ c.none }}" hint-placeholder-val="{{ false }}"><span class="sc-none">{{ c.noneText }}</span></sc-if>
+                  </div>
+                </div>
+                <div class="sc-rt">
+                  <sc-if value="{{ c.has }}" hint-placeholder-val="{{ true }}"><dc-import name="RepRoute" stage="{{ c.stage }}" back="{{ c.back }}" now="{{ c.now }}" hint-size="260px,40px"></dc-import></sc-if>
+                </div>
+                <div class="sc-act">
+                  <sc-if value="{{ c.canCreate }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" aria-disabled="{{ c.createDis }}" data-tip="{{ c.createTip }}" onClick="{{ c.onCreate }}"><i class="ri-stack-line"></i>Создать свод</button></sc-if>
+                  <sc-if value="{{ c.has }}" hint-placeholder-val="{{ true }}"><a class="{{ c.openCls }}" href="{{ c.href }}">Открыть свод<i class="ri-arrow-right-line"></i></a></sc-if>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ svEmpty }}" hint-placeholder-val="{{ false }}">
+              <div class="rp-state" role="status" style="padding:28px 24px;"><span class="ic"><i class="ri-inbox-line"></i></span><h3>{{ svEmptyText }}</h3></div>
+            </sc-if>
+          </section>
+        </sc-if>
+
         <section class="fp-card" aria-labelledby="fp-t">
           <div class="fp-chd">
-            <h2 class="fp-h2" id="fp-t">Таблицы формы<span class="fp-cnt">{{ nTables }}</span></h2>
+            <h2 class="fp-h2" id="fp-t">{{ tblTitle }}<span class="fp-cnt">{{ nTables }}</span></h2>
             <sc-if value="{{ hasYears }}" hint-placeholder-val="{{ true }}">
               <div class="fp-yr"><span id="fp-yl">Отчётный год</span>
                 <div class="rp-seg" role="radiogroup" aria-labelledby="fp-yl">
@@ -238,35 +322,53 @@
               </div>
             </sc-if>
           </div>
-          <table class="fp-tbl">
-            <thead><tr>
-              <th class="c-code" scope="col">Код</th>
-              <th scope="col">Наименование таблицы</th>
-              <th class="c-dim" scope="col">Размерность</th>
-              <sc-if value="{{ withSt }}" hint-placeholder-val="{{ true }}"><th class="c-st" scope="col">Статус</th><th class="c-act" scope="col">Действие</th></sc-if>
-            </tr></thead>
-            <tbody>
-              <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
-                <sc-for list="{{ skel }}" as="k" hint-placeholder-count="4">
-                  <tr><td class="c-code"><span class="rp-ln" style="width:40px;"></span></td><td><span class="rp-ln" style="{{ k.w }}"></span></td><td class="c-dim"><span class="rp-ln" style="width:110px;"></span></td>
-                    <sc-if value="{{ withSt }}" hint-placeholder-val="{{ true }}"><td class="c-st"><span class="rp-ln" style="width:120px;height:26px;border-radius:999px;"></span></td><td class="c-act"></td></sc-if></tr>
-                </sc-for>
-              </sc-if>
-              <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
-                <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
-                  <tr class="{{ r.cls }}" tabindex="{{ r.tab }}" onClick="{{ r.go }}" onKeyDown="{{ r.key }}" aria-label="{{ r.aria }}">
-                    <td class="c-code"><span class="fp-code">{{ r.code }}</span></td>
-                    <td><span class="fp-nm" data-tip="{{ r.tip }}">{{ r.title }}</span><span class="fp-mini">{{ r.dims }}</span></td>
-                    <td class="c-dim"><span class="fp-dim">{{ r.dims }}</span></td>
-                    <sc-if value="{{ withSt }}" hint-placeholder-val="{{ true }}">
-                      <td class="c-st"><div class="fp-stc"><span class="{{ r.stCls }}"><i class="{{ r.stIcon }}"></i>{{ r.stLabel }}</span><sc-if value="{{ r.need }}" hint-placeholder-val="{{ false }}"><span class="rp-need"><i class="ri-flashlight-line"></i>Требует решения</span></sc-if></div></td>
-                      <td class="c-act"><sc-if value="{{ r.can }}" hint-placeholder-val="{{ true }}"><a class="rp-btn sec sm" href="{{ r.href }}" aria-label="{{ r.openAria }}">Открыть<i class="ri-arrow-right-s-line"></i></a></sc-if><sc-if value="{{ r.canNew }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm" onClick="{{ r.mk }}" aria-haspopup="dialog" aria-label="{{ r.newAria }}"><i class="ri-add-line"></i>Создать отчёт</button></sc-if></td>
+          <div class="{{ lsCls }}" role="list">
+            <div class="fp-lh" aria-hidden="true">
+              <span>Код</span><span>Наименование таблицы</span><span class="c-dim">Размерность</span>
+              <sc-if value="{{ colSt }}" hint-placeholder-val="{{ true }}"><span>{{ colStLabel }}</span></sc-if>
+              <sc-if value="{{ colAct }}" hint-placeholder-val="{{ true }}"><span class="r">Действие</span></sc-if>
+            </div>
+            <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+              <sc-for list="{{ skel }}" as="k" hint-placeholder-count="4">
+                <div class="fp-it"><div class="fp-li"><span class="rp-ln" style="width:40px;"></span><span class="rp-ln" style="{{ k.w }}"></span><span class="rp-ln c-dim" style="width:110px;"></span></div></div>
+              </sc-for>
+            </sc-if>
+            <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+                <div class="fp-it" role="listitem">
+                  <div class="{{ r.cls }}" tabindex="{{ r.tab }}" onClick="{{ r.go }}" onKeyDown="{{ r.key }}" aria-label="{{ r.aria }}">
+                    <span class="fp-code">{{ r.code }}</span>
+                    <span><span class="fp-nm" data-tip="{{ r.tip }}">{{ r.title }}</span><span class="fp-mini">{{ r.dims }}</span></span>
+                    <span class="fp-dim c-dim">{{ r.dims }}</span>
+                    <sc-if value="{{ r.showSt }}" hint-placeholder-val="{{ true }}"><span class="fp-stc"><span class="{{ r.stCls }}"><i class="{{ r.stIcon }}"></i>{{ r.stLabel }}</span><sc-if value="{{ r.need }}" hint-placeholder-val="{{ false }}"><span class="rp-need"><i class="ri-flashlight-line"></i>Требует решения</span></sc-if></span></sc-if>
+                    <sc-if value="{{ r.showSent }}" hint-placeholder-val="{{ false }}"><span class="fp-sent">{{ r.sentText }}<span class="fp-bar" aria-hidden="true"><i class="{{ r.barCls }}" style="{{ r.barSt }}"></i></span></span></sc-if>
+                    <sc-if value="{{ colAct }}" hint-placeholder-val="{{ true }}">
+                      <span class="c-act">
+                        <sc-if value="{{ r.can }}" hint-placeholder-val="{{ true }}"><a class="rp-btn sec sm" href="{{ r.href }}" aria-label="{{ r.openAria }}">Открыть<i class="ri-arrow-right-s-line"></i></a></sc-if>
+                        <sc-if value="{{ r.canNew }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm" onClick="{{ r.mk }}" aria-haspopup="dialog" aria-label="{{ r.newAria }}"><i class="ri-add-line"></i>Создать отчёт</button></sc-if>
+                        <sc-if value="{{ r.showTog }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm fp-tog" aria-expanded="{{ r.togOn }}" aria-controls="{{ r.subId }}" onClick="{{ r.onTog }}">Состав по МО<i class="ri-arrow-down-s-line"></i></button></sc-if>
+                      </span>
                     </sc-if>
-                  </tr>
-                </sc-for>
-              </sc-if>
-            </tbody>
-          </table>
+                  </div>
+                  <sc-if value="{{ r.openB }}" hint-placeholder-val="{{ false }}">
+                    <div class="fp-sub" id="{{ r.subId }}">
+                      <sc-for list="{{ r.mos }}" as="m" hint-placeholder-count="4">
+                        <div class="fp-mo">
+                          <span></span>
+                          <span class="nm">{{ m.name }}</span>
+                          <span><span class="{{ m.stCls }}"><i class="{{ m.stIcon }}"></i>{{ m.stLabel }}</span></span>
+                          <span class="ac">
+                            <sc-if value="{{ m.href }}" hint-placeholder-val="{{ true }}"><a class="rp-btn sec sm" href="{{ m.href }}" aria-label="{{ m.openAria }}">Открыть</a></sc-if>
+                            <sc-if value="{{ m.ret }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm" aria-disabled="{{ m.retDis }}" data-tip="{{ m.retTip }}" aria-label="{{ m.retAria }}" aria-haspopup="dialog" onClick="{{ m.onRet }}"><i class="ri-arrow-go-back-line"></i>Вернуть</button></sc-if>
+                          </span>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </sc-if>
+          </div>
         </section>
 
         <div class="fp-foot"><a class="rp-btn sec" href="Отчётные формы.dc.html"><i class="ri-arrow-left-line"></i>Назад к списку форм</a></div>
@@ -281,72 +383,142 @@
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const qp = (k) => { try { return new URLSearchParams(location.search).get(k); } catch(e){ return null; } };
 const STATES = [ { id:'ok', label:'Паспорт формы' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка загрузки' }, { id:'na', label:'Форма недоступна' } ];
-const TBL = (f, t, y) => 'Таблица формы.dc.html?form=' + encodeURIComponent(f) + '&t=' + t + '&year=' + y;
+const toast = (text, tone) => window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text, tone: tone || 'ok' } }));
+const stOf = (x) => ({ stCls:'rp-st ' + (x.tone || 'grey'), stIcon:x.icon || '', stLabel:x.label || '' });
 
 class Component extends DCLogic {
   constructor(props){
     super(props);
     if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Паспорт формы.dc.html' + location.search)); } catch(e){} }
-    this.state = { tick:0, form: qp('form') || '17', year: Number(qp('year')) || 0, demoOpen:false, expOpen:false, loading:true };
+    this.state = { tick:0, form: qp('f') || qp('form') || '17', year: Number(qp('y') || qp('year')) || 0, demoOpen:false, expOpen:false, loading:true, open:{} };
   }
   componentDidMount(){
     this._ch = () => this.setState(s => ({ tick:s.tick + 1 }));
     this._rd = () => { this._ch(); this.boot(); };
     this._created = (e) => { const d = e.detail || {}; this.setYear(d.year); };
-    this._open = (e) => { const d = e.detail || {}; this.setYear(d.year); };
     window.addEventListener('mp-rep-change', this._ch);
+    window.addEventListener('mp-rep-done', this._ch);
     window.addEventListener('mp-rep-created', this._created);
-    window.addEventListener('mp-rep-open', this._open);
+    window.addEventListener('mp-rep-open', this._created);
     if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
     this._key = (e) => { if(e.key === 'Escape' && (this.state.demoOpen || this.state.expOpen)) this.setState({ demoOpen:false, expOpen:false }); };
     window.addEventListener('keydown', this._key);
   }
   componentWillUnmount(){
     clearTimeout(this._t);
-    ['mp-rep-change', 'mp-rep-created', 'mp-rep-open'].forEach((n, i) => window.removeEventListener(n, [this._ch, this._created, this._open][i]));
+    ['mp-rep-change', 'mp-rep-done', 'mp-rep-created', 'mp-rep-open'].forEach((n, i) => window.removeEventListener(n, [this._ch, this._ch, this._created, this._created][i]));
     window.removeEventListener('keydown', this._key);
   }
   boot(){ clearTimeout(this._t); this.setState({ loading:true }); this._t = setTimeout(() => this.setState({ loading:false }), 480); }
-  setYear(y){ if(!y) return; this.setState({ year:y }); try { const u = new URL(location.href); u.searchParams.set('year', y); history.replaceState(null, '', u); } catch(e){} }
+  setYear(y){ if(!y) return; this.setState({ year:y, open:{} }); try { const u = new URL(location.href); u.searchParams.delete('year'); u.searchParams.delete('form'); u.searchParams.set('f', this.state.form); u.searchParams.set('y', y); history.replaceState(null, '', u); } catch(e){} }
+  // карточка свода: свод филиала (fil) или свод РК (rk); у ННЦРЗ без свода — «Создать свод»
+  svRow(R, f, Y, info, kind, fil, role){
+    const isRk = kind === 'rk', F = !isRk ? R.FIL[fil] : null, L = R.level();
+    const title = isRk ? 'Свод по Республике' : L === 'nn' || L === 'uz' ? 'Свод филиала' : `Свод филиала · ${F.short}`;
+    const row = { title, tip: isRk ? '' : F.name, icon: isRk ? 'ri-government-line' : 'ri-stack-line', has:!!info, none:!info, noneText:'', canCreate:false, createDis:'false', createTip:'', onCreate:null };
+    if(info){
+      Object.assign(row, stOf(info), { ver:'Версия ' + info.ver, old:!!info.old, oldTip: isRk ? 'После подписания изменился состав сводов филиалов' : 'После формирования изменился состав отправленных таблиц МО', stage:String(info.stage), back: info.st === 'rework' ? 'true' : 'false',
+        now: info.now && info.now.text ? (info.now.done ? (info.now.text === info.label ? '' : info.now.text) : 'Сейчас у: ' + info.now.text) : '',
+        href: (isRk ? R.hrefs.rk(f, Y) : R.hrefs.svod(f, Y, fil)), openCls: 'rp-btn ' + (R.actions(kind, isRk ? { f, y:Y } : { f, y:Y, fil }).some(a => !a.off) ? 'pri' : 'sec') });
+      return row;
+    }
+    const off = R.svodCreateOff(f, Y);
+    if(off === null){ row.noneText = R.SVOD_FORMS.includes(f) ? 'Свод ещё не создан' : 'Свод для этой формы появится позже'; return row; }
+    row.noneText = 'Свод ещё не создан'; row.canCreate = true;
+    const why = off || (!R.nnBoard(f, Y).sentMos ? 'Нет ни одной таблицы МО, отправленной в ННЦРЗ: свод создать нельзя' : '');
+    row.createDis = why ? 'true' : 'false'; row.createTip = why;
+    row.onCreate = why ? null : () => { const res = R.svodCreate(f, Y); if(!res.ok){ toast(res.err, 'err'); return; } R.flash(res.toast); location.href = R.hrefs.svod(f, Y, fil); };
+    return row;
+  }
   renderVals(){
     const s = this.state, R = typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null;
     const sc = R ? R.scn().pass : 'ok';
     const f = R ? R.form(s.form) : null;
-    // создаёт отчёты только исполнитель МО; руководители и ННЦРЗ / УЗ — просмотр и решения по маршруту
-    const role = R ? R.role() : 'exec', isExec = role === 'exec', other = !!R && R.ROLE[role].org !== 'mo';
+    const role = R ? R.role() : 'exec', L = R ? R.level() : 'mo', isExec = role === 'exec', other = L !== 'mo';
     const na = !!R && (!f || !f.avail || sc === 'na');
     const err = !!R && !na && !s.loading && sc === 'error';
     const loading = !R || s.loading || sc === 'loading';
     const mode = R && f ? R.MODE[f.id] : 'list', rep = mode !== 'list';
-    const years = R && f && rep ? R.years(f.id) : [];
+    const fid = f ? f.id : '';
+    // годы: МО — свои отчёты; ННЦРЗ — отчёты МО филиала; УЗ, ЦА, МЗ — поступившие своды
+    let years = [];
+    if(R && f && rep){
+      const set = new Set([R.YEAR]);
+      if(L === 'mo') R.years(fid).forEach(y => set.add(y));
+      else if(L === 'nn') R.nnYears(fid).forEach(y => set.add(y));
+      else R.svodList(L).filter(x => x.f === fid).forEach(x => set.add(Number(x.y)));
+      years = [...set].sort((a, b) => b - a);
+    }
     const Y = s.year && years.includes(s.year) ? s.year : (years[0] || (R ? R.YEAR : 2026));
-    const tables = R && f ? R.tables(f.id) : [];
-    const has = R && f && rep ? R.hasReport(f.id, Y) : false;
-    // «Открыть» — таблица, где следующее действие за ролью; нет такой — первая созданная
-    const firstOpen = has ? (tables.find(t => R.holder(R.inst(f.id, Y, t.code)) === role) || tables.find(t => R.inst(f.id, Y, t.code))) : null;
-    const rows = tables.map(t => {
-      const st = rep ? R.st(f.id, Y, t.code) : 'none', S = R ? R.STATUS[st] : {};
-      const can = rep && st !== 'none', href = can ? TBL(f.id, t.code, Y) : '', need = rep && !isExec && R.holder(R.inst(f.id, Y, t.code)) === role;
-      const go = can ? () => { location.href = href; } : null;
-      return {
-        cls: 'fp-row' + (can ? ' on' : '') + (need ? ' need' : ''), tab: can ? '0' : '-1',
-        code:t.code, title:t.title, tip: t.title.length > 110 ? t.title : '', dims:t.dims,
-        stCls:'rp-st ' + S.tone, stIcon:S.icon, stLabel:S.label, need, can, href,
+    const tables = R && f ? R.tables(fid) : [];
+    const tblHref = (code, org) => R.hrefs.table(fid, Y, code, org);
+
+    let rows = [], lsMode = 'm-list', colSt = false, colStLabel = 'Статус', colAct = false, showSv = false, svRows = [], svTitle = 'Свод формы', svEmptyText = '';
+    let has = false, firstOpen = null;
+    const base = (t) => ({ code:t.code, title:t.title, tip: t.title.length > 110 ? t.title : '', dims:t.dims, cls:'fp-li', tab:'-1', go:null, key:null,
+      aria:`Таблица ${t.code}. ${t.title}`, showSt:false, need:false, can:false, href:'', openAria:`Открыть таблицу ${t.code}`, canNew:false, mk:null, newAria:'',
+      showSent:false, showTog:false, togOn:'false', openB:false, mos:[], subId:'fp-sub-' + t.code, stCls:'', stIcon:'', stLabel:'' });
+    const clickable = (r) => { const go = () => { location.href = r.href; }; r.cls += ' on'; r.tab = '0';
+      r.go = (e) => { if(e.target.closest && e.target.closest('a,button')) return; go(); };
+      r.key = (e) => { if(e.key === 'Enter' && e.target === e.currentTarget){ e.preventDefault(); go(); } }; };
+
+    if(R && f && !rep){ rows = tables.map(base); }
+    else if(R && f && L === 'mo'){
+      lsMode = 'm-mo'; colSt = true; colAct = true;
+      has = R.hasReport(fid, Y);
+      firstOpen = has ? (tables.find(t => R.holder(R.inst(fid, Y, t.code)) === role) || tables.find(t => R.inst(fid, Y, t.code))) : null;
+      rows = tables.map(t => {
+        const st = R.st(fid, Y, t.code), r = base(t), need = !isExec && R.holder(R.inst(fid, Y, t.code)) === role;
+        Object.assign(r, stOf(R.STATUS[st] || {}), { showSt:true, need, aria:r.aria + '. ' + (R.STATUS[st] || {}).label });
+        if(st !== 'none'){ r.can = true; r.href = tblHref(t.code); clickable(r); }
+        if(need) r.cls += ' need';
         // отчёт за год есть, а эту таблицу удалили — исполнитель создаёт её заново прямо в строке
-        canNew: rep && isExec && has && st === 'none', newAria:`Создать отчёт по таблице ${t.code}`,
-        mk: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:Y } })),
-        go: can ? (e) => { if(e.target.closest && e.target.closest('a')) return; go(); } : null,
-        key: can ? (e) => { if(e.key === 'Enter' && e.target === e.currentTarget){ e.preventDefault(); go(); } } : null,
-        aria: `Таблица ${t.code}. ${t.title}` + (rep ? `. ${S.label}` : ''), openAria: `Открыть таблицу ${t.code}`,
-      };
-    });
+        if(isExec && has && st === 'none'){ r.canNew = true; r.newAria = `Создать отчёт по таблице ${t.code}`; r.mk = () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:fid, year:Y } })); }
+        return r;
+      });
+    }
+    else if(R && f && L === 'nn'){
+      lsMode = 'm-nn'; colSt = true; colStLabel = 'Отправлено в ННЦРЗ'; colAct = true; showSv = true;
+      const b = R.nnBoard(fid, Y), M = b.mos.length;
+      svRows = [this.svRow(R, fid, Y, b.svod, 'svod', R.OWN_FIL, role)];
+      rows = tables.map(t => {
+        const r = base(t), list = b.mos.map(m => ({ m, x:m.tables.find(z => z.code === t.code) || { key:'none' } }));
+        const n = list.filter(z => z.x.key === 'sent').length, open = !!s.open[t.code];
+        Object.assign(r, { showSent:true, sentText:`${n} из ${M} МО`, barCls: n === M ? 'full' : '', barSt:`width:${M ? Math.round(n / M * 100) : 0}%`,
+          showTog:true, togOn: open ? 'true' : 'false', openB:open, cls:'fp-li' + (open ? ' open' : ''), aria:r.aria + `. Отправлено ${n} из ${M} МО`,
+          onTog: () => this.setState(x => ({ open:{ ...x.open, [t.code]:!x.open[t.code] } })),
+          mos: list.map(({ m, x }) => {
+            const a = x.ret;
+            return { name:m.name, ...stOf(x.key === 'none' ? { label:'Нет отчёта', tone:'none' } : x), href:x.href || '', openAria:`Открыть таблицу ${t.code}: ${m.name}`,
+              ret:!!a, retDis: a && a.off ? 'true' : 'false', retTip: a ? a.off : '', retAria: `Вернуть таблицу ${t.code}: ${m.name}` + (a && a.off ? '. ' + a.off : ''),
+              onRet: a && !a.off ? () => window.dispatchEvent(new CustomEvent('mp-rep-act', { detail:{ kind:'table', ref:{ f:fid, y:Y, t:t.code, org:m.id }, key:'return' } })) : null };
+          }) });
+        return r;
+      });
+    }
+    else if(R && f){
+      // УЗ, ЦА, МЗ: своды и сводные таблицы только для чтения
+      lsMode = 'm-ro'; colAct = true; showSv = true;
+      const list = R.svodList(L).filter(x => x.f === fid && Number(x.y) === Y);
+      svRows = list.map(x => this.svRow(R, fid, Y, x, x.kind, x.fil, role));
+      svTitle = L === 'ca' ? 'Своды' : 'Свод формы';
+      svEmptyText = R.EMPTY[L] || 'Своды ещё не поступили';
+      const main = list.find(x => x.kind === 'rk') || list[0];
+      rows = tables.map(t => {
+        const r = base(t);
+        if(main){ r.can = true; r.href = (main.kind === 'rk' ? R.hrefs.rk(fid, Y) : R.hrefs.svod(fid, Y, main.fil)) + '&t=' + encodeURIComponent(t.code); r.openAria = `Открыть сводную таблицу ${t.code}`; clickable(r); }
+        return r;
+      });
+    }
+
     const req = [
-      { k:'Приложение к приказу', v: f && !loading ? R.REQ.app(f.id) : '' },
+      { k:'Приложение к приказу', v: f && !loading ? R.REQ.app(fid) : '' },
       { k:'Периодичность', v: f && !loading ? f.perLabel : '' },
       { k:'Срок представления', v: f && !loading ? R.REQ.due : '' },
       { k:'Кто представляет', v: f && !loading ? R.REQ.who : '' },
       { k:'Кому представляется', v: f && !loading ? R.REQ.to : '' },
     ];
+    const curSv = R && fid ? R.svod(fid, Y, R.OWN_FIL) : null, curRk = R && fid ? R.rk(fid, Y) : null;
     return {
       homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
       crumb: f ? f.idx : 'Паспорт формы',
@@ -354,26 +526,35 @@ class Component extends DCLogic {
       err, show: !na && !err, loading, ready: !loading,
       idx: f ? f.idx : '', name: f ? f.name : '',
       req, nTables: tables.length || '…',
-      withSt: rep, hasYears: rep && !loading,
+      tblTitle: rep && L !== 'mo' && L !== 'nn' ? 'Сводные таблицы' : 'Таблицы формы',
+      hasYears: rep && !loading,
       years: years.map(y => ({ y, on: y === Y ? 'true' : 'false', onClick:() => this.setYear(y) })),
       rows, skel: [62, 48, 70, 54].map(w => ({ w:`width:${w}%;` })),
-      canCreate: rep && isExec && !has,
-      // ННЦРЗ и УЗ: отчёты медорганизации — её название рядом с индексом формы
-      orgOf: other && rep, orgName: R ? R.ORG.short : '',
-      other, roleOrg: other ? R.ORGS[R.ROLE[role].org].name : '', sideCls: 'fp-side' + (other ? ' ctx' : ''), canOpen: rep && has && !!firstOpen, openHref: firstOpen ? TBL(f.id, firstOpen.code, Y) : '#',
-      canExport: rep && has, onlyPrint: !rep,
-      printHref: f ? 'Печатный бланк.dc.html?form=' + encodeURIComponent(f.id) + (rep ? '&year=' + Y : '') : '#',
+      lsCls: 'fp-ls ' + lsMode, colSt, colStLabel, colAct,
+      showSv: showSv && rep && !loading, svRows, svTitle, svMany: svRows.length > 1, svN: svRows.length, svEmpty: svRows.length === 0, svEmptyText,
+      canCreate: rep && L === 'mo' && isExec && !has,
+      // ННЦРЗ, УЗ, ЦА, МЗ: организация пользователя — над действиями
+      orgOf: false, orgName: '',
+      other, roleOrg: other && R ? R.ORGS[L].name : '', sideCls: 'fp-side' + (other ? ' ctx' : ''),
+      canOpen: rep && L === 'mo' && has && !!firstOpen, openHref: firstOpen ? tblHref(firstOpen.code) : '#',
+      canExport: rep && L === 'mo' && has, onlyPrint: !rep || L !== 'mo',
+      printHref: f ? 'Печатный бланк.dc.html?form=' + encodeURIComponent(fid) + (rep ? '&year=' + Y : '') : '#',
       expOpen: s.expOpen ? 'true' : 'false', expOpenB: s.expOpen,
       toggleExp: () => this.setState(st => ({ expOpen:!st.expOpen, demoOpen:false })),
-      doExport: () => { R.exportXlsx(f.id, Y); this.setState({ expOpen:false }); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:`Выгрузка ${f.idx} за ${Y} год сформирована`, tone:'ok' } })); },
-      create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:f.id, year:Y } })),
+      doExport: () => { R.exportXlsx(fid, Y); this.setState({ expOpen:false }); toast(`Выгрузка ${f.idx} за ${Y} год сформирована`); },
+      create: () => window.dispatchEvent(new CustomEvent('mp-rep-create', { detail:{ form:fid, year:Y } })),
       retry: () => { R.setScn({ pass:'ok' }); this.boot(); },
       demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
       toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, expOpen:false })),
       closeAll: () => this.setState({ demoOpen:false, expOpen:false }),
-      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false }); this.boot(); }) : [],
+      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, open:{} }); this.boot(); }) : [],
+      demoSvOn: !!R && R.SVOD_FORMS.includes(fid),
+      demoSv: R ? [...R.SV_ORDER, 'none'].map(k => ({ label: k === 'none' ? 'Нет свода' : R.SV[k].label, on: (curSv ? curSv.st === k : k === 'none') ? 'true' : 'false',
+        onClick:() => { R.demoSvod(fid, Y, k); this.setState({ demoOpen:false }); this.boot(); } })) : [],
+      demoRk: R ? R.RK_ORDER.map(k => ({ label:R.RKS[k].label, on: curRk && curRk.st === k ? 'true' : 'false',
+        onClick:() => { R.demoRk(fid, Y, k); this.setState({ demoOpen:false }); this.boot(); } })) : [],
       demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ pass:o.id }); this.setState({ demoOpen:false }); this.boot(); } })),
-      resetData: () => { R.reset(); this.setState({ demoOpen:false }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
+      resetData: () => { R.reset(); this.setState({ demoOpen:false, open:{} }); this.boot(); toast('Данные прототипа сброшены', 'info'); },
     };
   }
 }
