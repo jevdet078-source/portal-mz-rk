@@ -87,6 +87,14 @@ const CATALOG = [
   ['28-1', '28-1-Скрининги детей', 'Отчет о результатах проведенных скринингов детям', 'quarter', 'до 10-го числа следующего месяца'],
 ].map(([id, idx, name, per, due, avail]) => ({ id, idx, name, per, perLabel:PER[per], due, avail:!!avail }));
 const FORM = {}; CATALOG.forEach(f => { FORM[f.id] = f; });
+// Отчётные периоды формы — по периодичности каталога (окно «Создать отчёт», прототип аналитика): месяцы, кварталы или год
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+function periodsOf(fid){
+  const p = (FORM[fid] || {}).per;
+  if(p === 'month') return MONTHS.map((m, i) => ({ id:'M' + pad(i + 1), label:m }));
+  if(p === 'quarter') return ['I', 'II', 'III', 'IV'].map((q, i) => ({ id:'Q' + (i + 1), label:`${q} квартал` }));
+  return [{ id:'Y', label:'Год' }];
+}
 
 // Реквизиты паспорта (приказ: «Кто представляет», «Куда представляется», «Срок представления»)
 const REQ = {
@@ -100,6 +108,7 @@ const MODE = { '12':'excel', '17':'input', '26':'list' };
 
 // Организация и люди (демо: ЦРБ Аккольского района; руководитель — из авторизации)
 const ORG = { name:'ГКП на ПХВ «Центральная районная больница Аккольского района»', short:'ЦРБ Аккольского района', bin:'000140003818',
+  district:'Аккольский район', region:'Акмолинская область',
   addr:'Акмолинская область, Аккольский район, г. Акколь, ул. Нурмагамбетова, 102', phone:'+7 716 382 05 14', email:'crb.akkol@zdrav.kz' };
 const EXEC = { fio:'Сарсенбаева Айжан Муратовна', short:'Сарсенбаева А. М.', post:'Медицинский статистик', phone:'+7 701 482 17 35' };
 const shortOf = (fio) => { const p = fio.split(/\s+/); return p[0] + (p[1] ? ' ' + p[1][0] + '.' : '') + (p[2] ? ' ' + p[2][0] + '.' : ''); };
@@ -1027,6 +1036,18 @@ function breakdownOf(f, y, org){
   const c = {}; tablesOf(f).forEach(t => { const i = instOf(f, y, t.code, org); if(!i) return; c[i.st] = (c[i.st] || 0) + 1; });
   return ['rework', 'work', 'mgr', 'first', 'signed', 'sent'].filter(k => c[k]).map(k => ({ ...STATUS[k], n:c[k] }));
 }
+// Один статус отчёта МО по форме (замечание аналитика 07.12.2026): все таблицы формы отправлены — «Отправлена в ННЦРЗ»,
+// хоть одна ещё нет (в работе, на подписи, на доработке, не создана) — «В работе». Разбивка по таблицам — в подсказке tip.
+function aggOf(f, y, org){
+  const ts = tablesOf(f), total = ts.length, c = {}; let n = 0;
+  ts.forEach(t => { const i = instOf(f, y, t.code, org); if(!i) return; n++; c[i.st] = (c[i.st] || 0) + 1; });
+  if(!n) return null;
+  const sent = c.sent || 0, all = sent === total, tw = (k) => plural(k, 'таблица', 'таблицы', 'таблиц');
+  const rest = ['rework', 'work', 'mgr', 'first', 'signed'].filter(k => c[k]).map(k => `${STATUS[k].label.toLowerCase()} — ${c[k]}`);
+  if(total > n) rest.push(`не создана — ${total - n}`);
+  const tip = all ? (total === 1 ? 'Таблица отправлена в ННЦРЗ' : `Все ${total} ${tw(total)} отправлены в ННЦРЗ`) : `Отправлено в ННЦРЗ ${sent} из ${total} ${plural(total, 'таблицы', 'таблиц', 'таблиц')}` + (rest.length ? `: ${rest.join(', ')}` : '');
+  return { ...(all ? STATUS.sent : STATUS.work), n:all ? total : 0, sent, total, tip };
+}
 // Свод филиала: { kind:'svod', f, y, fil, st, label, tone, icon, ver, old, at, stAt, ret, now, stage, href, comp:[{ org, name, tables, sentAt, rev? }], notSent:[названия МО] }
 function svodInfo(fil, f, y){
   const s = svodOf(fil, f, y); if(!s) return null; const F = FIL[fil];
@@ -1046,7 +1067,7 @@ function rowMo(org, f, y){
   const st = ts.map(x => ({ code:x.t.code, title:x.t.title, ...stInfo(STATUS, x.i.st), stage:stageT(f, y, x.t.code, org), at:x.i.stAt || x.i.savedAt, href:tableHref(f, y, x.t.code, org) }));
   const first = st.reduce((a, b) => b.stage < a.stage ? b : a, st[0]), back = st.some(x => x.key === 'rework');
   return { id:`mo:${org}:${f}:${y}`, kind:'mo', f, y, org, idx:fIdx(f), formName:FORM[f].name, orgName:MO[org].short, type:'Отчёт МО',
-    statuses:breakdownOf(f, y, org), old:false, stage:first.stage, back, backText: back ? 'Возвращено исполнителю' : '',
+    statuses:[aggOf(f, y, org)], old:false, stage:first.stage, back, backText: back ? 'Возвращено исполнителю' : '',
     now:nowOf('table', { f, y, t:first.code, org }), at:Math.max(...st.map(x => x.at || 0)), href:passHref(f, y), children:st };
 }
 function rowSv(fil, f, y){
@@ -1079,7 +1100,7 @@ function nnBoard(f, y){
   const mos = MOS.map(m => {
     const ts = tablesOf(f).map(t => ({ t:t.code, i:instOf(f, y, t.code, m.id) })), sent = ts.filter(x => x.i && x.i.st === 'sent');
     const firstT = (sent[0] || ts.find(x => x.i) || ts[0] || {}).t;
-    return { id:m.id, name:m.short, full:m.name, sent:sent.length, total, statuses:breakdownOf(f, y, m.id), sentAt: sent.length ? Math.max(...sent.map(x => x.i.sentAt || 0)) : null,
+    return { id:m.id, name:m.short, full:m.name, sent:sent.length, total, statuses:[aggOf(f, y, m.id)].filter(Boolean), sentAt: sent.length ? Math.max(...sent.map(x => x.i.sentAt || 0)) : null,
       href: firstT && ts.some(x => x.i) ? tableHref(f, y, firstT, m.id) : '', has:ts.some(x => x.i),
       tables:ts.map(x => ({ code:x.t, ...stInfo(STATUS, x.i ? x.i.st : 'none'), href: x.i ? tableHref(f, y, x.t, m.id) : '', ret: actions('table', { f, y, t:x.t, org:m.id }).find(a => a.key === 'return') || null })) };
   });
@@ -1165,7 +1186,7 @@ const API = {
   YEAR, YEARS, STATUS, ST_ORDER, SV, SV_ORDER, RKS, RK_ORDER, OLD, ROUTE, SVOD_FORMS, LEVELS, LEVEL, MOS, MO, FILS, FIL, OWN, OWN_FIL,
   ORG, ORGS, STAGES, ROLES, ROLE, EXEC, ORDER_REF, MODE, REQ, EMPTY,
   ready: () => !!schema(),
-  catalog: () => CATALOG, form: (id) => FORM[id] || null,
+  catalog: () => CATALOG, form: (id) => FORM[id] || null, periods: periodsOf,
   tables: tablesOf, table: tableOf, grid,
   head: headPerson, person, holder, holderSv, holderRk, nowAt, nowOf, role, level: (r) => lvl(r),
   setRole: (r) => { lsSet(ROLE_KEY, r); emit(); },
@@ -1181,6 +1202,7 @@ const API = {
   hasReport: (f, y, org) => tablesOf(f).some(t => instOf(f, y, t.code, org)),
   missing: (f, y, org) => tablesOf(f).filter(t => !instOf(f, y, t.code, org)).length,
   breakdown: (f, y, org) => { load(); return breakdownOf(f, y, org); },
+  agg: (f, y, org) => { load(); return aggOf(f, y, org); },
   stage: (kind, ref) => { load(); return kind === 'table' ? stageT(ref.f, ref.y, ref.t, ref.org) : kind === 'svod' ? stageSv(svodOf(ref.fil || OWN_FIL, ref.f, ref.y), ref.f, ref.y, ref.fil) : stageRk(DB.rk[skey(ref.f, ref.y)]); },
   // своды
   svod: (f, y, fil) => { load(); return svodInfo(fil || OWN_FIL, f, y); },
@@ -1192,9 +1214,10 @@ const API = {
   actions: (kind, ref, r) => actions(kind, ref, r), run, waiting,
   hrefs: { table:tableHref, svod:svodHref, rk:rkHref, passport:passHref },
   // своя МО: создание, правка, проверка
-  create(f, y){
+  // t — одна таблица (окно «Создать отчёт»: Год → Форма → Таблица → Период); без t — все недостающие таблицы формы
+  create(f, y, t){
     const d = load(), at = Date.now();
-    tablesOf(f).forEach(t => { const k = ikey(f, y, t.code); if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, org:'mo', ev:'create' }], rev:1 }; });
+    tablesOf(f).filter(x => !t || x.code === t).forEach(t => { const k = ikey(f, y, t.code); if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, org:'mo', ev:'create' }], rev:1 }; });
     commit();
   },
   remove(f, y, t){ delete load().items[ikey(f, y, t)]; commit(); },
