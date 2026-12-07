@@ -20,12 +20,20 @@
   Отчёт — экземпляр таблицы формы за год: статус относится к таблице, а не ко всей форме (ПЗ 3.3).
     Хранилище — localStorage `mp-repforms-db`: { v, items:{ '<форма>:<год>:<таблица>': экземпляр } }
     экземпляр — { st, vals:{ '<код строки>|<графа>': 'цифры' }, savedAt, check, ret:{ reason, who, org, at }, sigAt, sentAt, uzSig, stAt, hist:[{ at, who, org, ev, note }], rev }
-  Маршрут согласования (ответы аналитика 06.12.2026): Медорганизация → ННЦРЗ → УЗ.
-    st: work → agree → sent (Отправлено в ННЦРЗ) → nnAgree → nnOk → uzAgree (uzSig — подписал исполнитель УЗ) → uzOk;
-    возвраты: rework (в МО — руководитель МО или исполнитель ННЦРЗ), nnRework (в ННЦРЗ — исполнитель УЗ).
-  Роль — из авторизации: вошёл первый руководитель (mp-org-head) → руководитель, иначе исполнитель.
-    Для показа прототипа — localStorage `mp-repforms-role` (exec | head | nnExec | nnHead | uzExec | uzHead), пишет «Показ прототипа».
-  Сценарии показа — sessionStorage `mp-repforms-scn`: { list, pass, table: ok | loading | error | na, save: ok | fail, excel: ok | warn | err | struct | conflict }.
+  Уровни и роли (ПЗ 07.12.2026, docs/tz/2026-12-07-otchetnye-formy-urovni.md): МО → филиал ННЦРЗ → УЗ → ЦА ННЦРЗ → МЗ (просмотр), 13 ролей:
+    exec | head | first (МО) · nnExp | nnHead | nnFirst (ННЦРЗ) · uzExp | uzHead (УЗ) · caExp | caHead | caFirst (ЦА) · mzExp | mzHead (МЗ).
+  Три объекта со статусами:
+    таблица МО   — STATUS: work → mgr → first → signed → sent (Отправлена в ННЦРЗ); rework — возврат (руководитель МО, эксперт ННЦРЗ точечно);
+                   своя МО — DB.items, другие МО филиала — DB.mos[id] (значения демо — считаются из семени, API.vals);
+    свод филиала — SV: work → head → first → ok → uzExp → uzHead → ca; rework — возврат; признак «Устарел» вычисляется (isOld);
+                   DB.svod[<филиал>]['<форма>:<год>'] = { st, ver, comp, vals (снимок), ret, hist, uzAt, caAt };
+    свод по Республике — RKS: formed → head → first → ok (Утверждён); пока formed — пересобирается из сводов «Отправлен в ЦА ННЦРЗ».
+  Права — API.actions(kind, ref) по матрице раздела 4: нет права — действия нет; статус не позволяет — off: причина; выполнить — API.run(kind, ref, key, note).
+    kind: 'table' ref { f, y, t, org } · 'svod' ref { f, y, fil } · 'rk' ref { f, y }. Стадия маршрута 0–7 — API.stage(kind, ref), «Сейчас у» — API.nowOf(kind, ref).
+  Экраны: API.journal(level), API.nnBoard(f, y), API.svodList(level), API.tabs(role), API.svod(f, y, fil), API.rk(f, y), API.hrefs.
+  Роль — из авторизации: вошёл первый руководитель МО (mp-org-head) → first, иначе исполнитель.
+    Для показа прототипа — localStorage `mp-repforms-role` (ключ роли), пишет «Показ прототипа».
+  Сценарии показа — sessionStorage `mp-repforms-scn`: { list, pass, table, journal: ok | loading | error | empty, save: ok | fail, excel: ok | warn | err | struct | conflict }.
   Сообщение для следующей страницы (после удаления, создания) — sessionStorage `mp-repforms-flash`.
 
   Контроли форм 12 и 17 — арифметико-логический контроль из пояснений приказа (приложения 12 и 17) и правила «из них» / «в том числе»;
@@ -33,7 +41,7 @@
 -->
 <x-dc><div></div></x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:10,&quot;height&quot;:10}}">
-const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 6;
+const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 7;
 const YEAR = 2026;
 const YEARS = [2026, 2025, 2024];
 const ORDER_REF = 'приказу МЗ РК от 22.12.2020 № ҚР ДСМ-313/2020';
@@ -106,53 +114,103 @@ function headPerson(){
   return { ...h, short:shortOf(h.fio) };
 }
 
-// Маршрут: стадии и организации (демо: Акмолинская область)
+// ——— Уровни, организации, роли (ПЗ 07.12.2026: 5 уровней, 13 ролей) ———
+const LEVELS = [
+  { key:'mo', label:'МО',       name:'Медицинская организация' },
+  { key:'nn', label:'ННЦРЗ',    name:'Филиал ННЦРЗ' },
+  { key:'uz', label:'УЗ',       name:'Управление здравоохранения' },
+  { key:'ca', label:'ЦА ННЦРЗ', name:'Центральный аппарат ННЦРЗ' },
+  { key:'mz', label:'МЗ',       name:'Министерство здравоохранения РК' },
+];
+const LEVEL = {}; LEVELS.forEach(l => { LEVEL[l.key] = l; });
+// Медорганизации филиала: своя (akkol) — данные вводятся; остальные — демо для свода
+const OWN = 'akkol', OWN_FIL = 'akm';
+const MOS = [
+  { id:'akkol',   name:ORG.name, short:ORG.short },
+  { id:'atbasar', name:'ГКП на ПХВ «Центральная районная больница Атбасарского района»', short:'ЦРБ Атбасарского района' },
+  { id:'kokshe',  name:'ГКП на ПХВ «Городская больница города Кокшетау»', short:'Городская больница Кокшетау' },
+  { id:'stepn',   name:'ГКП на ПХВ «Городская поликлиника города Степногорска»', short:'Поликлиника Степногорск' },
+];
+const MO = {}; MOS.forEach(m => { MO[m.id] = m; });
+// Филиалы ННЦРЗ: свой (akm) — свод собирается из таблиц МО; остальные — демо для свода по Республике
+const FILS = [
+  { id:'akm', name:'Филиал ННЦРЗ по Акмолинской области', short:'Акмолинская область', uz:'Управление здравоохранения Акмолинской области' },
+  { id:'ast', name:'Филиал ННЦРЗ по городу Астане', short:'г. Астана', uz:'Управление здравоохранения города Астаны',
+    mos:['Городская поликлиника № 1 г. Астаны', 'Городская поликлиника № 4 г. Астаны', 'Многопрофильная городская больница № 2 г. Астаны'] },
+  { id:'kar', name:'Филиал ННЦРЗ по Карагандинской области', short:'Карагандинская область', uz:'Управление здравоохранения Карагандинской области',
+    mos:['Областная клиническая больница г. Караганды', 'Городская поликлиника № 3 г. Караганды', 'ЦРБ Бухар-Жырауского района'] },
+];
+const FIL = {}; FILS.forEach(x => { FIL[x.id] = x; });
 const ORGS = {
-  mo: { key:'mo', stage:'Медорганизация', name:ORG.short, short:ORG.short },
-  nn: { key:'nn', stage:'ННЦРЗ', name:'Филиал ННЦРЗ по Акмолинской области', short:'Филиал ННЦРЗ' },
-  uz: { key:'uz', stage:'УЗ', name:'Управление здравоохранения Акмолинской области', short:'УЗ Акмолинской области' },
+  mo: { key:'mo', stage:'МО',       name:ORG.short,     short:ORG.short },
+  nn: { key:'nn', stage:'ННЦРЗ',    name:FIL.akm.name,  short:'Филиал ННЦРЗ' },
+  uz: { key:'uz', stage:'УЗ',       name:FIL.akm.uz,    short:'УЗ Акмолинской области' },
+  ca: { key:'ca', stage:'ЦА ННЦРЗ', name:'Центральный аппарат ННЦРЗ', short:'ЦА ННЦРЗ' },
+  mz: { key:'mz', stage:'МЗ',       name:'Министерство здравоохранения Республики Казахстан', short:'МЗ РК' },
 };
-const STAGES = ['mo', 'nn', 'uz'];
+const STAGES = ['mo', 'nn', 'uz', 'ca', 'mz'];
 const PEOPLE = {
-  nnExec: { fio:'Абенова Динара Кайратовна', post:'Специалист отдела медицинской статистики' },
-  nnHead: { fio:'Ермеков Нурлан Болатович', post:'Директор филиала' },
-  uzExec: { fio:'Касымова Сауле Ериковна', post:'Главный специалист отдела организации медицинской помощи' },
-  uzHead: { fio:'Тлеубаев Арман Серикович', post:'Руководитель управления' },
+  head:    { fio:'Нургалиева Асель Бекеновна',   post:'Заместитель главного врача' },
+  nnExp:   { fio:'Абенова Динара Кайратовна',    post:'Эксперт отдела медицинской статистики' },
+  nnHead:  { fio:'Омарова Жанар Ерлановна',      post:'Руководитель отдела медицинской статистики' },
+  nnFirst: { fio:'Ермеков Нурлан Болатович',     post:'Руководитель департамента' },
+  uzExp:   { fio:'Касымова Сауле Ериковна',      post:'Эксперт отдела организации медицинской помощи' },
+  uzHead:  { fio:'Тлеубаев Арман Серикович',     post:'Руководитель управления' },
+  caExp:   { fio:'Бекова Алия Маратовна',        post:'Эксперт департамента медицинской статистики' },
+  caHead:  { fio:'Сагындыков Ержан Талгатович',  post:'Руководитель департамента медицинской статистики' },
+  caFirst: { fio:'Искакова Гаухар Нурлановна',   post:'Первый руководитель ННЦРЗ' },
+  mzExp:   { fio:'Жумабеков Данияр Асетович',    post:'Эксперт департамента' },
+  mzHead:  { fio:'Ахметова Мадина Серикбаевна',  post:'Руководитель департамента' },
 };
-const ROLES = [['exec', 'mo', false], ['head', 'mo', true], ['nnExec', 'nn', false], ['nnHead', 'nn', true], ['uzExec', 'uz', false], ['uzHead', 'uz', true]]
-  .map(([key, org, head]) => ({ key, org, head, label: head ? 'Руководитель' : 'Исполнитель', icon: head ? 'ri-user-star-line' : 'ri-edit-2-line' }));
+const ROLES = [
+  ['exec', 'mo', 'Исполнитель', 'ri-edit-2-line'], ['head', 'mo', 'Руководитель', 'ri-user-follow-line'], ['first', 'mo', 'Первый руководитель', 'ri-user-star-line'],
+  ['nnExp', 'nn', 'Эксперт', 'ri-edit-2-line'], ['nnHead', 'nn', 'Руководитель отдела', 'ri-user-follow-line'], ['nnFirst', 'nn', 'Первый руководитель', 'ri-user-star-line'],
+  ['uzExp', 'uz', 'Эксперт', 'ri-edit-2-line'], ['uzHead', 'uz', 'Руководитель управления', 'ri-user-star-line'],
+  ['caExp', 'ca', 'Эксперт', 'ri-edit-2-line'], ['caHead', 'ca', 'Руководитель', 'ri-user-follow-line'], ['caFirst', 'ca', 'Первый руководитель', 'ri-user-star-line'],
+  ['mzExp', 'mz', 'Эксперт', 'ri-eye-line'], ['mzHead', 'mz', 'Руководитель департамента', 'ri-user-star-line'],
+].map(([key, org, label, icon]) => ({ key, org, level:org, label, icon, head: key !== 'exec' && !/Exp$/.test(key) }));
 const ROLE = {}; ROLES.forEach(r => { ROLE[r.key] = r; });
+const OLD_ROLE = { nnExec:'nnExp', uzExec:'uzExp' };
 function person(role){
-  if(role === 'head') return headPerson();
+  if(role === 'first') return headPerson();
   const p = PEOPLE[role]; return p ? { ...p, short:shortOf(p.fio) } : EXEC;
 }
 
+// ——— Статусы: таблица МО (5.1), свод филиала (5.2), свод по Республике (5.3) ———
 const STATUS = {
-  none:     { key:'none',     label:'Нет отчёта',            icon:'ri-file-add-line',        tone:'none',   stage:'mo' },
-  work:     { key:'work',     label:'В работе',              icon:'ri-edit-2-line',          tone:'grey',   stage:'mo' },
-  agree:    { key:'agree',    label:'На согласовании',       icon:'ri-time-line',            tone:'blue',   stage:'mo' },
-  rework:   { key:'rework',   label:'На доработке',          icon:'ri-arrow-go-back-line',   tone:'yellow', stage:'mo' },
-  sent:     { key:'sent',     label:'Отправлено в ННЦРЗ',    icon:'ri-send-plane-line',      tone:'blue',   stage:'nn' },
-  nnAgree:  { key:'nnAgree',  label:'На согласовании ННЦРЗ', icon:'ri-time-line',            tone:'blue',   stage:'nn' },
-  nnOk:     { key:'nnOk',     label:'Согласован ННЦРЗ',      icon:'ri-checkbox-circle-line', tone:'green',  stage:'nn' },
-  uzAgree:  { key:'uzAgree',  label:'На согласовании УЗ',    icon:'ri-time-line',            tone:'blue',   stage:'uz' },
-  nnRework: { key:'nnRework', label:'На доработке ННЦРЗ',    icon:'ri-arrow-go-back-line',   tone:'yellow', stage:'nn' },
-  uzOk:     { key:'uzOk',     label:'Согласован УЗ',         icon:'ri-checkbox-circle-fill', tone:'green',  stage:'uz' },
+  none:   { key:'none',   label:'Нет отчёта',                        icon:'ri-file-add-line',        tone:'none' },
+  work:   { key:'work',   label:'В работе',                          icon:'ri-edit-2-line',          tone:'grey' },
+  mgr:    { key:'mgr',    label:'На подписи у руководителя',         icon:'ri-quill-pen-line',       tone:'blue' },
+  first:  { key:'first',  label:'На подписи у первого руководителя', icon:'ri-quill-pen-line',       tone:'blue' },
+  signed: { key:'signed', label:'Подписана',                         icon:'ri-checkbox-circle-line', tone:'green' },
+  sent:   { key:'sent',   label:'Отправлена в ННЦРЗ',                icon:'ri-send-plane-line',      tone:'blue' },
+  rework: { key:'rework', label:'На доработке',                      icon:'ri-arrow-go-back-line',   tone:'yellow' },
 };
-const ST_ORDER = ['none', 'work', 'agree', 'rework', 'sent', 'nnAgree', 'nnOk', 'uzAgree', 'nnRework', 'uzOk'];
-// у кого отчёт сейчас (роль, за которой следующее действие); uzOk — маршрут пройден
-function holder(i){
-  const st = i ? i.st : 'none';
-  return { work:'exec', rework:'exec', agree:'head', sent:'nnExec', nnRework:'nnExec', nnOk:'nnExec', nnAgree:'nnHead', uzAgree: i && i.uzSig ? 'uzHead' : 'uzExec' }[st] || '';
-}
+const ST_ORDER = ['none', 'work', 'rework', 'mgr', 'first', 'signed', 'sent'];
+const SV = {
+  work:   { key:'work',   label:'В работе',                          icon:'ri-edit-2-line',          tone:'grey' },
+  head:   { key:'head',   label:'На подписи у руководителя отдела',  icon:'ri-quill-pen-line',       tone:'blue' },
+  first:  { key:'first',  label:'На подписи у первого руководителя', icon:'ri-quill-pen-line',       tone:'blue' },
+  ok:     { key:'ok',     label:'Согласован',                        icon:'ri-checkbox-circle-line', tone:'green' },
+  uzExp:  { key:'uzExp',  label:'На подписи у эксперта УЗ',          icon:'ri-quill-pen-line',       tone:'blue' },
+  uzHead: { key:'uzHead', label:'На подписи у руководителя УЗ',      icon:'ri-quill-pen-line',       tone:'blue' },
+  ca:     { key:'ca',     label:'Отправлен в ЦА ННЦРЗ',              icon:'ri-send-plane-line',      tone:'blue' },
+  rework: { key:'rework', label:'На доработке',                      icon:'ri-arrow-go-back-line',   tone:'yellow' },
+};
+const SV_ORDER = ['work', 'rework', 'head', 'first', 'ok', 'uzExp', 'uzHead', 'ca'];
+const SV_NN = ['work', 'head', 'first', 'ok', 'rework'];          // свод ещё в ННЦРЗ
+const RKS = {
+  formed: { key:'formed', label:'Сформирован',                       icon:'ri-stack-line',           tone:'grey' },
+  head:   { key:'head',   label:'На подписи у руководителя',         icon:'ri-quill-pen-line',       tone:'blue' },
+  first:  { key:'first',  label:'На подписи у первого руководителя', icon:'ri-quill-pen-line',       tone:'blue' },
+  ok:     { key:'ok',     label:'Утверждён',                         icon:'ri-checkbox-circle-fill', tone:'green' },
+};
+const RK_ORDER = ['formed', 'head', 'first', 'ok'];
+const OLD = { key:'old', label:'Устарел', icon:'ri-error-warning-line', tone:'red' };
+// Сквозной маршрут (раздел 6): 8 стадий
+const ROUTE = ['Исполнитель', 'Руководитель', 'Первый руководитель', 'Отправка', 'ННЦРЗ', 'УЗ', 'ЦА ННЦРЗ', 'Утверждён'];
+const SVOD_FORMS = ['17'];                                          // свод по уровням — только 17-Кадры
 const lc1 = (s) => s ? s[0].toLowerCase() + s.slice(1) : s;
-// «Сейчас у: <должность, организация>» — подсказка маршрута
-function nowAt(i){
-  if(!i) return '';
-  if(i.st === 'uzOk') return ORGS.uz.name;
-  const r = holder(i); if(!r) return '';
-  return `${lc1(person(r).post)}, ${ORGS[ROLE[r].org].name}`;
-}
 
 // ——— Схема таблиц (RepFormsSchema) ———
 const schema = () => (typeof window !== 'undefined' && window.mpRepSchema) ? window.mpRepSchema.forms : null;
@@ -499,78 +557,188 @@ function example(fid, code, y, opt){
   return example12(code, hashS(fid + (code === '2100' ? '1000' : code) + y), prev ? prev.vals : null, opt);
 }
 
-// ——— Маршрут: шаг (действие роли) и путь до статуса ———
-function step(i, act, role, at, note){
-  const p = person(role), org = ROLE[role].org, h = { at, who:p.short, org, ev:act };
+// ——— Таблица МО: шаг маршрута (действие роли) и путь до статуса ———
+// work → (исполнитель подписал) mgr → (руководитель) first → (первый руководитель) signed → (исполнитель отправил) sent;
+// возврат: руководитель МО (из mgr) или эксперт ННЦРЗ (из sent, точечно) → rework
+function step(i, act, role, at, note, org){
+  const p = person(role), lv = ROLE[role].org, h = { at, who:p.short, org:lv, ev:act };
   if(act === 'sign'){
-    if(role === 'exec'){ i.st = 'agree'; i.sigAt = at; i.ret = null; }
-    if(role === 'nnExec'){ i.st = 'nnAgree'; i.ret = null; }
-    if(role === 'uzExec') i.uzSig = at;
+    if(role === 'exec'){ i.st = 'mgr'; i.sigAt = at; i.ret = null; }
+    else if(role === 'head') i.st = 'first';
+    else if(role === 'first') i.st = 'signed';
   }
-  if(act === 'approve'){
-    if(role === 'head'){ i.st = 'sent'; i.sentAt = at; }
-    if(role === 'nnHead') i.st = 'nnOk';
-    if(role === 'uzHead') i.st = 'uzOk';
+  if(act === 'send'){ i.st = 'sent'; i.sentAt = at; }
+  if(act === 'return'){
+    i.st = 'rework'; i.sentAt = null;
+    i.ret = { reason:note, who:p.short, post:p.post, org:lv, orgName: lv === 'nn' ? FIL[OWN_FIL].name : (MO[org || OWN] || MO[OWN]).short, at }; h.note = note;
   }
-  if(act === 'send'){ i.st = 'uzAgree'; i.uzSig = null; }
-  if(act === 'return'){ i.st = role === 'uzExec' ? 'nnRework' : 'rework'; i.uzSig = null; i.ret = { reason:note, who:p.short, org, at }; h.note = note; }
   i.stAt = at; i.hist.push(h);
 }
 const RET_MO = 'Проверьте значения графы 3: профессионально-активных больше, чем по данным кадровой службы';
-const RET_UZ = 'Сверьте итоговые строки с регистром медицинских работников области: расхождение по графе 1';
-const TO_SENT = [['sign', 'exec'], ['approve', 'head']], TO_UZ = [...TO_SENT, ['sign', 'nnExec'], ['approve', 'nnHead'], ['send', 'nnExec']];
+const RET_NN = 'Сверьте итоговые строки с регистром медицинских работников: расхождение по графе 1';
+const RET_UZ = 'Сверьте свод с регистром медицинских работников области: расхождение по графе 1 в строках 01 и 05';
+const RET_CA = 'Свод филиала не сходится с данными регистра по графе 4: уточните и направьте заново';
+const SIGNS = [['sign', 'exec'], ['sign', 'head'], ['sign', 'first']];
 const PATH = {
-  work:[], agree:[['sign', 'exec']], rework:[['sign', 'exec'], ['return', 'head', RET_MO]], sent:TO_SENT,
-  nnAgree:[...TO_SENT, ['sign', 'nnExec']], nnOk:[...TO_SENT, ['sign', 'nnExec'], ['approve', 'nnHead']],
-  uzAgree:TO_UZ, nnRework:[...TO_UZ, ['return', 'uzExec', RET_UZ]], uzOk:[...TO_UZ, ['sign', 'uzExec'], ['approve', 'uzHead']],
+  work:[], mgr:SIGNS.slice(0, 1), first:SIGNS.slice(0, 2), signed:SIGNS, sent:[...SIGNS, ['send', 'exec']],
+  rework:[['sign', 'exec'], ['return', 'head', RET_MO]],
 };
 // Провести экземпляр по маршруту до статуса: times — время каждого шага (не хватает — следующий день)
-function walk(f, y, t, i, target, times, uzSigned){
+function walk(f, y, t, i, target, times, org){
   const path = PATH[target].slice();
-  if(target === 'uzAgree' && uzSigned) path.push(['sign', 'uzExec']);
   let at = times[0] || Date.now();
   path.forEach(([act, role, note], k) => {
     at = times[k] || at + 864e5;
-    // подпись исполнителя МО — после проверки без ошибок; проверка хранит подпись значений (иначе экран сочтёт её устаревшей)
-    if(act === 'sign' && role === 'exec' && (!i.check || i.check.sig !== sigOf(i.vals))){ const r = runCheck(f, y, t, i.vals); i.check = { at:at - 12e4, errors:r.errors, warnings:r.warnings, sig:sigOf(i.vals) }; }
-    step(i, act, role, at, note);
+    // подпись исполнителя своей МО — после проверки без ошибок; проверка хранит подпись значений (иначе экран сочтёт её устаревшей)
+    if(act === 'sign' && role === 'exec' && (!org || org === OWN) && (!i.check || i.check.sig !== sigOf(i.vals))){ const r = runCheck(f, y, t, i.vals); i.check = { at:at - 12e4, errors:r.errors, warnings:r.warnings, sig:sigOf(i.vals) }; }
+    step(i, act, role, at, note, org);
   });
   return i;
 }
 
+// ——— Хранилище по организациям ———
+// DB.items — своя МО (ключ '<форма>:<год>:<таблица>'), DB.mos[<id МО>] — остальные МО филиала (значения не хранятся: демо, считаются из семени)
+function itemsOf(org){ const d = load(); if(!org || org === OWN) return d.items; return d.mos[org] || (d.mos[org] = {}); }
+function instOf(f, y, t, org){ return itemsOf(org)[ikey(f, y, t)] || null; }
+const synthCache = {};
+function synthVals(f, t, y, salt){
+  const k = [f, t, y, salt].join(':'); if(synthCache[k]) return synthCache[k];
+  return synthCache[k] = f === '17' ? example17(t, hashS(salt + f + t + y), false) : example12(t, hashS(salt + f + (t === '2100' ? '1000' : t) + y), null);
+}
+function valsOf(f, y, t, org){
+  if(!org || org === OWN){ const i = DB.items[ikey(f, y, t)]; return i ? i.vals : {}; }
+  return instOf(f, y, t, org) ? synthVals(f, t, y, org) : {};
+}
+// сумма значений (5.5, R-07): вводимые ячейки складываются; пустая у всех слагаемых — остаётся пустой
+function sumVals(list){
+  const out = {};
+  list.forEach(v => Object.entries(v || {}).forEach(([k, x]) => { if(!hasV(x)) return; out[k] = String((Number(out[k]) || 0) + num(x)); }));
+  return out;
+}
+
+// ——— Свод филиала ———
+// DB.svod[<филиал>]['<форма>:<год>'] = { st, ver, at, comp:[{ org, t, sentAt }], vals:{ <таблица>: {…} }, ret, hist, stAt, uzAt, caAt }
+const skey = (f, y) => `${f}:${y}`;
+function svodOf(fil, f, y){ const d = load(); return (d.svod[fil] || {})[skey(f, y)] || null; }
+function sentNow(f, y){ const out = []; MOS.forEach(m => tablesOf(f).forEach(t => { const i = instOf(f, y, t.code, m.id); if(i && i.st === 'sent') out.push({ org:m.id, t:t.code, sentAt:i.sentAt }); })); return out; }
+const compSig = (c) => c.map(x => `${x.org}|${x.t}|${x.sentAt}`).sort().join(',');
+// «Устарел» (5.4): после формирования изменился состав отправленных таблиц — пока свод в ННЦРЗ
+function isOld(fil, f, y, s){ s = s || svodOf(fil, f, y); if(!s || fil !== OWN_FIL || !SV_NN.includes(s.st)) return false; return compSig(s.comp) !== compSig(sentNow(f, y)); }
+function buildFil(fil, f, y){
+  if(fil === OWN_FIL){
+    const comp = sentNow(f, y), vals = {};
+    tablesOf(f).forEach(t => { vals[t.code] = sumVals(comp.filter(c => c.t === t.code).map(c => valsOf(f, y, c.t, c.org))); });
+    return { comp, vals };
+  }
+  const F = FIL[fil], comp = [], vals = {};
+  F.mos.forEach((name, k) => tablesOf(f).forEach(t => comp.push({ org:'x' + k, name, t:t.code, sentAt:null })));
+  tablesOf(f).forEach(t => { vals[t.code] = sumVals(F.mos.map(name => synthVals(f, t.code, y, fil + name))); });
+  return { comp, vals };
+}
+// шаги свода филиала: create | sign | send | return | rebuild
+function stepSv(s, act, role, at, note){
+  const p = person(role), h = { at, who:p.short, org:ROLE[role].org, ev:act };
+  if(act === 'sign') s.st = { nnExp:'head', nnHead:'first', nnFirst:'ok', uzExp:'uzHead', uzHead:'ca' }[role] || s.st;
+  if(act === 'send'){ s.st = 'uzExp'; s.uzAt = s.uzAt || at; }
+  if(s.st === 'ca' && act === 'sign') s.caAt = at;                     // R-09: подпись руководителя УЗ сразу отправляет в ЦА
+  if(act === 'return'){ s.st = 'rework'; s.ret = { reason:note, who:p.short, post:p.post, org:ROLE[role].org, orgName:ORGS[ROLE[role].org].name, at }; h.note = note; }
+  if(act === 'sign' && role === 'nnExp') s.ret = null;
+  s.stAt = at; s.hist.push(h);
+}
+function newSvod(fil, f, y, at, role){
+  const b = buildFil(fil, f, y), p = person(role || 'nnExp');
+  return { st:'work', ver:1, at, comp:b.comp, vals:b.vals, ret:null, stAt:at, hist:[{ at, who:p.short, org:'nn', ev:'create', note:'Версия 1' }] };
+}
+function rebuildSv(fil, f, y, s, at, role){
+  const b = buildFil(fil, f, y), p = person(role || 'nnExp');
+  s.ver += 1; s.at = at; s.comp = b.comp; s.vals = b.vals; s.st = 'work'; s.stAt = at;
+  s.hist.push({ at, who:p.short, org:'nn', ev:'rebuild', note:`Версия ${s.ver}` });
+}
+const SV_PATH = {
+  work:[], head:[['sign', 'nnExp']], first:[['sign', 'nnExp'], ['sign', 'nnHead']], ok:[['sign', 'nnExp'], ['sign', 'nnHead'], ['sign', 'nnFirst']],
+};
+SV_PATH.uzExp = [...SV_PATH.ok, ['send', 'nnExp']];
+SV_PATH.uzHead = [...SV_PATH.uzExp, ['sign', 'uzExp']];
+SV_PATH.ca = [...SV_PATH.uzHead, ['sign', 'uzHead']];
+SV_PATH.rework = [...SV_PATH.uzExp, ['return', 'uzExp', RET_UZ]];
+function walkSv(s, target, t0){ let at = t0; SV_PATH[target].forEach(([a, r, n]) => { at += 864e5 * (a === 'send' ? .2 : 1); stepSv(s, a, r, at, n); }); return s; }
+
+// ——— Свод по Республике ———
+// DB.rk['<форма>:<год>'] = { st, ver, at, comp:[{ fil, ver }], hist, stAt }; данные — сумма вошедших сводов филиалов
+function rkIn(f, y){ return FILS.map(F => ({ F, s:svodOf(F.id, f, y) })).filter(x => x.s && x.s.st === 'ca').map(x => ({ fil:x.F.id, ver:x.s.ver })); }
+const rkSig = (c) => c.map(x => x.fil + '|' + x.ver).sort().join(',');
+// R-08: пока «Сформирован» — пересобирается при изменении входящих сводов
+function rkSync(f, y, at){
+  const d = DB; const k = skey(f, y), inc = rkIn(f, y); let r = d.rk[k];
+  if(!r){ if(!inc.length) return null; r = d.rk[k] = { st:'formed', ver:1, at:at || Date.now(), comp:inc, stAt:at || Date.now(), hist:[{ at:at || Date.now(), who:'Система', org:'ca', ev:'create', note:'Версия 1' }] }; return r; }
+  if(r.st === 'formed' && rkSig(r.comp) !== rkSig(inc)){
+    if(!inc.length){ delete d.rk[k]; return null; }
+    const t = at || Date.now(); r.ver += 1; r.at = t; r.comp = inc; r.hist.push({ at:t, who:'Система', org:'ca', ev:'rebuild', note:`Версия ${r.ver}` });
+  }
+  return r;
+}
+function rkOld(f, y){ const r = DB.rk[skey(f, y)]; return !!r && r.st !== 'formed' && rkSig(r.comp) !== rkSig(rkIn(f, y)); }
+function rkVals(f, y){ const r = DB.rk[skey(f, y)]; if(!r) return {}; const out = {}; tablesOf(f).forEach(t => { out[t.code] = sumVals(r.comp.map(c => { const s = svodOf(c.fil, f, y); return s ? s.vals[t.code] : {}; })); }); return out; }
+function stepRk(r, act, role, at){
+  const p = person(role); r.st = { caExp:'head', caHead:'first', caFirst:'ok' }[role] || r.st; r.stAt = at;
+  r.hist.push({ at, who:p.short, org:'ca', ev: r.st === 'ok' ? 'approve' : 'sign' });
+}
+function syncAll(){ const d = DB; const ks = new Set(Object.keys(d.rk)); FILS.forEach(F => Object.keys(d.svod[F.id] || {}).forEach(k => ks.add(k))); ks.forEach(k => { const [f, y] = k.split(':'); rkSync(f, Number(y)); }); }
+
 function seed(){
-  const items = {}, ex = EXEC.short, hd = headPerson().short;
-  DB = { v:V, items };
+  const items = {}, ex = EXEC.short;
+  DB = { v:V, items, mos:{}, svod:{ akm:{}, ast:{}, kar:{} }, rk:{} };
   const mk = (f, y, t, vals, hist, extra) => items[ikey(f, y, t)] = { st:'work', vals, savedAt:hist[hist.length - 1].at, hist, rev:1, ...(extra || {}) };
+  const mkO = (org, f, y, t, at) => (DB.mos[org] || (DB.mos[org] = {}))[ikey(f, y, t)] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:'Исполнитель', org:'mo', ev:'create' }], rev:1, synth:true };
   const day = (d, h, mi) => T(2026, 12, d, h, mi);
-  // 2025: маршрут пройден — «Согласован УЗ»
-  ['1000', '1001', '1002', '1003'].forEach((t, k) => { const a = T(2026, 2, 2 + k);
-    walk('17', 2025, t, mk('17', 2025, t, example17(t, hashS('17' + t + 2025), false), [{ at:T(2026, 1, 12), who:ex, org:'mo', ev:'create' }]), 'uzOk', [a, a + 864e5, a + 2 * 864e5, a + 3 * 864e5, a + 3 * 864e5 + 72e5, a + 5 * 864e5, a + 6 * 864e5]); });
-  ['1000', '2100', '2101', '2200', '2201'].forEach((t, k) => { const a = T(2026, 2, 3 + (k % 3));
-    walk('12', 2025, t, mk('12', 2025, t, example12(t, hashS('12' + (t === '2100' ? '1000' : t) + 2025), null), [{ at:T(2026, 1, 14), who:ex, org:'mo', ev:'create' }, { at:T(2026, 1, 20), who:ex, org:'mo', ev:'excel' }], { src:'excel' }),
-      'uzOk', [a, a + 864e5, a + 2 * 864e5, a + 3 * 864e5, a + 3 * 864e5 + 72e5, a + 5 * 864e5, a + 6 * 864e5]); });
-  // 2026, форма 17: таблицы на разных стадиях маршрута; 1001 — сквозной сценарий от МО до «Согласован УЗ»
+  const D = 864e5, chain = (a) => [a, a + D, a + 2 * D, a + 3 * D];
+  const T17 = ['1000', '1001', '1002', '1003'], T12 = ['1000', '2100', '2101', '2200', '2201'];
+  // 2025: своя МО — всё отправлено; свод филиала прошёл до ЦА, свод по Республике утверждён (видит МЗ)
+  T17.forEach((t, k) => { const a = T(2026, 1, 26 + k);
+    walk('17', 2025, t, mk('17', 2025, t, example17(t, hashS('17' + t + 2025), false), [{ at:T(2026, 1, 12), who:ex, org:'mo', ev:'create' }]), 'sent', chain(a)); });
+  T12.forEach((t, k) => { const a = T(2026, 1, 27 + (k % 3));
+    walk('12', 2025, t, mk('12', 2025, t, example12(t, hashS('12' + (t === '2100' ? '1000' : t) + 2025), null), [{ at:T(2026, 1, 14), who:ex, org:'mo', ev:'create' }, { at:T(2026, 1, 20), who:ex, org:'mo', ev:'excel' }], { src:'excel' }), 'sent', chain(a)); });
+  ['atbasar', 'kokshe', 'stepn'].forEach((o, n) => {
+    T17.forEach(t => walk('17', 2025, t, mkO(o, '17', 2025, t, T(2026, 1, 15)), 'sent', chain(T(2026, 1, 20 + n)), o));
+    T12.forEach(t => walk('12', 2025, t, mkO(o, '12', 2025, t, T(2026, 1, 15)), 'sent', chain(T(2026, 1, 21 + n)), o));
+  });
+  FILS.forEach((F, n) => { const s = DB.svod[F.id]['17:2025'] = newSvod(F.id, '17', 2025, T(2026, 2, 3 + n)); walkSv(s, 'ca', T(2026, 2, 3 + n)); });
+  const rk25 = rkSync('17', 2025, T(2026, 2, 12)); ['caExp', 'caHead', 'caFirst'].forEach((r, k) => stepRk(rk25, 'sign', r, T(2026, 2, 13 + k)));
+
+  // 2026, форма 17, своя МО: таблицы на разных стадиях
   mk('17', 2026, '1000', {}, [{ at:T(2026, 11, 24, 9, 12), who:ex, org:'mo', ev:'create' }]);
   const r1001 = 'Уточните распределение среднего медперсонала по подчинённости: строки 10–13 не совпадают с данными кадровой службы';
-  const v1001 = example17('1001', hashS('171001' + 2026), false);
-  walk('17', 2026, '1001', mk('17', 2026, '1001', v1001, [{ at:T(2026, 11, 24, 9, 12), who:ex, org:'mo', ev:'create' }, { at:T(2026, 11, 27, 15, 40), who:ex, org:'mo', ev:'save' }]), 'agree', [T(2026, 11, 28, 11, 5)]);
+  walk('17', 2026, '1001', mk('17', 2026, '1001', example17('1001', hashS('171001' + 2026), false), [{ at:T(2026, 11, 24, 9, 12), who:ex, org:'mo', ev:'create' }, { at:T(2026, 11, 27, 15, 40), who:ex, org:'mo', ev:'save' }]), 'mgr', [T(2026, 11, 28, 11, 5)]);
   step(items[ikey('17', 2026, '1001')], 'return', 'head', day(3, 16, 20), r1001);
   walk('17', 2026, '1002', mk('17', 2026, '1002', example17('1002', hashS('171002' + 2026), false), [{ at:T(2026, 11, 24, 9, 12), who:ex, org:'mo', ev:'create' }, { at:T(2026, 11, 27, 10, 15), who:ex, org:'mo', ev:'save' }]),
-    'sent', [day(4, 10, 30), day(5, 9, 40)]);
+    'sent', [day(2, 10, 30), day(3, 9, 40), day(4, 11, 0), day(5, 9, 40)]);
   walk('17', 2026, '1003', mk('17', 2026, '1003', example17('1003', hashS('171003' + 2026), false), [{ at:T(2026, 11, 24, 9, 12), who:ex, org:'mo', ev:'create' }, { at:T(2026, 11, 26, 11, 50), who:ex, org:'mo', ev:'save' }]),
-    'nnAgree', [T(2026, 11, 26, 12, 0), day(2, 9, 45), day(4, 15, 10)]);
-  // 2026, форма 12: данные загружены из Excel; 1000 — «Согласован ННЦРЗ» (исполнитель ННЦРЗ показывает «Отправить в УЗ»);
-  // в 2100 — межтабличное расхождение с 1000 (строка 23); 2101 и 2201 — у УЗ.
-  // 1000 проведена по маршруту до загрузки 2100: проверка 1000 при подписи — без межтабличной ошибки (таблицы 2100 ещё нет)
+    'first', [day(2, 9, 45), day(4, 15, 10)]);
+  // 2026, форма 12, своя МО: данные из Excel; 1000 — «Подписана» (исполнитель показывает «Отправить в ННЦРЗ»);
+  // в 2100 — межтабличное расхождение с 1000 (строка 23); 2200 — у руководителя; 2101 и 2201 — отправлены
   walk('12', 2026, '1000', mk('12', 2026, '1000', example12('1000', hashS('121000' + 2026), null), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(1, 14, 20), who:ex, org:'mo', ev:'excel' }], { src:'excel' }),
-    'nnOk', [day(1, 14, 50), day(2, 10, 40), day(3, 11, 15), day(4, 12, 30)]);
+    'signed', [day(1, 14, 50), day(2, 10, 40), day(3, 11, 15)]);
   mk('12', 2026, '2100', example12('2100', hashS('121000' + 2026), items[ikey('12', 2025, '2100')].vals, { cross:true }), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(1, 14, 24), who:ex, org:'mo', ev:'excel' }], { src:'excel' });
   walk('12', 2026, '2101', mk('12', 2026, '2101', example12('2101', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(1, 14, 26), who:ex, org:'mo', ev:'excel' }], { src:'excel' }),
-    'uzAgree', [day(1, 15, 0), day(2, 11, 20), day(3, 10, 5), day(3, 16, 40), day(4, 9, 15), day(5, 11, 30)], true);
-  mk('12', 2026, '2200', example12('2200', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(2, 9, 30), who:ex, org:'mo', ev:'excel' }], { src:'excel' });
-  walk('12', 2026, '2200', items[ikey('12', 2026, '2200')], 'agree', [day(4, 17, 5)]);
+    'sent', [day(1, 15, 0), day(2, 11, 20), day(3, 10, 5), day(4, 9, 15)]);
+  walk('12', 2026, '2200', mk('12', 2026, '2200', example12('2200', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(2, 9, 30), who:ex, org:'mo', ev:'excel' }], { src:'excel' }), 'mgr', [day(4, 17, 5)]);
   walk('12', 2026, '2201', mk('12', 2026, '2201', example12('2201', 1, null), [{ at:T(2026, 11, 25, 10, 0), who:ex, org:'mo', ev:'create' }, { at:day(1, 14, 30), who:ex, org:'mo', ev:'excel' }], { src:'excel' }),
-    'uzAgree', [day(1, 15, 5), day(2, 11, 25), day(3, 10, 10), day(3, 16, 45), day(5, 10, 0)]);
+    'sent', [day(1, 15, 5), day(2, 11, 25), day(3, 10, 10), day(5, 10, 0)]);
+  // 2026, другие МО филиала: Атбасар — всё отправила, Кокшетау — 2 из 4, Степногорск — не отправляла
+  T17.forEach(t => walk('17', 2026, t, mkO('atbasar', '17', 2026, t, T(2026, 11, 20)), 'sent', chain(day(1, 10, 0)).map((x, k) => k === 3 ? day(3, 11, 20) : x), 'atbasar'));
+  T17.forEach((t, k) => k < 2 ? walk('17', 2026, t, mkO('kokshe', '17', 2026, t, T(2026, 11, 21)), 'sent', chain(day(1, 12, 0)).map((x, n) => n === 3 ? day(4, 9, 30) : x), 'kokshe') : mkO('kokshe', '17', 2026, t, T(2026, 11, 21)));
+  T17.forEach(t => mkO('stepn', '17', 2026, t, T(2026, 11, 22)));
+  T12.forEach(t => walk('12', 2026, t, mkO('atbasar', '12', 2026, t, T(2026, 11, 20)), 'sent', chain(day(1, 11, 0)), 'atbasar'));
+  T12.forEach((t, k) => k < 3 ? walk('12', 2026, t, mkO('kokshe', '12', 2026, t, T(2026, 11, 21)), 'mgr', [day(4, 16, 0)], 'kokshe') : mkO('kokshe', '12', 2026, t, T(2026, 11, 21)));
+  // свод филиала 17/2026 сформирован 04.12 из таблиц Атбасара и Кокшетау; 05.12 своя МО отправила 1002 → свод «Устарел»
+  const s26 = { ...newSvod('akm', '17', 2026, day(4, 15, 0)) };
+  DB.svod.akm['17:2026'] = s26;
+  items[ikey('17', 2026, '1002')].st = 'signed'; s26.comp = sentNow('17', 2026); items[ikey('17', 2026, '1002')].st = 'sent';
+  { const b = { comp:s26.comp, vals:{} }; tablesOf('17').forEach(t => { b.vals[t.code] = sumVals(s26.comp.filter(c => c.t === t.code).map(c => valsOf('17', 2026, c.t, c.org))); }); s26.vals = b.vals; }
+  // другие филиалы 2026: Астана — свод уже в ЦА (свод по Республике «Сформирован»), Караганда — на подписи у руководителя УЗ
+  { const s = DB.svod.ast['17:2026'] = newSvod('ast', '17', 2026, day(1, 10, 0)); walkSv(s, 'ca', day(1, 10, 0)); }
+  { const s = DB.svod.kar['17:2026'] = newSvod('kar', '17', 2026, day(2, 10, 0)); walkSv(s, 'uzHead', day(2, 10, 0)); }
+  rkSync('17', 2026, day(6, 9, 0));
   return DB;
 }
 
@@ -656,11 +824,11 @@ function sheetXml(fid, code, vals, title){
     + freeze + colsXml + `<sheetData>${rows.join('')}</sheetData>` + (merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
     + '<pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/></worksheet>';
 }
-function xlsx(fid, y, codes, blank){
+function xlsx(fid, y, codes, blank, src){
   const f = FORM[fid], sheets = codes.map((c, i) => {
-    const inst = blank ? null : (DB.items[ikey(fid, y, c)] || null);
+    const v = blank ? {} : srcVals(fid, y, c, src);
     const g = grid(fid, c);
-    return { name:`Таблица ${c}`, xml:sheetXml(fid, c, inst ? inst.vals : {}, `${f.idx}. ${f.name}. Таблица ${c}. ${g.title}${blank ? '' : ` · ${y} год · ${ORG.short}`}`) };
+    return { name:`Таблица ${c}`, xml:sheetXml(fid, c, v, `${f.idx}. ${f.name}. Таблица ${c}. ${g.title}${blank ? '' : ` · ${y} год · ${srcName(src)}`}`) };
   });
   const files = [
     { name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
@@ -706,34 +874,332 @@ function excelCheck(fid, y, code, scn){
 }
 
 // ——— Состояние показа ———
-function scn(){ let o = {}; try { o = JSON.parse(ssGet(SCN_KEY) || '{}') || {}; } catch(e){} return { list:'ok', pass:'ok', table:'ok', save:'ok', excel:'warn', ...o }; }
+function scn(){ let o = {}; try { o = JSON.parse(ssGet(SCN_KEY) || '{}') || {}; } catch(e){} return { list:'ok', pass:'ok', table:'ok', save:'ok', excel:'warn', journal:'ok', ...o }; }
 function setScn(p){ ssSet(SCN_KEY, JSON.stringify({ ...scn(), ...p })); emit(); }
-function role(){ const r = lsGet(ROLE_KEY); if(ROLE[r]) return r; return (lsGet('mp-org-head') && lsGet('mp-profile') === 'medical') ? 'head' : 'exec'; }
-// действие маршрута текущей ролью: sign | approve | return | send
-function act(f, y, t, a, note){ const i = load().items[ikey(f, y, t)]; if(!i) return; step(i, a, role(), Date.now(), note); commit(); }
+// Роль — из авторизации: вошёл первый руководитель МО (mp-org-head) → first, иначе исполнитель; для показа — mp-repforms-role
+function role(){ let r = lsGet(ROLE_KEY); r = OLD_ROLE[r] || r; if(ROLE[r]) return r; return (lsGet('mp-org-head') && lsGet('mp-profile') === 'medical') ? 'first' : 'exec'; }
+const lvl = (r) => ROLE[r || role()].org;
+
+// ——— Кто сейчас держит объект и стадия маршрута (раздел 6) ———
+// holder* — ключ роли, за которой следующее действие ('' — действий нет)
+function holder(i){ const st = i ? i.st : 'none'; return { work:'exec', rework:'exec', signed:'exec', mgr:'head', first:'first', sent:'nnExp' }[st] || ''; }
+function holderSv(s){ return s ? ({ work:'nnExp', rework:'nnExp', ok:'nnExp', head:'nnHead', first:'nnFirst', uzExp:'uzExp', uzHead:'uzHead', ca:'caExp' }[s.st] || '') : ''; }
+function holderRk(r){ return r ? ({ formed:'caExp', head:'caHead', first:'caFirst' }[r.st] || '') : ''; }
+const WHO = { exec:'исполнитель', head:'руководитель', first:'первый руководитель', nnExp:'эксперт ННЦРЗ', nnHead:'руководитель отдела ННЦРЗ', nnFirst:'первый руководитель ННЦРЗ',
+  uzExp:'эксперт УЗ', uzHead:'руководитель УЗ', caExp:'эксперт ЦА ННЦРЗ', caHead:'руководитель ЦА ННЦРЗ', caFirst:'первый руководитель ЦА ННЦРЗ' };
+const orgOfRole = (r, moOrg) => ({ mo:(MO[moOrg || OWN] || MO[OWN]).short, nn:FIL[OWN_FIL].name, uz:FIL[OWN_FIL].uz, ca:ORGS.ca.name, mz:ORGS.mz.name })[ROLE[r].org];
+// «Сейчас у: …» — { who:'исполнитель', org:'ЦРБ …', text:'исполнитель, ЦРБ …' }; done — маршрут завершён
+function nowOf(kind, ref){
+  load(); let r = '';
+  if(kind === 'table'){ const i = instOf(ref.f, ref.y, ref.t, ref.org); r = holder(i);
+    if(i && i.st === 'sent'){ const s = svodOf(OWN_FIL, ref.f, ref.y); if(s && s.comp.some(c => c.org === (ref.org || OWN) && c.t === ref.t)) return nowOf('svod', { f:ref.f, y:ref.y, fil:OWN_FIL }); } }
+  if(kind === 'svod'){ const s = svodOf(ref.fil || OWN_FIL, ref.f, ref.y); r = holderSv(s); if(s && s.st === 'ca'){ const k = DB.rk[skey(ref.f, ref.y)]; if(k && k.comp.some(c => c.fil === (ref.fil || OWN_FIL))) return nowOf('rk', ref); } }
+  if(kind === 'rk'){ const k = DB.rk[skey(ref.f, ref.y)]; r = holderRk(k); if(k && k.st === 'ok') return { who:'', org:'', text:'Утверждён', done:true }; }
+  if(!r) return { who:'', org:'', text:'' };
+  const org = kind === 'svod' && ref.fil && ref.fil !== OWN_FIL && ROLE[r].org !== 'ca' ? (ROLE[r].org === 'uz' ? FIL[ref.fil].uz : FIL[ref.fil].name) : orgOfRole(r, ref.org);
+  return { who:WHO[r], org, role:r, text:`${WHO[r]}, ${org}` };
+}
+function nowAt(i){ const r = holder(i); return r ? `${WHO[r]}, ${orgOfRole(r)}` : ''; }
+function stageSv(s, f, y, fil){
+  if(!s) return 4; if(SV_NN.includes(s.st)) return 4; if(s.st === 'uzExp' || s.st === 'uzHead') return 5;
+  const k = DB.rk[skey(f, y)]; return k && k.st === 'ok' && k.comp.some(c => c.fil === (fil || OWN_FIL)) ? 7 : 6;
+}
+function stageT(f, y, t, org){
+  const i = instOf(f, y, t, org), st = i ? i.st : 'work';
+  const n = { work:0, rework:0, mgr:1, first:2, signed:3 }[st]; if(n !== undefined) return n;
+  const s = svodOf(OWN_FIL, f, y); if(!s || !s.comp.some(c => c.org === (org || OWN) && c.t === t)) return 4;
+  return stageSv(s, f, y, OWN_FIL);
+}
+const stageRk = (k) => k && k.st === 'ok' ? 7 : 6;
+
+// ——— Матрица прав (раздел 4): действия роли над объектом ———
+// Возвращает [{ key, label, icon, kind: pri | sec | danger, off: '' | причина (право есть, статус не позволяет), dlg }]; нет права — действия нет.
+// dlg — окно подтверждения { title, text, ok, tone: pri | danger, to (получатель), reason (обязательная причина) }; null — без окна.
+const tName = (f, t) => { const x = tableOf(f, t); return x ? `Таблица ${t} «${x.title}»` : `Таблица ${t}`; };
+function retBlock(f, y){
+  const s = svodOf(OWN_FIL, f, y); if(!s || s.st === 'work' || s.st === 'rework') return '';
+  return ['uzExp', 'uzHead', 'ca'].includes(s.st) ? 'Свод уже отправлен в УЗ: вернуть таблицу нельзя' : s.st === 'ok' ? 'Свод уже согласован в ННЦРЗ: вернуть таблицу нельзя' : 'Свод на подписи в ННЦРЗ: вернуть таблицу нельзя';
+}
+const T_WAIT = { mgr:'Таблица на подписи у руководителя', first:'Таблица на подписи у первого руководителя', signed:'Таблица подписана: осталось отправить её в ННЦРЗ', sent:'Таблица отправлена в ННЦРЗ: изменить её нельзя', work:'Таблица в работе у исполнителя', rework:'Таблица на доработке у исполнителя', none:'Отчёт не создан' };
+function actions(kind, ref, r){
+  load(); r = r || role(); const L = ROLE[r].org, out = [], A = (key, label, icon, k, off, dlg) => out.push({ key, label, icon, kind:k, off:off || '', dlg:dlg || null });
+  if(kind === 'table'){
+    const org = ref.org || OWN, i = instOf(ref.f, ref.y, ref.t, org), st = i ? i.st : 'none', nm = tName(ref.f, ref.t);
+    if(L === 'mo' && org === OWN){
+      if(r === 'exec'){
+        if(st === 'signed' || st === 'sent') A('send', 'Отправить в ННЦРЗ', 'ri-send-plane-line', 'pri', st === 'sent' ? 'Таблица уже отправлена в ННЦРЗ' : '', { title:'Отправить в ННЦРЗ', text:'Действие нельзя отменить', to:FIL[OWN_FIL].name, ok:'Отправить', tone:'pri' });
+        else A('sign', 'Подписать и направить', 'ri-quill-pen-line', 'pri', st === 'work' || st === 'rework' ? '' : T_WAIT[st], { title:'Подписать и направить', text:`${nm} будет подписана и направлена руководителю`, ok:'Подписать', tone:'pri' });
+        A('delete', 'Удалить отчёт', 'ri-delete-bin-line', 'danger', st === 'work' ? '' : 'Удалить можно только таблицу в статусе «В работе»', { title:'Удалить отчёт', text:`${nm} и введённые значения будут удалены. Действие нельзя отменить`, ok:'Удалить', tone:'danger' });
+      }
+      if(r === 'head'){
+        A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', st === 'mgr' ? '' : T_WAIT[st], { title:'Подписать', text:`${nm} будет подписана и направлена первому руководителю`, ok:'Подписать', tone:'pri' });
+        A('return', 'Вернуть на доработку', 'ri-arrow-go-back-line', 'sec', st === 'mgr' ? '' : T_WAIT[st], { title:'Вернуть на доработку', text:nm, to:`Исполнитель, ${MO[OWN].short}`, ok:'Вернуть', tone:'pri', reason:true });
+      }
+      if(r === 'first') A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', st === 'first' ? '' : T_WAIT[st], { title:'Подписать', text:`${nm} будет подписана`, ok:'Подписать', tone:'pri' });
+    }
+    if(r === 'nnExp' && MO[org]){
+      const why = st !== 'sent' ? 'Вернуть можно только таблицу, отправленную в ННЦРЗ' : retBlock(ref.f, ref.y);
+      A('return', 'Вернуть', 'ri-arrow-go-back-line', 'sec', why, { title:'Вернуть на доработку', text:nm, to:`Исполнитель, ${MO[org].short}`, ok:'Вернуть', tone:'pri', reason:true });
+    }
+  }
+  if(kind === 'svod'){
+    const fil = ref.fil || OWN_FIL, s = svodOf(fil, ref.f, ref.y); if(!s) return out;
+    const st = s.st, old = isOld(fil, ref.f, ref.y, s), OLDW = 'Свод устарел: сформируйте его заново', W = 'Свод: ' + lc1(SV[st].label);
+    if(r === 'nnExp' && fil === OWN_FIL){
+      if(st === 'ok') A('send', 'Отправить в УЗ', 'ri-send-plane-line', 'pri', old ? OLDW : '', { title:'Отправить в УЗ', text:'Действие нельзя отменить', to:FIL[fil].uz, ok:'Отправить', tone:'pri' });
+      else A('sign', 'Подписать и направить', 'ri-quill-pen-line', 'pri', !['work', 'rework'].includes(st) ? W : old ? OLDW : '', { title:'Подписать и направить', text:'Свод будет подписан и направлен руководителю отдела', ok:'Подписать', tone:'pri' });
+      A('rebuild', 'Сформировать заново', 'ri-refresh-line', old ? 'pri' : 'sec', SV_NN.includes(st) && (old || st === 'work' || st === 'rework') ? '' : SV_NN.includes(st) ? 'Свод на подписи: сформировать заново можно, когда он устарел' : 'Свод уже отправлен в УЗ', null);
+      A('delete', 'Удалить свод', 'ri-delete-bin-line', 'danger', st === 'work' || st === 'rework' ? '' : 'Удалить можно только свод в статусе «В работе» или «На доработке»', { title:'Удалить свод', text:`Свод версии ${s.ver} будет удалён. Таблицы МО останутся отправленными в ННЦРЗ`, ok:'Удалить', tone:'danger' });
+    }
+    if(r === 'nnHead' && fil === OWN_FIL){
+      A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', st !== 'head' ? W : old ? OLDW : '', { title:'Подписать', text:'Свод будет подписан и направлен первому руководителю', ok:'Подписать', tone:'pri' });
+      A('return', 'Вернуть эксперту', 'ri-arrow-go-back-line', 'sec', st !== 'head' ? W : '', { title:'Вернуть на доработку', text:`Свод филиала, версия ${s.ver}`, to:`Эксперт, ${FIL[fil].name}`, ok:'Вернуть', tone:'pri', reason:true });
+    }
+    if(r === 'nnFirst' && fil === OWN_FIL) A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', st !== 'first' ? W : old ? OLDW : '', { title:'Подписать', text:'Свод будет подписан и получит статус «Согласован»', ok:'Подписать', tone:'pri' });
+    if(r === 'uzExp' && fil === OWN_FIL){
+      A('sign', 'Подписать и направить', 'ri-quill-pen-line', 'pri', st !== 'uzExp' ? W : '', { title:'Подписать и направить', text:'Свод будет подписан и направлен руководителю управления', ok:'Подписать', tone:'pri' });
+      A('return', 'Вернуть в ННЦРЗ', 'ri-arrow-go-back-line', 'sec', st !== 'uzExp' ? W : '', { title:'Вернуть на доработку', text:`Свод филиала, версия ${s.ver}`, to:`Эксперт, ${FIL[fil].name}`, ok:'Вернуть', tone:'pri', reason:true });
+    }
+    if(r === 'uzHead' && fil === OWN_FIL) A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', st !== 'uzHead' ? W : '', { title:'Подписать', text:'Свод будет подписан и сразу отправлен в ЦА ННЦРЗ', ok:'Подписать', tone:'pri' });
+    if(r === 'caExp' && s.caAt){
+      const k = DB.rk[skey(ref.f, ref.y)], why = st !== 'ca' ? W : k && k.st !== 'formed' ? 'Свод по Республике уже на подписи: вернуть свод филиала нельзя' : '';
+      A('return', 'Вернуть на доработку', 'ri-arrow-go-back-line', 'sec', why, { title:'Вернуть на доработку', text:`Свод филиала, версия ${s.ver}`, to:`Эксперт, ${FIL[fil].name}`, ok:'Вернуть', tone:'pri', reason:true });
+    }
+  }
+  if(kind === 'rk'){
+    const k = DB.rk[skey(ref.f, ref.y)]; if(!k) return out; const W = 'Свод по Республике: ' + lc1(RKS[k.st].label);
+    if(r === 'caExp') A('sign', 'Подписать и направить', 'ri-quill-pen-line', 'pri', k.st === 'formed' ? '' : W, { title:'Подписать и направить', text:'Свод по Республике будет подписан и направлен руководителю', ok:'Подписать', tone:'pri' });
+    if(r === 'caHead') A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', k.st === 'head' ? '' : W, { title:'Подписать', text:'Свод по Республике будет подписан и направлен первому руководителю', ok:'Подписать', tone:'pri' });
+    if(r === 'caFirst') A('sign', 'Подписать', 'ri-quill-pen-line', 'pri', k.st === 'first' ? '' : W, { title:'Подписать', text:'Свод РК получит статус «Утверждён»', ok:'Подписать', tone:'pri' });
+  }
+  return out;
+}
+// Выполнить действие: { ok, toast } или { ok:false, err }
+const TOAST = {
+  'table:sign:exec':'Таблица подписана и направлена руководителю', 'table:sign:head':'Таблица подписана и направлена первому руководителю', 'table:sign:first':'Таблица подписана',
+  'table:send':'Таблица отправлена в ННЦРЗ', 'table:return':'Таблица возвращена на доработку', 'table:delete':'Отчёт удалён',
+  'svod:sign:nnExp':'Свод подписан и направлен руководителю отдела', 'svod:sign:nnHead':'Свод подписан и направлен первому руководителю', 'svod:sign:nnFirst':'Свод согласован',
+  'svod:send':'Свод отправлен в УЗ', 'svod:sign:uzExp':'Свод подписан и направлен руководителю УЗ', 'svod:sign:uzHead':'Свод подписан и отправлен в ЦА ННЦРЗ',
+  'svod:return':'Свод возвращён на доработку', 'svod:delete':'Свод удалён',
+  'rk:sign:caExp':'Свод по Республике подписан и направлен руководителю', 'rk:sign:caHead':'Свод по Республике подписан и направлен первому руководителю', 'rk:sign:caFirst':'Свод по Республике утверждён',
+};
+function run(kind, ref, key, note){
+  load(); const r = role(), a = actions(kind, ref, r).find(x => x.key === key);
+  if(!a) return { ok:false, err:'Действие недоступно для роли' };
+  if(a.off) return { ok:false, err:a.off };
+  if(a.dlg && a.dlg.reason && !String(note || '').trim()) return { ok:false, err:'Укажите причину возврата' };
+  const at = Date.now();
+  if(kind === 'table'){
+    const org = ref.org || OWN;
+    if(key === 'delete'){ delete itemsOf(org)[ikey(ref.f, ref.y, ref.t)]; }
+    else step(instOf(ref.f, ref.y, ref.t, org), key, r, at, note, org);
+  }
+  if(kind === 'svod'){
+    const fil = ref.fil || OWN_FIL, s = svodOf(fil, ref.f, ref.y);
+    if(key === 'delete') delete DB.svod[fil][skey(ref.f, ref.y)];
+    else if(key === 'rebuild'){ rebuildSv(fil, ref.f, ref.y, s, at, r); commit(); return { ok:true, toast:`Свод сформирован заново: версия ${s.ver}` }; }
+    else stepSv(s, key, r, at, note);
+    rkSync(ref.f, ref.y, at);
+  }
+  if(kind === 'rk') stepRk(DB.rk[skey(ref.f, ref.y)], key, r, at);
+  commit();
+  return { ok:true, toast: TOAST[`${kind}:${key}:${r}`] || TOAST[`${kind}:${key}`] || 'Готово' };
+}
+// Создать свод филиала (эксперт ННЦРЗ, R-06): { ok, toast } | { ok:false, err }
+function svodCreate(f, y){
+  load(); if(role() !== 'nnExp') return { ok:false, err:'Действие недоступно для роли' };
+  if(!SVOD_FORMS.includes(f)) return { ok:false, err:'Свод для этой формы появится позже' };
+  if(svodOf(OWN_FIL, f, y)) return { ok:false, err:'Свод за этот год уже создан' };
+  if(!sentNow(f, y).length) return { ok:false, err:'Нет ни одной таблицы МО, отправленной в ННЦРЗ: свод создать нельзя' };
+  DB.svod[OWN_FIL][skey(f, y)] = newSvod(OWN_FIL, f, y, Date.now(), 'nnExp'); commit();
+  return { ok:true, toast:'Свод создан: версия 1' };
+}
+// Кнопка «Создать свод» на рабочей странице / в паспорте: '' — доступна, иначе причина (кнопка неактивна); null — у роли нет права
+function svodCreateOff(f, y){
+  if(role() !== 'nnExp') return null;
+  if(!SVOD_FORMS.includes(f)) return 'Свод для этой формы появится позже';
+  return '';
+}
+
+// ——— Сводка объектов для экранов ———
+const fIdx = (f) => FORM[f] ? FORM[f].idx : f;
+function stInfo(map, k){ const x = map[k] || {}; return { key:k, label:x.label || '', tone:x.tone || 'none', icon:x.icon || '' }; }
+function tableHref(f, y, t, org){ return `Таблица формы.dc.html?f=${f}&y=${y}&t=${t}` + (org && org !== OWN ? `&org=${org}` : ''); }
+function svodHref(f, y, fil){ return `Свод формы.dc.html?f=${f}&y=${y}&fil=${fil || OWN_FIL}`; }
+function rkHref(f, y){ return `Свод формы.dc.html?f=${f}&y=${y}&rk=1`; }
+function passHref(f, y){ return `Паспорт формы.dc.html?f=${f}` + (y ? `&y=${y}` : ''); }
+function breakdownOf(f, y, org){
+  const c = {}; tablesOf(f).forEach(t => { const i = instOf(f, y, t.code, org); if(!i) return; c[i.st] = (c[i.st] || 0) + 1; });
+  return ['rework', 'work', 'mgr', 'first', 'signed', 'sent'].filter(k => c[k]).map(k => ({ ...STATUS[k], n:c[k] }));
+}
+// Свод филиала: { kind:'svod', f, y, fil, st, label, tone, icon, ver, old, at, stAt, ret, now, stage, href, comp:[{ org, name, tables, sentAt, rev? }], notSent:[названия МО] }
+function svodInfo(fil, f, y){
+  const s = svodOf(fil, f, y); if(!s) return null; const F = FIL[fil];
+  const by = {}; s.comp.forEach(c => { const k = c.org; (by[k] = by[k] || { org:k, name:c.name || (MO[k] ? MO[k].short : k), tables:[], sentAt:0 }); by[k].tables.push(c.t); by[k].sentAt = Math.max(by[k].sentAt, c.sentAt || 0); });
+  const notSent = fil === OWN_FIL ? MOS.filter(m => !by[m.id]).map(m => m.short) : [];
+  return { kind:'svod', f, y, fil, filName:F.name, filShort:F.short, ...stInfo(SV, s.st), st:s.st, ver:s.ver, old:isOld(fil, f, y, s), at:s.at, stAt:s.stAt, ret:s.ret,
+    now:nowOf('svod', { f, y, fil }), stage:stageSv(s, f, y, fil), href:svodHref(f, y, fil), comp:Object.values(by), notSent, hist:s.hist, uzAt:s.uzAt || null, caAt:s.caAt || null };
+}
+function rkInfo(f, y){
+  const k = DB.rk[skey(f, y)]; if(!k) return null;
+  return { kind:'rk', f, y, ...stInfo(RKS, k.st), st:k.st, ver:k.ver, old:rkOld(f, y), at:k.at, stAt:k.stAt, now:nowOf('rk', { f, y }), stage:stageRk(k), href:rkHref(f, y),
+    comp:k.comp.map(c => ({ fil:c.fil, name:FIL[c.fil].name, short:FIL[c.fil].short, ver:c.ver, href:svodHref(f, y, c.fil) })), hist:k.hist };
+}
+// Строка журнала (8.1)
+function rowMo(org, f, y){
+  const ts = tablesOf(f).map(t => ({ t, i:instOf(f, y, t.code, org) })).filter(x => x.i); if(!ts.length) return null;
+  const st = ts.map(x => ({ code:x.t.code, title:x.t.title, ...stInfo(STATUS, x.i.st), stage:stageT(f, y, x.t.code, org), at:x.i.stAt || x.i.savedAt, href:tableHref(f, y, x.t.code, org) }));
+  const first = st.reduce((a, b) => b.stage < a.stage ? b : a, st[0]), back = st.some(x => x.key === 'rework');
+  return { id:`mo:${org}:${f}:${y}`, kind:'mo', f, y, org, idx:fIdx(f), formName:FORM[f].name, orgName:MO[org].short, type:'Отчёт МО',
+    statuses:breakdownOf(f, y, org), old:false, stage:first.stage, back, backText: back ? 'Возвращено исполнителю' : '',
+    now:nowOf('table', { f, y, t:first.code, org }), at:Math.max(...st.map(x => x.at || 0)), href:passHref(f, y), children:st };
+}
+function rowSv(fil, f, y){
+  const x = svodInfo(fil, f, y); if(!x) return null;
+  return { id:`svod:${fil}:${f}:${y}`, ...x, kind:'svod', idx:fIdx(f), formName:FORM[f].name, orgName:x.filName, type:'Свод филиала',
+    statuses:[{ key:x.st, label:x.label, tone:x.tone, icon:x.icon, n:0 }], back:x.st === 'rework', backText: x.st === 'rework' ? 'Возвращён на доработку' : '',
+    at:x.stAt, children:x.comp.map(c => ({ name:c.name, n:c.tables.length, tables:c.tables, sentAt:c.sentAt, href: MO[c.org] ? tableHref(f, y, c.tables[0], c.org) : '' })) };
+}
+function rowRk(f, y){
+  const x = rkInfo(f, y); if(!x) return null;
+  return { id:`rk:${f}:${y}`, ...x, kind:'rk', idx:fIdx(f), formName:FORM[f].name, orgName:'Республика Казахстан', type:'Свод РК',
+    statuses:[{ key:x.st, label:x.label, tone:x.tone, icon:x.icon, n:0 }], back:false, backText:'', at:x.stAt,
+    children:x.comp.map(c => ({ name:c.name, ver:c.ver, href:c.href })) };
+}
+const fyOf = (items) => { const s = new Set(); Object.keys(items || {}).forEach(k => { const [f, y] = k.split(':'); s.add(f + ':' + y); }); return [...s].map(k => k.split(':')).map(([f, y]) => [f, Number(y)]); };
+// Журнал по уровню (таблица 14); у МЗ журнала нет
+function journal(L){
+  load(); L = L || lvl(); const rows = [];
+  if(L === 'mo') fyOf(DB.items).forEach(([f, y]) => rows.push(rowMo(OWN, f, y)));
+  if(L === 'nn'){ MOS.forEach(m => fyOf(itemsOf(m.id)).forEach(([f, y]) => rows.push(rowMo(m.id, f, y)))); Object.keys(DB.svod[OWN_FIL]).forEach(k => { const [f, y] = k.split(':'); rows.push(rowSv(OWN_FIL, f, Number(y))); }); }
+  if(L === 'uz') Object.entries(DB.svod[OWN_FIL]).forEach(([k, s]) => { if(s.uzAt){ const [f, y] = k.split(':'); rows.push(rowSv(OWN_FIL, f, Number(y))); } });
+  if(L === 'ca'){ FILS.forEach(F => Object.entries(DB.svod[F.id] || {}).forEach(([k, s]) => { if(s.caAt){ const [f, y] = k.split(':'); rows.push(rowSv(F.id, f, Number(y))); } })); Object.keys(DB.rk).forEach(k => { const [f, y] = k.split(':'); rows.push(rowRk(f, Number(y))); }); }
+  return rows.filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+// Рабочая страница ННЦРЗ (8.2): формы с отчётами МО, по форме и году — таблица организаций и карточка свода
+function nnForms(){ load(); const s = new Set(); MOS.forEach(m => fyOf(itemsOf(m.id)).forEach(([f]) => s.add(f))); return CATALOG.filter(c => s.has(c.id)).map(c => ({ id:c.id, idx:c.idx, name:c.name })); }
+function nnYears(f){ load(); const s = new Set(); MOS.forEach(m => fyOf(itemsOf(m.id)).forEach(([ff, y]) => { if(ff === f) s.add(y); })); return [...s].sort((a, b) => b - a); }
+function nnBoard(f, y){
+  load(); const total = tablesOf(f).length;
+  const mos = MOS.map(m => {
+    const ts = tablesOf(f).map(t => ({ t:t.code, i:instOf(f, y, t.code, m.id) })), sent = ts.filter(x => x.i && x.i.st === 'sent');
+    const firstT = (sent[0] || ts.find(x => x.i) || ts[0] || {}).t;
+    return { id:m.id, name:m.short, full:m.name, sent:sent.length, total, statuses:breakdownOf(f, y, m.id), sentAt: sent.length ? Math.max(...sent.map(x => x.i.sentAt || 0)) : null,
+      href: firstT && ts.some(x => x.i) ? tableHref(f, y, firstT, m.id) : '', has:ts.some(x => x.i),
+      tables:ts.map(x => ({ code:x.t, ...stInfo(STATUS, x.i ? x.i.st : 'none'), href: x.i ? tableHref(f, y, x.t, m.id) : '', ret: actions('table', { f, y, t:x.t, org:m.id }).find(a => a.key === 'return') || null })) };
+  });
+  return { f, y, fil:FIL[OWN_FIL].name, mos, sentMos:mos.filter(m => m.sent).length, svod:svodInfo(OWN_FIL, f, y), createOff:svodCreateOff(f, y), svodForm:SVOD_FORMS.includes(f) };
+}
+// Рабочие страницы УЗ, ЦА, МЗ (8.3): список сводов
+function svodList(L){
+  load(); L = L || lvl(); const out = [];
+  if(L === 'uz') Object.entries(DB.svod[OWN_FIL]).forEach(([k, s]) => { if(s.uzAt){ const [f, y] = k.split(':'); out.push(svodInfo(OWN_FIL, f, Number(y))); } });
+  if(L === 'ca'){ Object.keys(DB.rk).forEach(k => { const [f, y] = k.split(':'); out.push(rkInfo(f, Number(y))); }); FILS.forEach(F => Object.entries(DB.svod[F.id] || {}).forEach(([k, s]) => { if(s.caAt){ const [f, y] = k.split(':'); out.push(svodInfo(F.id, f, Number(y))); } })); }
+  if(L === 'mz') Object.entries(DB.rk).forEach(([k, r]) => { if(r.st === 'ok'){ const [f, y] = k.split(':'); out.push(rkInfo(f, Number(y))); } });
+  return out.filter(Boolean).map(x => ({ ...x, idx:fIdx(x.f), formName:FORM[x.f].name, title: x.kind === 'rk' ? 'Свод по Республике' : `Свод филиала · ${x.filShort}` }))
+    .sort((a, b) => b.y - a.y || (a.kind === 'rk' ? -1 : 1) - (b.kind === 'rk' ? -1 : 1) || (b.stAt || 0) - (a.stAt || 0));
+}
+const EMPTY = { uz:'Своды ещё не поступили', ca:'Своды ещё не отправлены в ЦА', mz:'Свод по Республике не утверждён' };
+// Вкладки раздела (7.2) для роли: [{ key, label, icon, href }]
+function tabs(r){
+  r = r || role(); const L = ROLE[r].org, out = [];
+  if(L !== 'mo') out.push({ key:'work', label:'Рабочая страница', icon:'ri-dashboard-line', href:'Отчётные формы.dc.html' });
+  if(L !== 'mz') out.push({ key:'journal', label:'Журнал отчётных форм', icon:'ri-file-list-3-line', href:'Журнал отчётных форм.dc.html' });
+  if(r === 'first') out.push({ key:'admin', label:'Администрирование', icon:'ri-settings-4-line', href:'Администрирование отчётности.dc.html' });
+  return out;
+}
+// Ожидают решения роли (счётчик «Требуют решения»)
+function waiting(f, y){
+  load(); const r = role(); let n = 0; const ok = (ff, yy) => (!f || ff === f) && (!y || Number(yy) === Number(y));
+  if(ROLE[r].org === 'mo') Object.entries(DB.items).forEach(([k, i]) => { const [ff, yy] = k.split(':'); if(ok(ff, yy) && holder(i) === r) n++; });
+  if(r === 'nnExp') MOS.forEach(m => Object.entries(itemsOf(m.id)).forEach(([k, i]) => { const [ff, yy] = k.split(':'); if(ok(ff, yy) && i.st === 'sent' && SVOD_FORMS.includes(ff) && !svodOf(OWN_FIL, ff, yy)) n++; }));
+  const inRk = (fil, k) => { const x = DB.rk[k]; return !!x && x.comp.some(c => c.fil === fil); };
+  Object.entries(DB.svod[OWN_FIL]).forEach(([k, s]) => { const [ff, yy] = k.split(':'); if(ok(ff, yy) && holderSv(s) === r && !(s.st === 'ca' && inRk(OWN_FIL, k))) n++; });
+  if(r === 'caExp') FILS.forEach(F => Object.entries(DB.svod[F.id] || {}).forEach(([k, s]) => { const [ff, yy] = k.split(':'); if(F.id !== OWN_FIL && ok(ff, yy) && holderSv(s) === r && !(s.st === 'ca' && inRk(F.id, k))) n++; }));
+  Object.entries(DB.rk).forEach(([k, x]) => { const [ff, yy] = k.split(':'); if(ok(ff, yy) && holderRk(x) === r) n++; });
+  return n;
+}
+// Значения для просмотра: таблица МО, свод филиала, свод по Республике
+function srcVals(f, y, t, src){
+  src = src || {};
+  if(src.rk) return rkVals(f, y)[t] || {};
+  if(src.svod){ const s = svodOf(src.svod, f, y); return s ? s.vals[t] || {} : {}; }
+  return valsOf(f, y, t, src.org);
+}
+function srcName(src){ src = src || {}; return src.rk ? 'Свод по Республике' : src.svod ? `Свод филиала · ${FIL[src.svod].short}` : (MO[src.org || OWN] || MO[OWN]).short; }
+
+// Показ прототипа: провести свою таблицу / свод своего филиала / свод РК до статуса
+function demoTable(f, y, t, st){
+  const d = load(), k = ikey(f, y, t), now = Date.now();
+  if(st === 'none'){ delete d.items[k]; commit(); return; }
+  if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:now, hist:[{ at:now, who:EXEC.short, org:'mo', ev:'create' }], rev:1 };
+  const i = d.items[k];
+  if(st !== 'work' && !Object.keys(i.vals).length) i.vals = example(f, t, y);
+  const n = PATH[st].length, first = i.hist.length ? i.hist[i.hist.length - 1].at : now;
+  i.hist = i.hist.filter(h => !['sign', 'approve', 'return', 'send'].includes(h.ev));
+  Object.assign(i, { st:'work', ret:null, sigAt:null, sentAt:null, stAt:null });
+  const times = Array.from({ length:n }, (_, x) => Math.max(first + 6e4 * (x + 1), now - (n - 1 - x) * 3 * 36e5));
+  walk(f, y, t, i, st, times, OWN);
+  commit();
+}
+function demoSvod(f, y, st){
+  load(); const now = Date.now();
+  if(st === 'none'){ delete DB.svod[OWN_FIL][skey(f, y)]; rkSync(f, y, now); commit(); return; }
+  if(!sentNow(f, y).length) tablesOf(f).forEach(t => { const i = instOf(f, y, t.code, 'atbasar') || (itemsOf('atbasar')[ikey(f, y, t.code)] = { st:'work', vals:{}, savedAt:now, hist:[], rev:1, synth:true }); if(i.st !== 'sent') walk(f, y, t.code, i, 'sent', [now - 6 * 864e5], 'atbasar'); });
+  const s = DB.svod[OWN_FIL][skey(f, y)] = newSvod(OWN_FIL, f, y, now - (SV_PATH[st].length + 1) * 864e5);
+  walkSv(s, st, s.at); s.hist.forEach((h, k) => { h.at = Math.min(h.at, now - (s.hist.length - 1 - k) * 36e5); }); s.stAt = Math.min(s.stAt, now);
+  rkSync(f, y, now); commit();
+}
+function demoRk(f, y, st){
+  load(); const now = Date.now();
+  if(!rkIn(f, y).length){ const s = DB.svod.ast[skey(f, y)] = newSvod('ast', f, y, now - 7 * 864e5); walkSv(s, 'ca', s.at); }
+  rkSync(f, y, now); const k = DB.rk[skey(f, y)];
+  k.st = 'formed'; k.hist = k.hist.filter(h => h.ev === 'create' || h.ev === 'rebuild');
+  RK_ORDER.slice(1, RK_ORDER.indexOf(st) + 1).forEach((x, n) => stepRk(k, 'sign', ['caExp', 'caHead', 'caFirst'][n], now - (3 - n) * 36e5));
+  commit();
+}
+// «Показ прототипа» → роль: 13 ролей группами по пяти уровням — плоский список { isLb, isItem, label, icon, on, onClick }
+function demoRoles(cur, pick){
+  const out = [];
+  LEVELS.forEach(L => { out.push({ isLb:true, isItem:false, label:L.label, icon:'', on:'false', onClick:null });
+    ROLES.filter(r => r.org === L.key).forEach(r => out.push({ isLb:false, isItem:true, label:r.label, icon:r.icon, on: cur === r.key ? 'true' : 'false', onClick:() => pick(r.key) })); });
+  return out;
+}
 
 const API = {
-  YEAR, YEARS, STATUS, ST_ORDER, ORG, ORGS, STAGES, ROLES, ROLE, EXEC, ORDER_REF, MODE, REQ,
+  YEAR, YEARS, STATUS, ST_ORDER, SV, SV_ORDER, RKS, RK_ORDER, OLD, ROUTE, SVOD_FORMS, LEVELS, LEVEL, MOS, MO, FILS, FIL, OWN, OWN_FIL,
+  ORG, ORGS, STAGES, ROLES, ROLE, EXEC, ORDER_REF, MODE, REQ, EMPTY,
   ready: () => !!schema(),
   catalog: () => CATALOG, form: (id) => FORM[id] || null,
   tables: tablesOf, table: tableOf, grid,
-  head: headPerson, person, holder, nowAt, role, setRole: (r) => { lsSet(ROLE_KEY, r); emit(); },
-  // «Показ прототипа»: роли группами «Медорганизация / ННЦРЗ / УЗ» — плоский список { isLb, isItem, label, icon, on, onClick }
-  demoRoles: (cur, pick) => { const out = [];
-    STAGES.forEach(o => { out.push({ isLb:true, isItem:false, label:'Роль: ' + (o === 'mo' ? 'медорганизация' : ORGS[o].stage), icon:'', on:'false', onClick:null });
-      ROLES.filter(r => r.org === o).forEach(r => out.push({ isLb:false, isItem:true, label:r.label, icon:r.icon, on: cur === r.key ? 'true' : 'false', onClick:() => pick(r.key) })); });
-    return out; },
+  head: headPerson, person, holder, holderSv, holderRk, nowAt, nowOf, role, level: (r) => lvl(r),
+  setRole: (r) => { lsSet(ROLE_KEY, r); emit(); },
+  demoRoles, tabs,
   scn, setScn,
   fmtNum, fmtDate, fmtDT, plural, num, hasV,
-  inst: (f, y, t) => load().items[ikey(f, y, t)] || null,
-  st: (f, y, t) => { const i = load().items[ikey(f, y, t)]; return i ? i.st : 'none'; },
-  years: (f) => { const d = load(); const ys = new Set([YEAR]); Object.keys(d.items).forEach(k => { const [ff, yy] = k.split(':'); if(ff === f) ys.add(Number(yy)); }); return [...ys].sort((a, b) => b - a); },
-  hasReport: (f, y) => tablesOf(f).some(t => load().items[ikey(f, y, t.code)]),
-  missing: (f, y) => tablesOf(f).filter(t => !load().items[ikey(f, y, t.code)]).length,
-  // Создать отчёт: экземпляры всех таблиц формы за год (уже существующие не трогаем)
+  // таблицы МО (org — id МО, по умолчанию своя)
+  inst: (f, y, t, org) => instOf(f, y, t, org),
+  st: (f, y, t, org) => { const i = instOf(f, y, t, org); return i ? i.st : 'none'; },
+  vals: (f, y, t, src) => { load(); return srcVals(f, y, t, src); },
+  srcName,
+  years: (f, org) => { const ys = new Set([YEAR]); fyOf(itemsOf(org)).forEach(([ff, yy]) => { if(ff === f) ys.add(yy); }); return [...ys].sort((a, b) => b - a); },
+  hasReport: (f, y, org) => tablesOf(f).some(t => instOf(f, y, t.code, org)),
+  missing: (f, y, org) => tablesOf(f).filter(t => !instOf(f, y, t.code, org)).length,
+  breakdown: (f, y, org) => { load(); return breakdownOf(f, y, org); },
+  stage: (kind, ref) => { load(); return kind === 'table' ? stageT(ref.f, ref.y, ref.t, ref.org) : kind === 'svod' ? stageSv(svodOf(ref.fil || OWN_FIL, ref.f, ref.y), ref.f, ref.y, ref.fil) : stageRk(DB.rk[skey(ref.f, ref.y)]); },
+  // своды
+  svod: (f, y, fil) => { load(); return svodInfo(fil || OWN_FIL, f, y); },
+  rk: (f, y) => { load(); return rkInfo(f, y); },
+  isOld: (f, y, fil) => { load(); return isOld(fil || OWN_FIL, f, y); },
+  svodCreate, svodCreateOff,
+  // экраны
+  journal, nnForms, nnYears, nnBoard, svodList,
+  actions: (kind, ref, r) => actions(kind, ref, r), run, waiting,
+  hrefs: { table:tableHref, svod:svodHref, rk:rkHref, passport:passHref },
+  // своя МО: создание, правка, проверка
   create(f, y){
     const d = load(), at = Date.now();
-    tablesOf(f).forEach(t => { const k = ikey(f, y, t.code); if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, ev:'create' }], rev:1 }; });
+    tablesOf(f).forEach(t => { const k = ikey(f, y, t.code); if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:at, hist:[{ at, who:EXEC.short, org:'mo', ev:'create' }], rev:1 }; });
     commit();
   },
   remove(f, y, t){ delete load().items[ikey(f, y, t)]; commit(); },
@@ -750,41 +1216,20 @@ const API = {
     if(i){ i.check = { at, errors:res.errors, warnings:res.warnings, sig:sigOf(vals) }; i.hist.push({ at, who:EXEC.short, ev:'check', note:`Ошибок: ${res.errors.length}, предупреждений: ${res.warnings.length}` }); commit(); }
     return { ...res, at };
   },
-  // действия маршрута — от текущей роли (исполнитель / руководитель МО, ННЦРЗ, УЗ)
-  sign: (f, y, t) => act(f, y, t, 'sign'),
-  approve: (f, y, t) => act(f, y, t, 'approve'),
-  ret: (f, y, t, reason) => act(f, y, t, 'return', reason),
-  send: (f, y, t) => act(f, y, t, 'send'),
-  // Показ прототипа: перевести таблицу в нужный статус — маршрут проходится заново до него, к текущему времени
-  demoStatus(f, y, t, st){
-    const d = load(), k = ikey(f, y, t), now = Date.now();
-    if(st === 'none'){ delete d.items[k]; commit(); return; }
-    if(!d.items[k]) d.items[k] = { st:'work', vals:{}, savedAt:now, hist:[{ at:now, who:EXEC.short, org:'mo', ev:'create' }], rev:1 };
-    const i = d.items[k];
-    if(st !== 'work' && !Object.keys(i.vals).length) i.vals = example(f, t, y);
-    const uzSigned = st === 'uzAgree' && role() === 'uzHead';     // руководитель УЗ получает отчёт, уже подписанный исполнителем УЗ
-    const n = PATH[st].length + (uzSigned ? 1 : 0), first = i.hist.length ? i.hist[i.hist.length - 1].at : now;
-    i.hist = i.hist.filter(h => !['sign', 'approve', 'return', 'send'].includes(h.ev));
-    Object.assign(i, { st:'work', ret:null, sigAt:null, sentAt:null, uzSig:null, stAt:null });
-    const times = Array.from({ length:n }, (_, x) => Math.max(first + 6e4 * (x + 1), now - (n - 1 - x) * 3 * 36e5));
-    walk(f, y, t, i, st, times, uzSigned);
-    commit();
-  },
+  // совместимость: действия маршрута своей таблицы от текущей роли
+  sign: (f, y, t) => run('table', { f, y, t }, 'sign'),
+  approve: (f, y, t) => run('table', { f, y, t }, 'sign'),
+  ret: (f, y, t, reason) => run('table', { f, y, t }, 'return', reason),
+  send: (f, y, t) => run('table', { f, y, t }, 'send'),
+  demoStatus: demoTable, demoTable, demoSvod, demoRk,
   example: (f, t, y, opt) => { load(); return example(f, t, y, opt); },
   excelCheck: (f, y, t) => { load(); return excelCheck(f, y, t, scn().excel); },
-  exportXlsx(f, y, codes){ load(); download(xlsx(f, y, codes || tablesOf(f).map(t => t.code), false), `${FORM[f].idx} ${y}${codes && codes.length === 1 ? ' Таблица ' + codes[0] : ''}.xlsx`); },
+  // выгрузка: src — { org } таблица МО | { svod:<филиал> } | { rk:true }
+  exportXlsx(f, y, codes, src){ load(); download(xlsx(f, y, codes || tablesOf(f).map(t => t.code), false, src), `${FORM[f].idx} ${y}${src && (src.svod || src.rk) ? (src.rk ? ' Свод РК' : ' Свод филиала') : ''}${codes && codes.length === 1 ? ' Таблица ' + codes[0] : ''}.xlsx`); },
   templateXlsx(f, t){ load(); download(xlsx(f, YEAR, [t], true), `Шаблон ${FORM[f].idx} Таблица ${t}.xlsx`); },
   flash: (msg) => ssSet(FLASH_KEY, msg),
   takeFlash: () => { const m = ssGet(FLASH_KEY); ssSet(FLASH_KEY, null); return m; },
   reset(){ DB = null; try { localStorage.removeItem(KEY); sessionStorage.removeItem(SCN_KEY); } catch(e){} load(); emit(); },
-  // Ожидают решения роли: таблицы, следующее действие по которым — за ней (у руководителя МО — «На согласовании», как в ПЗ)
-  waiting: (n, y) => { load(); const r = role(); return Object.entries(DB.items).filter(([k, i]) => holder(i) === r && (!n || k.startsWith(n + ':')) && (!y || k.split(':')[1] === String(y))).length; },
-  // Статусы таблиц формы за год: [{ key, label, n }] — в списке форм показываем разбивку, а не «единый статус формы»
-  breakdown(f, y){
-    load(); const c = {};
-    tablesOf(f).forEach(t => { const i = DB.items[ikey(f, y, t.code)]; const s = i ? i.st : 'none'; c[s] = (c[s] || 0) + 1; });
-    return ['agree', 'rework', 'nnRework', 'work', 'sent', 'nnAgree', 'nnOk', 'uzAgree', 'uzOk', 'none'].filter(k => c[k]).map(k => ({ ...STATUS[k], n:c[k] }));
-  },
 };
 
 class Component extends DCLogic {
