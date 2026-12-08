@@ -17,7 +17,9 @@
     • все 9 этапов видны целиком, без обрезанных подписей; на узких экранах — горизонтальная прокрутка;
     • «Бесплатно в рамках ГОБМП…» и «Целевой скрининг ОСМС / ПМСП» — один раз на колонку (в подсказке), а не у каждой строки;
     • пол — значком с подписью вместо символов ♀ / ♂;
-    • с главной открывается из «Персонального маршрута здоровья»: событие 'mp-lifepath-open' { stage } или ссылка #lifepath=<stage>.
+    • с главной открывается из «Персонального маршрута здоровья»: событие 'mp-lifepath-open' { stage } или ссылка #lifepath=<stage>;
+    • этапы 18–39, 40–59, 60–74 — под скринингами ссылка «Проверьте здоровье: анкета на 10–15 минут» (ПЗ «Проверка здоровья», 08.12.2026,
+      п. 2.6); без входа гражданина — «Вход» с возвратом в раздел.
   <dc-import name="LifePath" hint-size="100%,760px">
 -->
 <x-dc>
@@ -84,6 +86,15 @@
   .lp-sex{ font-style:normal; display:inline-flex; align-items:center; gap:4px; height:22px; margin-left:8px; padding:0 8px; border-radius:999px; background:#fff; color:var(--n500); font-size:12px; font-weight:500; vertical-align:1px; box-shadow:inset 0 0 0 1px var(--n200); white-space:nowrap; }
   .lp-sex i{ font-size:13px; }
 
+  /* «Проверка здоровья» под списком скринингов (этапы с 30 до 70 лет) */
+  .lp-hc{ display:flex; align-items:center; gap:12px; margin-top:8px; padding:13px 14px; border-radius:14px; background:#fff; box-shadow:inset 0 0 0 1px var(--b200); color:var(--b800);
+    font-size:15px; line-height:1.45; font-weight:600; text-decoration:none; transition:background .15s, box-shadow .15s; }
+  .lp-hc > i{ flex:0 0 auto; font-size:20px; line-height:1.2; color:var(--b600); }
+  .lp-hc span{ flex:1; min-width:0; }
+  .lp-hc .go{ font-size:18px; transition:transform .15s; }
+  .lp-hc:hover{ background:var(--b50); box-shadow:inset 0 0 0 1px var(--b300); }
+  .lp-hc:hover .go{ transform:translateX(2px); }
+  .lp-hc:focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
   .lp-law{ display:flex; align-items:flex-start; gap:8px; margin-top:clamp(18px,1.6vw,26px); padding-top:16px; border-top:1px solid var(--n200); font-size:13.5px; line-height:1.5; color:var(--n500); }
   .lp-law i{ font-size:16px; color:var(--n400); line-height:1.3; }
 
@@ -141,6 +152,9 @@
             <li><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span>{{ c.t }}<sc-if value="{{ c.hasSex }}" hint-placeholder-val="{{ false }}"><em class="lp-sex"><i class="{{ c.sexIcon }}"></i>{{ c.sexLabel }}</em></sc-if></span></li>
           </sc-for>
         </ul>
+        <sc-if value="{{ hcShow }}" hint-placeholder-val="{{ false }}">
+          <a class="lp-hc" href="{{ hcHref }}" data-tip="Анкета для людей 30–70 лет — в личном кабинете"><i class="ri-survey-line" aria-hidden="true"></i><span>Проверьте здоровье: анкета на 10–15 минут</span><i class="ri-arrow-right-line go" aria-hidden="true"></i></a>
+        </sc-if>
       </div>
     </div>
     <div class="lp-law"><i class="ri-scales-3-line" aria-hidden="true"></i><span>Нормативная основа: {{ cur.law }}</span></div>
@@ -201,6 +215,17 @@ const STAGES = [
     scr:[ { t:'Комплексная гериатрическая оценка здоровья' }, { t:'Мониторинг когнитивных функций и слуха' }, { t:'Динамическое наблюдение хронических неинфекционных заболеваний' } ],
     law:'Клинические протоколы МЗ РК' },
 ];
+// «Проверка здоровья» (ПЗ 08.12.2026, п. 2.6–2.7) — только после входа: без входа — «Вход» и возврат в раздел (?return=, CITIZEN_RET во «Входе»)
+const HC_PAGE = 'Проверка здоровья.dc.html';
+const hcHref = () => {
+  let prof = ''; try { prof = localStorage.getItem('mp-profile') || ''; } catch(e){}
+  if(prof === 'citizen') return HC_PAGE;
+  // «Вернуться» — на страницу, откуда пришли; с главной не нужно: у «Входа» уже есть «На главную»
+  let back = ''; try { back = decodeURIComponent(location.pathname.split('/').pop() || ''); } catch(e){}
+  const withBack = /^[^\/:?#]+\.dc\.html$/.test(back) && !/^(Главная|Портал Минздрава)/.test(back);
+  return 'Вход.dc.html?return=' + encodeURIComponent(HC_PAGE) + (withBack ? '&back=' + encodeURIComponent(back) : '');
+};
+const HC_STAGES = ['young', 'mature', 'elderly'];   // этапы, которые захватывают 30–70 лет
 const SEXL = { f:{ label:'Женщины', icon:'ri-women-line' }, m:{ label:'Мужчины', icon:'ri-men-line' } };
 const fromHash = () => { try { const m = (location.hash || '').match(/lifepath=([a-z]+)/); return m && STAGES.some(s => s.id === m[1]) ? m[1] : null; } catch(e){ return null; } };
 
@@ -243,6 +268,7 @@ class Component extends DCLogic {
         setTimeout(() => { const t = this.tabsRef.current && this.tabsRef.current.querySelector('[aria-selected="true"]'); t && t.focus(); }, 40);
       },
       hasRoute: this.props.route !== '0',
+      hcShow: HC_STAGES.indexOf(cur.id) >= 0, hcHref: hcHref(),
       openRoute:() => { try { window.dispatchEvent(new CustomEvent('mp-route-open')); } catch(e){} },
       // возраст в скобках не переносим по тире: «(0–28 дней)» целиком
       cur:{ ...cur, tid:'lp-tab-' + cur.id, tMain: cur.title.replace(/\s*\([^)]*\)$/, ''), tParen: (cur.title.match(/\([^)]*\)$/) || [''])[0],

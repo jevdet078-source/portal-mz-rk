@@ -260,6 +260,31 @@
   .epz-sync .ez-btn[disabled]{opacity:.6;cursor:progress;}
   .epz-spin{display:inline-block;animation:mp-spin .9s linear infinite;}
   .epz-qw{margin-top:8px;}
+  /* «Проверка здоровья» (ПЗ 08.12.2026, п. 2.4–2.5): приглашение над «Разделами ЭПЗ»; значок «щит с пульсом» — как в CitizenNav */
+  .epz-hc{display:flex;align-items:center;gap:14px;padding:14px 16px 14px 20px;}
+  .epz-hc-t{flex:1;min-width:0;font-size:15px;line-height:22px;font-weight:600;letter-spacing:-.01em;color:var(--n900);}
+  .epz-hc .ez-btn{text-decoration:none;min-width:112px;}
+  .epz-hc-ico,.ez-hc-ico{position:relative;display:inline-block;width:1em;height:1em;font-family:'remixicon' !important;font-style:normal;line-height:1;-webkit-font-smoothing:antialiased;}
+  .epz-hc-ico::before,.epz-hc-ico::after,.ez-hc-ico::before,.ez-hc-ico::after{position:absolute;line-height:1;}
+  .epz-hc-ico::before,.ez-hc-ico::before{content:"\f108";left:0;top:0;font-size:1em;}
+  .epz-hc-ico::after,.ez-hc-ico::after{content:"\f034";left:50%;top:46%;transform:translate(-50%,-50%);font-size:.56em;}
+  @container (max-width:560px){ .epz-hc{flex-wrap:wrap;padding:14px 16px;} .epz-hc-t{flex:1 1 calc(100% - 54px);} .epz-hc .ez-btn{width:100%;} }
+  /* Самоанкетирование в «Скринингах»: метка «Самооценка» под названием; исход — бейдж со значком; ответы в окне — «вопрос — ответ» */
+  .ez-self{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;height:20px;margin-top:4px;padding:0 7px;border-radius:6px;background:var(--primary-lighter);color:var(--primary-darker);font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;}
+  .ez-self i{font-size:13px;color:var(--primary);}
+  .ez-pill>i{font-size:14px;line-height:1;margin:0 4px 0 -1px;}
+  .ez-qa{margin:0;}
+  .ez-qa-r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px 20px;padding:9px 0;border-top:1px solid var(--stroke);}
+  .ez-qa-r:first-child{border-top:none;padding-top:0;}
+  .ez-qa-r:last-child{padding-bottom:0;}
+  .ez-qa-r dt{font-size:13.5px;line-height:20px;color:var(--n600);}
+  .ez-qa-r dd{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--n900);overflow-wrap:anywhere;}
+  .ez-qa-r.d1,.ez-qa-r.d2{border-top:none;padding-top:0;}   /* зависимый вопрос — под вызвавшим, без разделителя */
+  .ez-qa-r.d1 dt{padding-left:12px;border-left:2px solid var(--n200);}
+  .ez-qa-r.d2 dt{margin-left:12px;padding-left:12px;border-left:2px solid var(--n200);}
+  .ez-qa-r.empty dd{color:var(--n400);font-weight:400;}
+  .ez-foot-sp{flex:1;}
+  @media (max-width:640px){ .ez-qa-r{grid-template-columns:minmax(0,1fr);} .ez-foot-sp{display:none;} }
   /* Измерения (03.12.2026): «Последние измерения» — компактная сетка показателей, «История измерений» — таблица */
   .epz-vd{padding:16px 18px 18px;}
   .epz-vh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px;}
@@ -536,9 +561,10 @@
                         <sc-for list="{{ r.cells }}" as="c">
                           <div class="ez-td">
                             <sc-if value="{{ c.isCode }}" hint-placeholder-val="{{ false }}"><span class="ez-code">{{ c.code }}</span></sc-if>
-                            <sc-if value="{{ c.isPill }}" hint-placeholder-val="{{ false }}"><span class="ez-pill" style="{{ c.pill }}">{{ c.a }}</span></sc-if>
+                            <sc-if value="{{ c.isPill }}" hint-placeholder-val="{{ false }}"><span class="ez-pill" style="{{ c.pill }}"><sc-if value="{{ c.hasIco }}" hint-placeholder-val="{{ false }}"><i class="{{ c.ico }}" aria-hidden="true"></i></sc-if>{{ c.a }}</span></sc-if>
                             <sc-if value="{{ c.isTxt }}" hint-placeholder-val="{{ true }}"><span style="{{ c.aStyle }}">{{ c.a }}</span></sc-if>
                             <sc-if value="{{ c.hasB }}" hint-placeholder-val="{{ false }}"><span class="ez-sub">{{ c.b }}</span></sc-if>
+                            <sc-if value="{{ c.hasSelf }}" hint-placeholder-val="{{ false }}"><span class="ez-self" data-tip="Заполнено Вами в разделе «Проверка здоровья». Группа здоровья не присваивается"><i class="ez-hc-ico" aria-hidden="true"></i>Самооценка</span></sc-if>
                           </div>
                         </sc-for>
                         <div class="ez-td ez-act"><button type="button" class="ez-eye" aria-label="{{ r.aria }}" title="{{ r.tip }}"><i class="ri-eye-line" aria-hidden="true"></i></button></div>
@@ -629,6 +655,16 @@
                 </div>
               </sc-for>
             </div>
+
+            <!-- «Проверка здоровья» (ПЗ 08.12.2026, п. 2.4–2.5): приглашение — только подходящим по возрасту (30–70) и не проходившим
+                 анкету 2 года (mpHc.inviteDue); обновляется по mp-hc-ready / mp-hc-change / mp-citizen-change -->
+            <sc-if value="{{ hcInvite }}" hint-placeholder-val="{{ false }}">
+              <div class="epz-card epz-hc">
+                <span class="ez-ico" aria-hidden="true"><i class="epz-hc-ico"></i></span>
+                <div class="epz-hc-t">Проверьте здоровье: анкета на 10–15 минут</div>
+                <a class="ez-btn pri" href="Проверка здоровья.dc.html">Пройти</a>
+              </div>
+            </sc-if>
 
             <!-- Быстрый доступ к подразделам ЭПЗ (Р1): карточки общего TileGrid — значок своего цвета, название, число записей
                  (доработки 04.12.2026, п. 2: «разделы ЭПЗ карточками, учитывая цвета иконок»; тот же вид, что у перечней услуг) -->
@@ -902,7 +938,7 @@
           </sc-if>
           <sc-if value="{{ drawerHasMeta }}" hint-placeholder-val="{{ true }}">
             <div class="ez-box ez-box-p"><div class="ez-kv" style="--kv:{{ drawerKv }};">
-              <sc-for list="{{ drawerMeta }}" as="m"><div><div class="ez-k">{{ m.label }}</div><div class="ez-v"><sc-if value="{{ m.isPill }}" hint-placeholder-val="{{ false }}"><span class="ez-pill" style="{{ m.pill }}">{{ m.value }}</span></sc-if><sc-if value="{{ m.isTxt }}" hint-placeholder-val="{{ true }}"><span style="color:{{ m.color }};">{{ m.value }}</span></sc-if></div></div></sc-for>
+              <sc-for list="{{ drawerMeta }}" as="m"><div><div class="ez-k">{{ m.label }}</div><div class="ez-v"><sc-if value="{{ m.isPill }}" hint-placeholder-val="{{ false }}"><span class="ez-pill" style="{{ m.pill }}"><sc-if value="{{ m.hasIco }}" hint-placeholder-val="{{ false }}"><i class="{{ m.ico }}" aria-hidden="true"></i></sc-if>{{ m.value }}</span></sc-if><sc-if value="{{ m.isTxt }}" hint-placeholder-val="{{ true }}"><span style="color:{{ m.color }};">{{ m.value }}</span></sc-if></div></div></sc-for>
             </div></div>
           </sc-if>
           <sc-if value="{{ drawerHasSteps }}" hint-placeholder-val="{{ false }}">
@@ -925,6 +961,9 @@
                   <sc-if value="{{ sec.isList }}" hint-placeholder-val="{{ false }}">
                     <div><sc-for list="{{ sec.items }}" as="it"><div class="ez-li"><i class="{{ it.icon }}" style="color:{{ it.color }};" aria-hidden="true"></i><span style="flex:1;min-width:0;"><sc-if value="{{ it.hasCode }}" hint-placeholder-val="{{ false }}"><span class="ez-code" style="margin-right:8px;">{{ it.code }}</span></sc-if>{{ it.text }}</span><sc-if value="{{ it.hasTag }}" hint-placeholder-val="{{ false }}"><span class="ez-pill" style="{{ it.tag }}">{{ it.tagText }}</span></sc-if></div></sc-for></div>
                   </sc-if>
+                  <sc-if value="{{ sec.isQa }}" hint-placeholder-val="{{ false }}">
+                    <dl class="ez-qa"><sc-for list="{{ sec.qa }}" as="x"><div class="{{ x.cls }}"><dt>{{ x.q }}</dt><dd>{{ x.a }}</dd></div></sc-for></dl>
+                  </sc-if>
                   <sc-if value="{{ sec.isEmpty }}" hint-placeholder-val="{{ false }}"><div class="ez-nd">Нет данных</div></sc-if>
                 </div>
               </sc-if>
@@ -932,14 +971,22 @@
           </sc-for>
         </div>
         <div class="ez-dlg-foot">
-          <span class="ez-sign"><i class="ri-shield-check-fill" aria-hidden="true"></i>{{ drawerSign }}</span>
-          <button type="button" class="ez-btn" onClick="{{ doPrint }}"><i class="ri-printer-line" aria-hidden="true"></i>Распечатать</button>
-          <button type="button" class="ez-btn soft" onClick="{{ doPdf }}"><i class="ri-download-2-line" aria-hidden="true"></i>Скачать PDF</button>
+          <sc-if value="{{ drawerDoc }}" hint-placeholder-val="{{ true }}">
+            <span class="ez-sign"><i class="ri-shield-check-fill" aria-hidden="true"></i>{{ drawerSign }}</span>
+            <button type="button" class="ez-btn" onClick="{{ doPrint }}"><i class="ri-printer-line" aria-hidden="true"></i>Распечатать</button>
+            <button type="button" class="ez-btn soft" onClick="{{ doPdf }}"><i class="ri-download-2-line" aria-hidden="true"></i>Скачать PDF</button>
+          </sc-if>
+          <!-- Самоанкетирование: подписи врача нет; полный результат, печать и советы — на странице «Проверка здоровья» -->
+          <sc-if value="{{ drawerHc }}" hint-placeholder-val="{{ false }}">
+            <span class="ez-foot-sp" aria-hidden="true"></span>
+            <a class="ez-btn pri" href="{{ drawerHcHref }}" style="text-decoration:none;">Открыть результат</a>
+          </sc-if>
           <button type="button" class="ez-btn" onClick="{{ closeDrawer }}">Закрыть</button>
         </div>
       </div>
     </div>
   </sc-if>
+  <sc-if value="{{ citizenMain }}" hint-placeholder-val="{{ false }}"><dc-import name="HcData" hint-size="0px,0px"></dc-import></sc-if>
   <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div class="ez-toast" role="status"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i>{{ toast }}</div></sc-if>
 </div>
 </x-dc>
@@ -1017,6 +1064,7 @@ class Component extends DCLogic {
       // фильтры реестров по разделам { [раздел]: { q, [фильтр]: значение } }, открытый список, свёрнутые блоки окна, тост, синхронизация
       flt:{}, ddOpen:null, dlgClosed:{}, toast:'', syncAt:'сегодня, 10:42', syncBusy:false,
       diary:window.__mpDiary || { ready:false, sel:'glu' },
+      hcV:0,   // «Проверка здоровья»: история самоанкетирования и персона меняются — перерисовка
     };
   }
   // Активная вкладка диспансерного учёта — в видимой части ленты (на узком экране вкладки прокручиваются)
@@ -1084,6 +1132,11 @@ class Component extends DCLogic {
   }
   componentDidMount(){
     installTips();
+    if((this.props || {}).mode === 'citizen'){
+      this._onHc = () => this.setState(st => ({ hcV: st.hcV + 1 }));
+      ['mp-hc-ready', 'mp-hc-change', 'mp-citizen-change'].forEach(t => window.addEventListener(t, this._onHc));
+      if(window.mpHc) setTimeout(this._onHc, 0);   // HcData мог загрузиться раньше подписки
+    }
     this.watchWidth(); setTimeout(() => this.watchWidth(), 0);
     this._onResize = () => this.checkWidth();
     window.addEventListener('resize', this._onResize);
@@ -1136,7 +1189,7 @@ class Component extends DCLogic {
     // Другой пациент — ЭПЗ открывается с «Главной»
     if(prev && prev.patient !== (this.props || {}).patient) this.setState({ section:'main', drawer:null, epi:null });
   }
-  componentWillUnmount(){ clearInterval(this._dtT); clearTimeout(this._toastT); clearTimeout(this._syncT); document.removeEventListener('mousedown', this._onDown); document.removeEventListener('keydown', this._onKey); if(this._dlgOpen) document.body.style.overflow = this._ovf || ''; if(this._ro) this._ro.disconnect(); window.removeEventListener('resize', this._onResize); if(this._onHash) window.removeEventListener('hashchange', this._onHash); if(this._onDiary) window.removeEventListener('mp-diary-state', this._onDiary); window.removeEventListener('mp-epi-back', this._onEpiBack); }
+  componentWillUnmount(){ if(this._onHc) ['mp-hc-ready', 'mp-hc-change', 'mp-citizen-change'].forEach(t => window.removeEventListener(t, this._onHc)); clearInterval(this._dtT); clearTimeout(this._toastT); clearTimeout(this._syncT); document.removeEventListener('mousedown', this._onDown); document.removeEventListener('keydown', this._onKey); if(this._dlgOpen) document.body.style.overflow = this._ovf || ''; if(this._ro) this._ro.disconnect(); window.removeEventListener('resize', this._onResize); if(this._onHash) window.removeEventListener('hashchange', this._onHash); if(this._onDiary) window.removeEventListener('mp-diary-state', this._onDiary); window.removeEventListener('mp-epi-back', this._onEpiBack); }
 
   renderVals(){
     const s=this.state;
@@ -1211,11 +1264,11 @@ class Component extends DCLogic {
 
     // ---------- Ячейки реестров (единый каркас подразделов, 24.11) ----------
     // ct — текст (strong: тёмный полужирный; color: цвет; b: вторая строка), cp — метка-статус, cc — код МКБ над названием
-    const ct=(a,o={})=>({ isTxt:true, isCode:false, isPill:false, a:a==null||a===''?'—':a, aStyle:o.strong?'font-weight:600;color:var(--n900);font-variant-numeric:tabular-nums;':(o.color?`font-weight:600;color:${o.color};`:''), hasB:!!o.b, b:o.b||'', code:'', pill:'' });
+    const ct=(a,o={})=>({ isTxt:true, isCode:false, isPill:false, hasIco:false, ico:'', hasSelf:!!o.self, a:a==null||a===''?'—':a, aStyle:o.strong?'font-weight:600;color:var(--n900);font-variant-numeric:tabular-nums;':(o.color?`font-weight:600;color:${o.color};`:''), hasB:!!o.b, b:o.b||'', code:'', pill:'' });
     // Текст метки на светлом фоне — тёмным оттенком того же цвета (контраст не ниже 4.5:1)
     const DARK={ '#F17B2C':'#6E330C', '#DF1C41':'#710E21', '#38C793':'#176448', '#35B9E9':'#164564' };
-    const cp=(a,c,o={})=>({ isTxt:false, isCode:false, isPill:true, a, pill:`background:${c[0]};color:${DARK[c[1]]||c[1]};`, hasB:!!o.b, b:o.b||'', aStyle:'', code:'' });
-    const cc=(code,a)=>({ isTxt:true, isCode:true, isPill:false, code, a, aStyle:'color:var(--n900);margin-top:3px;', hasB:false, b:'', pill:'' });
+    const cp=(a,c,o={})=>({ isTxt:false, isCode:false, isPill:true, hasIco:!!o.ico, ico:o.ico||'', hasSelf:false, a, pill:`background:${c[0]};color:${DARK[c[1]]||c[1]};`, hasB:!!o.b, b:o.b||'', aStyle:'', code:'' });
+    const cc=(code,a)=>({ isTxt:true, isCode:true, isPill:false, hasIco:false, ico:'', hasSelf:false, code, a, aStyle:'color:var(--n900);margin-top:3px;', hasB:false, b:'', pill:'' });
     const splitDx=(x)=>{ const i=String(x).indexOf(' '); return i>0?[x.slice(0,i),x.slice(i+1)]:[x,'']; };
     let tbCfg=null;
 
@@ -1358,17 +1411,39 @@ class Component extends DCLogic {
             ] } },
       ];
     }
+    // «Проверка здоровья» (ПЗ 08.12.2026, п. 12): самоанкетирование — только в собственном ЭПЗ гражданина (врачу и другим с доступом
+    // к ЭПЗ не показывается). Группа здоровья не присваивается; ответы — окном по центру (В13), полный результат — на странице раздела
+    const hc = citizen ? window.mpHc : null;
+    if(hc){
+      const HC_TONE={ red:T.red, orange:T.orangeD, yellow:T.yellow, green:T.green };
+      const HC_NAME='Самоанкетирование (предварительный результат)';
+      const dirPill=(d)=>{ if(!d) return null; if(d.watch) return [hc.LUNG_WATCH]; const o=hc.OUT[d.lvl]; return [o.label, HC_TONE[o.tone], true, o.icon]; };
+      const self=hc.history().map(rec=>{ const o=hc.OUT[rec.res.overall], date=hc.dateOf(rec.at), D=rec.res.dirs||{};
+        const pers=Object.assign(hc.person(), { age:rec.age, sex:rec.sex });
+        const meta=[['Сердце и сосуды',...dirPill(D.heart)],['Глаукома',...dirPill(D.glaucoma)]].concat(D.lungs?[['Лёгкие',...dirPill(D.lungs)]]:[])
+          .map(m=>m.length>2?[m[0],m[1],m[2],true,m[4]]:[m[0],m[1]]);
+        return { self:true, at:rec.at, date, name:HC_NAME, group:[''], result:o.short, tone:HC_TONE[o.tone], ico:o.icon, org:'',
+          detail:{ icon:'ez-hc-ico', iconC:T.blue, title:HC_NAME, subtitle:date+' · Самооценка',
+            status:[o.label,'Предварительная оценка по вашим ответам. Это не диагноз. Решение принимает врач.',HC_TONE[o.tone]], statusIcon:o.icon,
+            meta, kv:meta.length, hc:'Проверка здоровья.dc.html?r='+encodeURIComponent(rec.id),
+            sections:hc.answersView(rec.a||{}, pers).map(st=>({ heading:st.title, icon:st.icon, c:T.blue, qa:st.items, collapsed:true })) } };
+      });
+      // общий порядок — по дате, новые сверху
+      const key=(r)=>r.self?r.at:r.date.split('.').reverse().join('-');
+      sd=sd.concat(self).sort((a,b)=>key(b).localeCompare(key(a)));
+    }
     const prophyTabs=[ ['screen','Скрининги','ri-shield-check-line',sd.length], ['vacc','Вакцинация','ri-syringe-line',vx.length] ]
       .map(([id,label,icon,n])=>({ id, label, icon, n, sel:s.prophyTab===id, onClick:()=>this.setState({ prophyTab:id, ddOpen:null }) }));
     if(s.section==='prophy'){
       // Заголовок записи — название; для окна берём его, если в подробностях нет своего
-      const withTitle=(r,name)=>({ ...r.detail, title:r.detail.title||name, subtitle:r.detail.subtitle||(r.date+' · '+r.org), kv:3 });
+      const withTitle=(r,name)=>({ ...r.detail, title:r.detail.title||name, subtitle:r.detail.subtitle||(r.date+' · '+r.org), kv:r.detail.kv||3 });
       tbCfg = s.prophyTab==='screen' ? { key:'prophy-screen', rows:sd, ph:'Поиск по виду скрининга или организации',
           cols:['Дата','Вид скрининга','Группа здоровья','Результат','Мед. организация'],
           vars:'--cols:minmax(100px,.7fr) minmax(220px,2fr) minmax(130px,.8fr) minmax(170px,1.3fr) minmax(130px,1fr) 74px;',
           dds:[ {id:'grp',label:'Группа здоровья',all:'Любая группа',icon:'ri-user-heart-line',get:r=>r.group[0]} ],
-          text:r=>r.name+' '+r.org+' '+r.result,
-          cells:r=>[ ct(r.date,{strong:true}), ct(r.name,{strong:true}), cp(r.group[0],r.group[1]), ct(r.result), ct(r.org) ],
+          text:r=>r.name+' '+r.org+' '+r.result+(r.self?' Самооценка':''),
+          cells:r=>r.self ? [ ct(r.date,{strong:true}), ct(r.name,{strong:true,self:true}), ct(''), cp(r.result,r.tone,{ico:r.ico}), ct('') ]
+            : [ ct(r.date,{strong:true}), ct(r.name,{strong:true}), cp(r.group[0],r.group[1]), ct(r.result), ct(r.org) ],
           aria:r=>'Просмотр: '+r.name, open:r=>withTitle(r,r.name) }
         : { key:'prophy-vacc', rows:vx, ph:'Поиск по вакцине или организации',
           cols:['Дата','Вакцина','Статус','Мед. организация'],
@@ -1810,14 +1885,18 @@ class Component extends DCLogic {
       const items=(sec.list||[]).map(it=> Array.isArray(it)
         ? { icon:it[0], text:it[1], color:it[2], hasCode:false, code:'', hasTag:!!it[3], tagText:it[3]||'', tag:it[3]?pillOf(T.green):'' }
         : { icon:'ri-hashtag', text:it.text, color:'var(--n400)', hasCode:true, code:it.code, hasTag:!!it.tag, tagText:it.tag||'', tag:it.tag?pillOf(it.tagC||T.gray):'' });
-      const isList=!!sec.list, open=!s.dlgClosed[i];
-      return { heading:sec.heading, icon:sec.icon, color:sec.c?sec.c[1]:'#525866', bg:sec.c?sec.c[0]:'#F6F8FA',
+      const isList=!!sec.list, isQa=!!sec.qa, open=!(i in s.dlgClosed ? s.dlgClosed[i] : !!sec.collapsed);
+      const qa=(sec.qa||[]).map(x=>({ q:x.q, a:x.a, cls:'ez-qa-r'+(x.depth?' d'+Math.min(2,x.depth):'')+(x.empty?' empty':'') }));
+      if(isQa) return { heading:sec.heading, icon:sec.icon, color:sec.c?sec.c[1]:'#525866', bg:sec.c?sec.c[0]:'#F6F8FA',
+        open, onToggle:()=>this.setState(st=>({ dlgClosed:{ ...st.dlgClosed, [i]:open } })),
+        hasN:qa.length>0, n:String(qa.length), isText:false, isList:false, isQa:qa.length>0, qa, isEmpty:!qa.length, text:'', items:[] };
+      return { isQa:false, qa:[], heading:sec.heading, icon:sec.icon, color:sec.c?sec.c[1]:'#525866', bg:sec.c?sec.c[0]:'#F6F8FA',
         open, onToggle:()=>this.setState(st=>({ dlgClosed:{ ...st.dlgClosed, [i]:open } })),
         hasN:isList && items.length>0, n:String(items.length),
         isText:!isList && !!sec.text, isList:isList && items.length>0, isEmpty:(isList && !items.length) || (!isList && !sec.text), text:sec.text||'', items };
     });
     const drawerMeta=(dr&&dr.meta||[]).map(m=>{ const pill=!!m[3] && Array.isArray(m[2]);
-      return { label:m[0], value:m[1]==null||m[1]===''?'—':m[1], isPill:pill, isTxt:!pill, pill:pill?pillOf(m[2]):'', color:(!pill && typeof m[2]==='string')?m[2]:'var(--n900)' }; });
+      return { label:m[0], value:m[1]==null||m[1]===''?'—':m[1], isPill:pill, isTxt:!pill, pill:pill?pillOf(m[2]):'', hasIco:pill&&!!m[4], ico:m[4]||'', color:(!pill && typeof m[2]==='string')?m[2]:'var(--n900)' }; });
     const toast=(t)=>{ clearTimeout(this._toastT); this.setState({ toast:t }); this._toastT=setTimeout(()=>this.setState({ toast:'' }), 3200); };
     const fileName=(dr&&dr.title||'Запись ЭПЗ').replace(/[«»"№]/g,'').replace(/\s+/g,' ').trim();
 
@@ -1832,6 +1911,7 @@ class Component extends DCLogic {
       hdCount, hdHasCount:!!hdCount, hdExport:!!tbCfg || s.section==='vitals' || (s.section==='dispensary' && !dispDiary),
       doExport:()=>toast('Отчёт сформирован: '+(HD[s.section]||[''])[0]+'.pdf'),
       citizenMain:citizen, doctorMain:!citizen,
+      hcInvite: home && !!hc && hc.inviteDue(),
       syncIcon:s.syncBusy?'ri-loader-4-line epz-spin':'ri-refresh-line', syncBusy:s.syncBusy, syncLabel:s.syncBusy?'Обновление…':'Обновить данные',
       syncText:'Синхронизировано с ЕГИС ЗРК · '+s.syncAt,
       doSync:()=>{ this.setState({ syncBusy:true }); clearTimeout(this._syncT); this._syncT=setTimeout(()=>{ const d=new Date(); this.setState({ syncBusy:false, syncAt:'сегодня, '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0') }); toast('Данные ЭПЗ обновлены'); }, 1200); },
@@ -1869,13 +1949,14 @@ class Component extends DCLogic {
       stop:(e)=>e.stopPropagation(),
       drawerOpen:!!dr, closeDrawer:()=>this.setState({ drawer:null }), drawerW:(dr&&dr.w)||'720px', drawerKv:String((dr&&dr.kv)||3),
       drawerHasSub:!!(dr&&dr.subtitle), drawerHasMeta:drawerMeta.length>0, drawerSign:'Подписано ЭЦП врача',
+      drawerDoc:!(dr&&dr.hc), drawerHc:!!(dr&&dr.hc), drawerHcHref:(dr&&dr.hc)||'',
       drawerHasSteps:!!(dr&&dr.steps), drawerSteps:(dr&&dr.steps||[]).map(x=>({ icon:x[0], time:x[1], label:x[2] })),
       doPrint:()=>toast('Документ отправлен на печать'), doPdf:()=>toast('Сохранено: '+fileName+'.pdf'), hasToast:!!s.toast, toast:s.toast,
       drawerIcon: dr?dr.icon:'', drawerIconBg: dr&&dr.iconC?dr.iconC[0]:'#EEF2FF', drawerIconColor: dr&&dr.iconC?dr.iconC[1]:'#4D42E9',
       drawerTitle: dr&&dr.title?dr.title:(dr&&dr.meta&&dr.meta[1]?dr.meta[1][1]:'Подробности'), drawerSubtitle: dr&&dr.subtitle?dr.subtitle:(dr&&dr.meta&&dr.meta[0]?dr.meta[0][1]:''),
       drawerHasStatus: !!(dr&&dr.status), drawerStatusText: dr&&dr.status?dr.status[0]:'', drawerStatusSub: dr&&dr.status?dr.status[1]:'', drawerHasStatusSub:!!(dr&&dr.status&&dr.status[1]),
       drawerStatusColor: dr&&dr.status?dr.status[2][1]:'#176448', drawerStatusBox: dr&&dr.status?`background:${dr.status[2][0]};border-color:${dr.status[2][1]}33;`:'',
-      drawerStatusIcon: (()=>{ const c=dr&&dr.status?dr.status[2][1]:''; return (c===T.red[1]||c===T.orangeD[1])?'ri-error-warning-fill':(c===T.gray[1]?'ri-indeterminate-circle-fill':'ri-checkbox-circle-fill'); })(),
+      drawerStatusIcon: dr&&dr.statusIcon ? dr.statusIcon : (()=>{ const c=dr&&dr.status?dr.status[2][1]:''; return (c===T.red[1]||c===T.orangeD[1])?'ri-error-warning-fill':(c===T.gray[1]?'ri-indeterminate-circle-fill':'ri-checkbox-circle-fill'); })(),
       drawerMeta, drawerSections,
     };
   }

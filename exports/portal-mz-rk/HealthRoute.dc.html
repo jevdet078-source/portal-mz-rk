@@ -26,6 +26,8 @@
     (6. Динамическое наблюдение по хроническим заболеваниям — по постановке «пока не реализовываем»)
   Результат: заголовок, текст, персональный маршрут (пункты по полу), переходы в разделы
   «Здоровье на каждом этапе жизни» и в «Жизненный путь здоровья» (календарь прививок и скринингов).
+  Для себя, 30–69 лет — первой кнопкой «Пройти проверку здоровья» (ПЗ «Проверка здоровья», 08.12.2026, п. 2.6);
+  без входа гражданина — «Вход.dc.html?return=Проверка здоровья.dc.html» (возврат в раздел после входа).
   Беременным — маршрут текущего триместра и последующие этапы наблюдения переключателем триместров.
 
   Выбор варианта сразу ведёт к следующему шагу; ответы видны сверху и кликабельны — вернуться к любому шагу.
@@ -259,6 +261,17 @@
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:720,&quot;height&quot;:600}}">
 const STAGES_PAGE = 'Здоровье на каждом этапе жизни.dc.html';
+// «Проверка здоровья» (ПЗ 08.12.2026, п. 2.6–2.7) — только после входа: без входа — «Вход» и возврат в раздел (?return=, CITIZEN_RET во «Входе»)
+const HC_PAGE = 'Проверка здоровья.dc.html';
+const hcHref = () => {
+  let prof = ''; try { prof = localStorage.getItem('mp-profile') || ''; } catch(e){}
+  if(prof === 'citizen') return HC_PAGE;
+  // «Вернуться» — на страницу, откуда пришли; с главной не нужно: у «Входа» уже есть «На главную»
+  let back = ''; try { back = decodeURIComponent(location.pathname.split('/').pop() || ''); } catch(e){}
+  const withBack = /^[^\/:?#]+\.dc\.html$/.test(back) && !/^(Главная|Портал Минздрава)/.test(back);
+  return 'Вход.dc.html?return=' + encodeURIComponent(HC_PAGE) + (withBack ? '&back=' + encodeURIComponent(back) : '');
+};
+const HC_AGES = ['AGE_30_39', 'AGE_40_49', 'AGE_50_59', 'AGE_60_69'];   // анкета — для людей 30–70 лет
 const calm = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){ return false; } };
 
 // ——— Справочники постановки ———
@@ -429,16 +442,18 @@ class Component extends DCLogic {
     const sexOk = (it) => !it.sex || it.sex === a.sex;
     const item = (it) => ({ t:it.t, d:it.d || '', hasD:!!it.d, sub:it.sub || [], hasSub:!!(it.sub && it.sub.length), hasTag:false, tag:'', tagIcon:'' });
     const sec = (id, label) => ({ cls:'hr-btn sec', icon:'ri-arrow-right-up-line', label: label || SECTION_NAMES[id], href: STAGES_PAGE + '#' + id, onClick:() => { this.setFull(false); } });
+    // Взрослый, для себя, 30–70 лет — «Проверка здоровья» (анкета скрининга); вход — если гражданин ещё не вошёл
+    const hc = (a.who === 'self' && HC_AGES.indexOf(a.age) >= 0) ? [{ cls:'hr-btn pri', icon:'ri-survey-line', label:'Пройти проверку здоровья', href:hcHref(), onClick:() => { this.setFull(false); } }] : [];
     const cal = (label, stage) => ({ cls:'hr-btn sec', icon:'ri-calendar-check-line', label, href:'#lifepath', onClick:(e) => { if(this.calendar(stage)) e.preventDefault(); else { e.preventDefault(); location.href = (localStorage.getItem('mp-home-page') || 'Главная J - Итоговый.dc.html') + '#lifepath=' + stage; } } });
     if(a.preg === 'yes'){
       const cur = TRIS.findIndex(t => t.id === a.tri), show = this.state.tri != null ? this.state.tri : Math.max(0, cur), T = TRIS[show];
       return { isPreg:true, icon:'ri-heart-pulse-line', cat:'Беременность · ' + TRIS[Math.max(0, cur)].label, title:T.title, text:T.text,
         tris: TRIS.map((t, i) => ({ label:t.label, on: i === show ? 'true' : 'false', cur: i === cur, onClick:() => this.setState({ tri:i }) })),
         items: T.items.map(item),
-        links:[ sec('pregnancy', 'Подробнее о наблюдении во время беременности'), cal('Скрининговые исследования', ag.stage) ] };
+        links: hc.concat([ sec('pregnancy', 'Подробнее о наблюдении во время беременности'), cal('Скрининговые исследования', ag.stage) ]) };
     }
     const R = RESULTS[ag.id];
-    const links = R.links ? R.links.map(l => l.calendar ? cal(l.label, ag.stage) : sec(l.section, l.label)) : [ sec(ag.section), cal('Календарь прививок и скринингов', ag.stage) ];
+    const links = hc.concat(R.links ? R.links.map(l => l.calendar ? cal(l.label, ag.stage) : sec(l.section, l.label)) : [ sec(ag.section), cal('Календарь прививок и скринингов', ag.stage) ]);
     return { isPreg:false, icon: a.who === 'child' ? 'ri-parent-line' : 'ri-user-3-line', cat:R.cat + ' · ' + ag.label, title:R.title, text:R.text + (a.sex === 'f' && R.textF ? R.textF : ''), tris:[],
       // пункты уже отобраны по полу пользователя — метка «Женщинам / Мужчинам» была бы лишней
       items: R.items.filter(sexOk).map(item), links };

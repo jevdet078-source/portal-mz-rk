@@ -28,7 +28,7 @@
 
   Параметры: ?profile=business — пришли за услугой организации (профиль «Бизнес» первым);
              ?return=<страница> — куда вернуть после входа в профиль «Бизнес» (услуги кабинета гражданина —
-               после входа под профилем «Гражданин», CITIZEN_RET);
+               после входа под профилем «Гражданин», CITIZEN_RET; в т. ч. «Проверка здоровья», ПЗ 08.12.2026, п. 2.7);
              ?back=<страница> — куда ведёт «Вернуться» без входа (если return сам требует входа).
   После входа: localStorage mp-iin, mp-profile (citizen | business | medical | gov), mp-role;
   первый руководитель медорганизации (профиль firstHead) — mp-org-head и раздел «Администрирование» / «Журнал отчётных форм».
@@ -245,7 +245,9 @@ const CAB = { citizen:'Личный кабинет.dc.html', business:'Каби�
 // раздел только для авторизованных: возврат после входа — для любого профиля, без входа туда не вернуться
 const REPORTS_RET = /^(Отчётные формы|Журнал отчётных форм|Администрирование отчётности)/;
 // Услуги кабинета гражданина, куда возвращаем после входа под профилем «Гражданин»
-const CITIZEN_RET = /^(Паспорт услуги прикрепления|Прикрепление к поликлинике|Мои заявки гражданина|Заявка на прикрепление)/;
+// Раздел только после входа: ссылки «Вернуться к услуге без входа» на него нет (ПЗ «Проверка здоровья», 08.12.2026)
+const AUTH_ONLY_RET = /^Проверка здоровья/;
+const CITIZEN_RET = /^(Паспорт услуги прикрепления|Прикрепление к поликлинике|Мои заявки гражданина|Заявка на прикрепление|Проверка здоровья)/;
 // первый руководитель медорганизации — «Администрирование» (журнал отчётных форм пока в разработке)
 const headPage = () => 'Администрирование отчётности.dc.html';
 const ROLE_TAB = { citizen:'citizens', business:'business', medical:'medical' };
@@ -436,7 +438,7 @@ class Component extends DCLogic {
         style:`width:100%;display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px;background:#fff;font-family:inherit;text-align:left;cursor:pointer;${rec ? 'border:1.5px solid #4D42E9;box-shadow:0 0 0 4px #EEF2FF;' : 'border:1px solid #E2E4E9;box-shadow:0 1px 2px rgba(10,13,20,.03);'}` };
     });
     const sel = s.sel ? this.profileView(s.sel) : { label:'', icon:'', desc:'', iconWrap:'' };
-    const backToService = q.back || (q.ret && !REPORTS_RET.test(q.ret) ? q.ret.replace(/\?[^#]*/, '') : '');
+    const backToService = q.back || (q.ret && !REPORTS_RET.test(q.ret) && !AUTH_ONLY_RET.test(q.ret) ? q.ret.replace(/\?[^#]*/, '') : '');
     const hasPassErr = !!s.passErr;
     const busy = s.waiting || s.checking;
     const secondary = !!(err && err.notFound);
@@ -446,7 +448,8 @@ class Component extends DCLogic {
       isStart: s.phase === 'start', isProfile: s.phase === 'profile', isPassword: s.phase === 'password',
       // ЭЦП
       forBusiness: q.forBusiness, hasBackToService: !!backToService, backToService,
-      backLabel: q.back ? 'Вернуться к перечню услуг' : 'Вернуться к услуге без входа',
+      // back — не перечень услуг (например, «Здоровье на каждом этапе жизни» → «Проверка здоровья») — без слов «перечень услуг»
+      backLabel: q.back ? (/(услуг|Главная|Портал Минздрава)/i.test(q.back) ? 'Вернуться к перечню услуг' : 'Вернуться без входа') : 'Вернуться к услуге без входа',
       busy, notBusy: !busy,
       // при «не зарегистрированы» главное действие — регистрация в плашке, выбор ключа уходит во второстепенные
       ecpCls: busy ? 'btn-p busy' : secondary ? 'btn-s' : 'btn-p',

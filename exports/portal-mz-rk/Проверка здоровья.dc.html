@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  Личный кабинет гражданина → «Проверка здоровья» (ПЗ для дизайна «Проверка здоровья», 08.12.2026).
+  План, чек-лист ТЗ и решения — docs/tz/2026-12-08-proverka-zdorovya.md. Данные и правила — HcData (window.mpHc).
+
+  Три вида одной страницы:
+    • старт — 5 состояний ТЗ: не проходил / есть черновик / есть результат (+ история) / возраст вне 30–70 / профиль не загрузился;
+    • анкета — шаги «О себе», «Образ жизни», «Сердце и сосуды» (5 блоков), «Глаза», «Лёгкие» (50–70 лет); каркас мастера
+      «Прикрепления к поликлинике»: карточка шага + справа «Ход заполнения» (у «Сердца» — блоки); зависимые вопросы раскрываются
+      под вызвавшим с отступом и левой чертой; черновик сохраняется после каждого ответа; «Далее» с пропусками подсвечивает
+      вопросы и прокручивает к первому; красное «Вызовите 103 сейчас» — сразу после ответа, закреплено сверху до исправления;
+    • результат (?r=<id>) — общий итог (самый тяжёлый), три направления, «Вы отметили», особые тексты, советы, дисклеймер;
+      печатная версия — window.print() (на экране — ?r=<id>&print=1).
+  Панель «Прототип»: гражданин (персоны ТЗ), состояние старта, пример результата, ответы сервисов, номера вопросов ТЗ.
+-->
+<x-dc>
+<helmet>
+<style>
+  :root{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n700:#20232D;--n900:#0A0D14;
+    --green:#38C793;--green-l:#EFFAF6;--green-d:#176448;--teal:#35B9E9;--teal-l:#EBFAFF;--teal-d:#164564;
+    --orange:#F17B2C;--orange-l:#FEF3EB;--orange-d:#6E330C;--yellow:#F2AE40;--yellow-l:#FEF7EC;--yellow-d:#693D11;
+    --red:#DF1C41;--red-l:#FDEDF0;--red-d:#710E21;
+    --stroke:#E2E4E9;--bg:#F6F8FA;
+    --sh-xs:0 1px 2px rgba(10,13,20,.03);--sh-lg:0 16px 40px -12px rgba(14,18,27,.14);
+  }
+  *{box-sizing:border-box;}
+  html{scrollbar-gutter:stable;}
+  body{margin:0;font-family:'Inter',sans-serif;color:var(--n900);background:var(--bg);-webkit-font-smoothing:antialiased;}
+  @keyframes hc-fade{from{opacity:0}to{opacity:1}}
+  @keyframes hc-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes hc-pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes hc-spin{to{transform:rotate(360deg)}}
+  @keyframes hc-sh{0%{background-position:-480px 0}100%{background-position:480px 0}}
+  @keyframes hc-nudge{0%,100%{transform:none}20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+
+  /* Раскладка кабинета гражданина — как у соседних страниц */
+  .hc-wrap{padding:28px 32px 80px;}
+  @media (max-width:1536px){ .hc-wrap{padding:24px 24px 80px;} }
+  .hc-crumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--n400);margin-bottom:24px;}
+  .hc-crumbs a{color:var(--n400);text-decoration:none;border-radius:4px;transition:color .12s;}
+  .hc-crumbs a:hover{color:var(--primary);}
+  .hc-crumbs b{color:var(--n700);font-weight:500;}
+  .lk-grid{display:grid;grid-template-columns:clamp(272px,18vw,300px) minmax(0,1fr);gap:24px;align-items:start;}
+  @media (max-width:1536px){ .lk-grid{gap:20px;} }
+  .cn-host{position:sticky;top:90px;}
+  @media (max-width:1024px){
+    .hc-wrap{padding:20px 24px 80px;}
+    .lk-grid{grid-template-columns:minmax(0,1fr);gap:20px;}
+    .cn-host{position:static;}
+  }
+  @media (max-width:640px){ .hc-wrap{padding:16px 16px 96px !important;} }
+
+  .hc-main{min-width:0;container:hcmain / inline-size;animation:hc-fade .2s ease;}
+  .hc-title{margin:0;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:var(--n900);}
+  .hc-head{display:flex;flex-direction:column;gap:6px;margin-bottom:20px;}
+  .hc-lead{margin:0;font-size:15px;line-height:22px;color:var(--n500);max-width:760px;}
+
+  /* Красное предупреждение «Вызовите 103 сейчас» — закреплено сверху (п. 10) */
+  .hc-urg{position:sticky;top:78px;z-index:35;display:flex;align-items:center;gap:14px;margin-bottom:16px;padding:14px 18px;border-radius:16px;background:var(--red);color:#fff;box-shadow:0 12px 28px -12px rgba(223,28,65,.55);animation:hc-in .2s ease;}
+  .hc-urg-ic{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 auto;}
+  .hc-urg-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+  .hc-urg-t{font-size:17px;line-height:24px;font-weight:700;}
+  .hc-urg-s{font-size:14px;line-height:20px;color:var(--n0);overflow-wrap:anywhere;}
+  .hc-urg-num{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;flex:0 0 auto;padding:0 6px;}
+  .hc-urg-call{display:none;height:44px;padding:0 16px;border-radius:12px;background:#fff;color:var(--red-d);font-size:15px;font-weight:700;text-decoration:none;align-items:center;gap:8px;white-space:nowrap;flex:0 0 auto;}
+  .hc-urg-call:hover{background:var(--red-l);}
+  @media (max-width:768px){ .hc-urg{top:64px;flex-wrap:wrap;} .hc-urg-num{display:none;} .hc-urg-call{display:inline-flex;width:100%;justify-content:center;} }
+
+  /* Карточки */
+  .hc-card{background:var(--n0);border:1px solid var(--stroke);border-radius:20px;box-shadow:var(--sh-xs);min-width:0;}
+  .hc-sec + .hc-sec{margin-top:20px;}
+  .hc-h2{margin:0;font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.015em;color:var(--n900);outline:none;}
+  .hc-h3{margin:0;font-size:17px;line-height:24px;font-weight:600;color:var(--n900);}
+  .hc-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 8px;border-radius:999px;background:var(--n100);color:var(--n500);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;}
+
+  /* Кнопки */
+  .hc-btn{height:44px;padding:0 20px;border-radius:12px;font-family:inherit;font-size:14px;line-height:20px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s,box-shadow .15s;}
+  .hc-btn i{font-size:18px;line-height:1;}
+  .hc-btn.pri{border:1px solid var(--primary);background:var(--primary);color:#fff;box-shadow:0 1px 2px rgba(77,66,233,.18);}
+  .hc-btn.pri:hover{background:var(--primary-dark);border-color:var(--primary-dark);}
+  .hc-btn.sec{border:1px solid var(--stroke);background:var(--n0);color:var(--n600);font-weight:500;box-shadow:var(--sh-xs);}
+  .hc-btn.sec:hover{background:var(--n100);border-color:var(--n300);color:var(--n900);}
+  .hc-btn.red{border:1px solid var(--red);background:var(--red);color:#fff;}
+  .hc-btn.red:hover{background:#C2153A;border-color:#C2153A;}
+  .hc-btn .ext{font-size:16px;opacity:.8;}
+  .hc-link{border:none;background:none;padding:6px 8px;margin:-6px -8px;border-radius:8px;font-family:inherit;font-size:13px;line-height:18px;font-weight:600;color:var(--primary);cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:background .15s;}
+  .hc-link:hover{background:var(--primary-lighter);}
+  .hc-icb{width:36px;height:36px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n500);display:inline-flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;transition:background .12s,color .12s,border-color .12s;}
+  .hc-icb:hover{background:var(--primary-lighter);border-color:var(--primary-light);color:var(--primary);}
+
+  /* Бейдж исхода: цвет всегда дублируется значком и текстом */
+  .hc-badge{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px 3px 8px;border-radius:999px;font-size:13px;line-height:18px;font-weight:600;white-space:nowrap;}
+  .hc-badge i{font-size:16px;line-height:1;}
+  .hc-badge.t-red{background:var(--red-l);color:var(--red-d);} .hc-badge.t-red i{color:var(--red);}
+  .hc-badge.t-orange{background:var(--orange-l);color:var(--orange-d);} .hc-badge.t-orange i{color:var(--orange);}
+  .hc-badge.t-yellow{background:var(--yellow-l);color:var(--yellow-d);} .hc-badge.t-yellow i{color:#D08A16;}
+  .hc-badge.t-green{background:var(--green-l);color:var(--green-d);} .hc-badge.t-green i{color:var(--green);}
+  .hc-badge.t-gray{background:var(--n100);color:var(--n600);white-space:normal;border-radius:12px;} .hc-badge.t-gray i{color:var(--n500);}
+
+  /* ---------- Старт ---------- */
+  .hc-intro{padding:28px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 40px;}
+  @container hcmain (max-width:860px){ .hc-intro{grid-template-columns:minmax(0,1fr);padding:20px;gap:24px;} }
+  .hc-k{font-size:13px;line-height:18px;font-weight:500;color:var(--n500);margin-bottom:10px;}
+  .hc-dirs{display:flex;flex-direction:column;gap:10px;}
+  @container hcmain (min-width:1180px){ .hc-intro{grid-template-columns:minmax(0,1fr) minmax(0,1fr);} .hc-dirs{flex-direction:row;flex-wrap:wrap;gap:12px 28px;} }
+  .hc-dir{display:flex;align-items:center;gap:12px;font-size:15px;line-height:22px;font-weight:600;color:var(--n900);}
+  .hc-dir-ic{width:40px;height:40px;border-radius:12px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto;}
+  .hc-dir-s{font-weight:400;color:var(--n500);font-size:14px;}
+  .hc-facts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:10px 32px;padding-top:20px;border-top:1px solid var(--stroke);}
+  .hc-fact{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;color:var(--n600);}
+  .hc-fact i{font-size:18px;color:var(--n400);}
+  .hc-fact b{font-weight:600;color:var(--n900);}
+  .hc-rules{margin:0;padding:18px 20px;border-radius:16px;background:var(--n100);list-style:none;display:flex;flex-direction:column;gap:12px;}
+  .hc-rules li{display:flex;gap:10px;font-size:14px;line-height:21px;color:var(--n700);}
+  .hc-rules li i{font-size:18px;line-height:21px;color:var(--primary);flex:0 0 auto;}
+  .hc-go{grid-column:1 / -1;display:flex;align-items:center;gap:16px 20px;flex-wrap:wrap;margin-top:-8px;}
+  .hc-go .hc-btn.pri{min-width:180px;}
+  .hc-note{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--n500);}
+  .hc-note i{font-size:16px;color:var(--n400);flex:0 0 auto;}
+
+  .hc-draft{padding:22px 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+  .hc-draft-ic{width:48px;height:48px;border-radius:14px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:24px;flex:0 0 auto;}
+  .hc-draft-b{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px;}
+  .hc-draft-t{font-size:17px;line-height:24px;font-weight:600;}
+  .hc-draft-s{font-size:13px;line-height:18px;color:var(--n500);}
+  .hc-bar{height:6px;border-radius:3px;background:var(--n200);overflow:hidden;max-width:420px;}
+  .hc-bar > span{display:block;height:100%;border-radius:3px;background:var(--primary);transition:width .3s ease;}
+  .hc-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+
+  .hc-last{padding:22px 24px;display:flex;flex-direction:column;gap:18px;}
+  .hc-last-h{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;}
+  .hc-last-h .hc-h3{margin-right:auto;}
+  .hc-last-g{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:12px;}
+  @container hcmain (max-width:700px){ .hc-last-g{grid-template-columns:minmax(0,1fr);} }
+  .hc-mini{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px 16px;border:1px solid var(--stroke);border-radius:14px;}
+  .hc-mini-t{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:500;color:var(--n600);}
+  .hc-mini-t i{font-size:18px;color:var(--n400);}
+  .hc-over{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--n500);}
+
+  /* История прохождений — таблица в плашке (обводка border, В5) */
+  .hc-tbl-w{border:1px solid var(--stroke);border-radius:16px;overflow:hidden;background:var(--n0);}
+  .hc-tbl{width:100%;border-collapse:collapse;font-size:14px;line-height:20px;}
+  .hc-tbl th{padding:10px 16px;background:var(--n50);border-bottom:1px solid var(--stroke);font-size:12px;line-height:16px;font-weight:500;color:var(--n500);text-align:left;white-space:nowrap;}
+  .hc-tbl td{padding:12px 16px;border-bottom:1px solid var(--stroke);vertical-align:middle;}
+  .hc-tbl tr:last-child td{border-bottom:none;}
+  .hc-tbl tbody tr{cursor:pointer;transition:background .12s;}
+  .hc-tbl tbody tr:hover{background:var(--n50);}
+  .hc-tbl .c-act{width:92px;text-align:center;}
+  .hc-tbl .c-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500;}
+  @container hcmain (max-width:760px){ .hc-tbl .c-dir{display:none;} }
+  @container hcmain (max-width:480px){ .hc-tbl th,.hc-tbl td{padding-left:12px;padding-right:12px;} .hc-tbl .c-act{width:auto;} }
+
+  /* Состояния старта: вне возраста, ошибка, загрузка */
+  .hc-state{padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;}
+  .hc-state-ic{width:56px;height:56px;border-radius:16px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:4px;}
+  .hc-state-ic.err{background:var(--red-l);color:var(--red);}
+  .hc-state-t{margin:0;font-size:18px;line-height:26px;font-weight:600;color:var(--n900);}
+  .hc-state-s{margin:0;font-size:14px;line-height:21px;color:var(--n500);max-width:460px;}
+  .hc-state .hc-acts{margin-top:8px;justify-content:center;}
+  .hc-sk{display:block;border-radius:6px;background:linear-gradient(90deg,var(--n100) 0%,#EDEFF3 50%,var(--n100) 100%);background-size:960px 100%;animation:hc-sh 1.3s linear infinite;}
+
+  /* ---------- Анкета ---------- */
+  .hc-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(264px,22cqi,320px);gap:20px;align-items:start;}
+  @container hcmain (max-width:899px){ .hc-layout{grid-template-columns:minmax(0,1fr);} .hc-side{display:none;} }
+  .hc-wcard{container:hccard / inline-size;}
+  .hc-wh{padding:22px 28px 18px;border-bottom:1px solid var(--stroke);display:flex;flex-direction:column;gap:12px;}
+  .hc-wh-r{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;}
+  .hc-wh-n{font-size:13px;line-height:18px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .hc-wh-n b{font-weight:600;color:var(--n900);}
+  .hc-wh-r .hc-h2{margin-right:auto;}
+  .hc-prog{height:6px;border-radius:3px;background:var(--n200);overflow:hidden;}
+  .hc-prog > span{display:block;height:100%;border-radius:3px;background:var(--primary);transition:width .35s ease;}
+  .hc-save{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:18px;font-weight:500;color:var(--n500);white-space:nowrap;min-height:24px;}
+  .hc-save i{font-size:16px;}
+  .hc-save.ok i{color:var(--green);}
+  .hc-save.fail{color:var(--red-d);}
+  .hc-save.fail i{color:var(--red);}
+  .hc-spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--n300);border-right-color:transparent;animation:hc-spin .7s linear infinite;flex:0 0 auto;}
+  .hc-wb{padding:8px 28px 28px;animation:hc-in .22s ease;}
+  .hc-wf{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;border-top:1px solid var(--stroke);background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-radius:0 0 20px 20px;}
+  .hc-wf .hc-btn.pri{min-width:160px;}
+  @container hccard (max-width:560px){
+    .hc-wh{padding:18px 16px 16px;} .hc-wb{padding:4px 16px 20px;} .hc-wf{padding:12px 16px;}
+    .hc-wf .hc-btn{flex:1;min-width:0;padding:0 12px;}
+  }
+
+  /* Памятка 103 — спокойный информационный блок */
+  .hc-memo{display:flex;gap:12px;align-items:flex-start;margin-top:20px;padding:14px 16px;border-radius:14px;background:var(--teal-l);color:var(--teal-d);font-size:14px;line-height:21px;}
+  .hc-memo i{font-size:20px;line-height:21px;color:#1F87AD;flex:0 0 auto;}
+  .hc-memo b{font-weight:700;}
+  .hc-foot-note{display:flex;gap:10px;align-items:flex-start;margin-top:24px;padding:14px 16px;border-radius:14px;background:var(--n100);font-size:14px;line-height:21px;color:var(--n700);}
+  .hc-foot-note i{font-size:18px;line-height:21px;color:var(--primary);flex:0 0 auto;}
+
+  /* Сведения из профиля (шаг «О себе») */
+  .hc-prof{margin-top:20px;padding:16px 18px;border-radius:16px;background:var(--n100);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;}
+  @container hccard (max-width:560px){ .hc-prof{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  .hc-pf{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .hc-pf dt{font-size:12.5px;line-height:18px;color:var(--n500);}
+  .hc-pf dd{margin:0;font-size:14px;line-height:20px;font-weight:600;color:var(--n900);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+  .hc-pf.wide{grid-column:1 / -1;}
+
+  /* Блок шага «Сердце и сосуды» */
+  .hc-blk{scroll-margin-top:150px;}
+  .hc-blk + .hc-blk{margin-top:12px;}
+  .hc-blk-h{display:flex;align-items:baseline;gap:10px;padding:24px 0 4px;}
+  .hc-blk-n{font-size:13px;line-height:18px;font-weight:600;color:var(--primary);font-variant-numeric:tabular-nums;flex:0 0 auto;}
+  .hc-blk-lead{margin:12px 0 0;font-size:15px;line-height:22px;font-weight:600;color:var(--n700);}
+  .hc-chips{display:none;gap:8px;overflow-x:auto;scrollbar-width:none;margin:16px -16px 0;padding:0 16px 2px;}
+  .hc-chips::-webkit-scrollbar{display:none;}
+  @container hcmain (max-width:899px){ .hc-chips{display:flex;} }
+  .hc-chip{flex:0 0 auto;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--stroke);background:var(--n0);font-family:inherit;font-size:13px;font-weight:500;color:var(--n600);cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .hc-chip:hover{border-color:var(--n300);}
+  .hc-chip[aria-current="true"]{background:var(--primary-lighter);border-color:var(--primary-light);color:var(--primary-darker);}
+  .hc-chip i{font-size:15px;color:var(--green);}
+
+  /* Вопрос */
+  .hc-q{padding:20px 0;border-top:1px solid var(--stroke);scroll-margin-top:150px;}
+  .hc-q.first{border-top:none;}
+  .hc-q.dep{border-top:none;padding:4px 0 14px 18px;margin-left:10px;border-left:2px solid var(--primary-light);animation:hc-in .2s ease;}
+  .hc-q.dep.d2{margin-left:30px;}
+  .hc-q.dep + .hc-q.dep{padding-top:10px;}
+  .hc-qt{display:flex;gap:8px;align-items:baseline;font-size:16px;line-height:24px;font-weight:600;color:var(--n900);margin:0 0 12px;}
+  .hc-q.dep .hc-qt{font-size:15px;line-height:22px;}
+  .hc-code{flex:0 0 auto;font-size:12px;line-height:18px;font-weight:600;color:var(--primary);background:var(--primary-lighter);padding:1px 6px;border-radius:6px;font-variant-numeric:tabular-nums;}
+  .hc-opt-lbl{font-weight:400;color:var(--n400);font-size:14px;}
+  .hc-qs{margin:-6px 0 12px;font-size:13px;line-height:18px;color:var(--n500);}
+  .hc-qhint{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:var(--n400);font-size:16px;cursor:help;vertical-align:-3px;flex:0 0 auto;}
+  .hc-qhint:hover{color:var(--primary);}
+  .hc-q[data-err="true"] .hc-qt{color:var(--red-d);}
+  /* Короткие ответы — в одну строку с вопросом на широкой карточке: шаг вдвое короче */
+  @container hccard (min-width:780px){
+    .hc-q.inl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:32px;align-items:center;padding:14px 0;}
+    .hc-q.inl.dep{padding:6px 0 10px 18px;}
+    .hc-q.inl > .hc-qt{margin:0;}
+    .hc-q.inl > .hc-opts{flex-wrap:nowrap;justify-content:flex-end;}
+    .hc-q.inl > .hc-err,.hc-q.inl > .hc-after{grid-column:1 / -1;}
+  }
+  .hc-err{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;line-height:18px;font-weight:500;color:var(--red-d);}
+  .hc-err i{font-size:16px;color:var(--red);}
+  .hc-q[data-err="true"] .hc-opts{animation:hc-nudge .35s ease;}
+  .hc-q[data-err="true"] .hc-o,.hc-q[data-err="true"] .hc-in,.hc-q[data-err="true"] .hc-sel-btn{border-color:var(--red);}
+  .hc-after{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--green-l);color:var(--green-d);font-size:15px;line-height:22px;font-weight:600;}
+  .hc-after i{font-size:20px;line-height:22px;color:var(--green);}
+
+  /* Варианты ответа: кнопки-переключатели, чекбоксы; длинные списки — вертикально */
+  .hc-opts{display:flex;flex-wrap:wrap;gap:8px;}
+  .hc-opts.col{flex-direction:column;align-items:stretch;max-width:560px;}
+  .hc-opts.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));}
+  .hc-o{position:relative;display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:10px 16px 10px 13px;border:1px solid var(--stroke);border-radius:12px;background:var(--n0);font-family:inherit;font-size:15px;line-height:21px;font-weight:500;color:var(--n900);text-align:left;cursor:pointer;transition:border-color .12s,background .12s,box-shadow .12s;}
+  .hc-o:hover{border-color:var(--n300);background:var(--n50);}
+  .hc-o[aria-checked="true"]{border-color:var(--primary);background:#F8F9FF;box-shadow:0 0 0 1px var(--primary);}
+  .hc-rd{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--n300);background:var(--n0);flex:0 0 auto;transition:border .12s;}
+  .hc-o:hover .hc-rd{border-color:var(--primary);}
+  .hc-o[aria-checked="true"] .hc-rd{border:6px solid var(--primary);}
+  .hc-cb{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--n300);background:var(--n0);flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;transition:background .12s,border-color .12s;}
+  .hc-cb i{opacity:0;}
+  .hc-o:hover .hc-cb{border-color:var(--primary);}
+  .hc-o[aria-checked="true"] .hc-cb{background:var(--primary);border-color:var(--primary);}
+  .hc-o[aria-checked="true"] .hc-cb i{opacity:1;}
+  .hc-grp + .hc-grp{margin-top:16px;}
+  .hc-grp-t{font-size:13px;line-height:18px;font-weight:600;color:var(--n500);margin-bottom:8px;}
+  @container hccard (max-width:560px){
+    .hc-opts.row{display:flex;flex-wrap:wrap;}
+    .hc-opts.row .hc-o{flex:1 1 auto;}
+    .hc-opts.row .hc-o{justify-content:flex-start;padding:10px 12px;}
+    .hc-opts.grid{grid-template-columns:minmax(0,1fr);}
+  }
+
+  /* Поля ввода */
+  .hc-fields{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-start;}
+  .hc-fld{display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .hc-fld.grow{flex:1 1 320px;}
+  .hc-fl{font-size:13px;line-height:18px;font-weight:500;color:var(--n600);}
+  .hc-in{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--n0);box-shadow:var(--sh-xs);transition:border-color .12s,box-shadow .12s;}
+  .hc-in:hover{border-color:var(--n300);}
+  .hc-in:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .hc-in[data-err="true"]{border-color:var(--red);}
+  .hc-in[data-off="true"]{background:var(--n50);}
+  .hc-in input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;font-family:inherit;font-size:15px;color:var(--n900);font-variant-numeric:tabular-nums;}
+  .hc-in input::placeholder{color:var(--n400);}
+  .hc-in input:disabled{color:var(--n400);}
+  .hc-unit{font-size:14px;color:var(--n500);white-space:nowrap;flex:0 0 auto;}
+  .hc-in.w-num{width:180px;} .hc-in.w-date{width:180px;} .hc-in.w-text{width:100%;max-width:560px;}
+  .hc-in.w-wide{width:100%;}
+  .hc-ferr{font-size:12.5px;line-height:16px;font-weight:500;color:var(--red-d);}
+  .hc-numunk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .hc-own{margin-top:10px;max-width:560px;animation:hc-in .2s ease;}
+  @container hccard (max-width:560px){ .hc-in.w-num,.hc-in.w-date{width:100%;} .hc-fld{flex:1 1 140px;} }
+
+  /* Выпадающий список (Область / город) — как в мастере прикрепления */
+  .hc-sel{position:relative;max-width:560px;}
+  .hc-sel-btn{width:100%;height:46px;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;border:1px solid var(--stroke);border-radius:12px;background:var(--n0);font-family:inherit;font-size:15px;line-height:20px;color:var(--n900);text-align:left;cursor:pointer;box-shadow:var(--sh-xs);transition:border-color .12s,box-shadow .12s;}
+  .hc-sel-btn:hover{border-color:var(--n300);}
+  .hc-sel-btn[aria-expanded="true"]{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .hc-sel-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .hc-sel-v.hc-ph{color:var(--n400);}
+  .hc-sel-chev{font-size:20px;color:var(--n400);flex:0 0 auto;transition:transform .15s;}
+  .hc-sel-btn[aria-expanded="true"] .hc-sel-chev{transform:rotate(180deg);color:var(--primary);}
+  .hc-pop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;max-height:340px;background:var(--n0);border:1px solid var(--stroke);border-radius:14px;box-shadow:var(--sh-lg);overflow:hidden;animation:hc-pop .14s ease;}
+  .hc-pop-s{display:flex;align-items:center;gap:8px;margin:8px 8px 4px;height:40px;padding:0 10px;border:1px solid var(--stroke);border-radius:10px;}
+  .hc-pop-s:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-lighter);}
+  .hc-pop-s input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;font-family:inherit;font-size:14px;color:var(--n900);}
+  .hc-pop-l{overflow-y:auto;overscroll-behavior:contain;padding:4px 6px 6px;scrollbar-width:thin;scrollbar-color:var(--n300) transparent;}
+  .hc-pop-o{width:100%;display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 10px;border:none;border-radius:8px;background:none;font-family:inherit;font-size:14px;line-height:20px;color:var(--n900);text-align:left;cursor:pointer;}
+  .hc-pop-o:hover,.hc-pop-o[data-hi="true"]{background:var(--n100);}
+  .hc-pop-o[aria-selected="true"]{color:var(--primary-darker);font-weight:600;}
+  .hc-pop-o i{margin-left:auto;font-size:18px;color:var(--primary);}
+  .hc-pop-none{padding:16px 12px;font-size:13px;line-height:18px;color:var(--n500);text-align:center;}
+
+  /* Ход заполнения (справа) */
+  .hc-side{position:sticky;top:90px;transition:top .2s ease;}
+  .hc-main.urg .hc-side{top:176px;}
+  .hc-main.urg .hc-q,.hc-main.urg .hc-blk{scroll-margin-top:240px;}
+  .hc-sp{background:var(--n0);border:1px solid var(--stroke);border-radius:20px;box-shadow:var(--sh-xs);padding:18px 14px 10px;}
+  .hc-sp-h{padding:0 8px 10px;font-size:13px;line-height:18px;font-weight:500;color:var(--n500);}
+  .hc-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;}
+  .hc-si{position:relative;width:100%;display:flex;align-items:center;gap:12px;padding:9px 8px;border:none;border-radius:12px;background:none;font-family:inherit;text-align:left;color:inherit;cursor:pointer;transition:background .12s;}
+  .hc-si:not(:disabled):hover{background:var(--n100);}
+  .hc-si:disabled{cursor:default;}
+  .hc-steps > li + li > .hc-si::before{content:"";position:absolute;left:21px;top:-6px;height:12px;width:2px;border-radius:1px;background:var(--n200);}
+  .hc-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex:0 0 auto;border:1.5px solid var(--n200);background:var(--n0);color:var(--n400);font-variant-numeric:tabular-nums;}
+  .hc-dot i{font-size:16px;}
+  .hc-si[data-st="done"] .hc-dot{background:var(--primary-lighter);border-color:var(--primary-lighter);color:var(--primary);}
+  .hc-si[data-st="cur"] .hc-dot{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px var(--primary-lighter);}
+  .hc-si-t{font-size:14px;line-height:20px;font-weight:500;color:var(--n500);}
+  .hc-si[data-st="cur"] .hc-si-t{color:var(--n900);font-weight:600;}
+  .hc-si[data-st="done"] .hc-si-t{color:var(--n900);}
+  .hc-si:not(:disabled):hover .hc-si-t{color:var(--primary-darker);}
+  .hc-bl{list-style:none;margin:2px 0 6px 21px;padding:0 0 0 17px;border-left:2px solid var(--primary-lighter);display:flex;flex-direction:column;gap:2px;}
+  .hc-bi{width:100%;display:flex;align-items:center;gap:8px;padding:6px 8px;border:none;border-radius:8px;background:none;font-family:inherit;font-size:13px;line-height:18px;color:var(--n500);text-align:left;cursor:pointer;transition:background .12s,color .12s;}
+  .hc-bi:hover{background:var(--n100);color:var(--n900);}
+  .hc-bi[aria-current="true"]{color:var(--primary-darker);font-weight:600;background:var(--primary-lighter);}
+  .hc-bi i{font-size:16px;color:var(--n300);flex:0 0 auto;}
+  .hc-bi[data-done="true"] i{color:var(--green);}
+
+  /* ---------- Результат ---------- */
+  .hc-hero{padding:26px 28px;border-radius:20px;border:1px solid var(--stroke);display:flex;gap:20px;align-items:flex-start;}
+  .hc-hero.t-red{background:var(--red-l);border-color:#F8C9D3;}
+  .hc-hero.t-orange{background:var(--orange-l);border-color:#F9D7BF;}
+  .hc-hero.t-yellow{background:var(--yellow-l);border-color:#F6DFB4;}
+  .hc-hero.t-green{background:var(--green-l);border-color:#C3EBDB;}
+  .hc-hero-ic{width:56px;height:56px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:30px;flex:0 0 auto;box-shadow:var(--sh-xs);}
+  .t-red .hc-hero-ic{color:var(--red);} .t-orange .hc-hero-ic{color:var(--orange);} .t-yellow .hc-hero-ic{color:#D08A16;} .t-green .hc-hero-ic{color:var(--green);}
+  .hc-hero-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
+  .hc-hero-k{font-size:13px;line-height:18px;font-weight:500;color:var(--n600);}
+  .hc-hero-t{margin:0;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.02em;color:var(--n900);}
+  .hc-hero-s{margin:0;font-size:16px;line-height:24px;color:var(--n700);}
+  .hc-hero .hc-acts{margin-top:12px;}
+  @container hcmain (max-width:640px){ .hc-hero{flex-direction:column;padding:20px;gap:14px;} .hc-hero-t{font-size:20px;line-height:28px;} .hc-hero .hc-acts > *{flex:1 1 100%;} }
+
+  .hc-res-g{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:16px;margin-top:20px;}
+  @container hcmain (max-width:900px){ .hc-res-g{grid-template-columns:minmax(0,1fr);} }
+  .hc-rc{padding:20px 22px;display:flex;flex-direction:column;gap:14px;}
+  .hc-rc-h{display:flex;align-items:center;gap:12px;}
+  .hc-rc-ic{width:40px;height:40px;border-radius:12px;background:var(--n100);color:var(--n600);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto;}
+  .hc-rc-k{font-size:13px;line-height:18px;font-weight:500;color:var(--n500);}
+  .hc-rs{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;}
+  .hc-rs li{display:flex;gap:8px;font-size:14px;line-height:20px;color:var(--n700);}
+  .hc-rs li::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--n400);margin-top:8px;flex:0 0 auto;}
+  .hc-rn{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--n100);font-size:14px;line-height:20px;color:var(--n700);}
+  .hc-rn i{font-size:17px;line-height:20px;color:var(--primary);flex:0 0 auto;}
+  .hc-none{font-size:14px;line-height:20px;color:var(--n500);}
+
+  .hc-adv{padding:22px 24px;margin-top:20px;}
+  .hc-adv-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px;}
+  .hc-ad{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--stroke);border-radius:14px;}
+  .hc-ad-ic{width:36px;height:36px;border-radius:10px;background:var(--green-l);color:var(--green-d);display:flex;align-items:center;justify-content:center;font-size:18px;flex:0 0 auto;}
+  .hc-ad-t{font-size:15px;line-height:22px;font-weight:600;color:var(--n900);}
+  .hc-ad-s{font-size:14px;line-height:20px;color:var(--n600);}
+  .hc-disc{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:14px 18px;border-radius:14px;border:1px solid var(--stroke);background:var(--n0);font-size:14px;line-height:21px;color:var(--n600);}
+  .hc-disc i{font-size:18px;line-height:21px;color:var(--n400);flex:0 0 auto;}
+
+  /* Печатная версия: на экране скрыта, при печати — только она */
+  .hc-sheet{display:none;}
+  .hc-sheet.prev{display:block;max-width:794px;margin:0 auto;background:#fff;border:1px solid var(--stroke);box-shadow:var(--sh-lg);padding:48px 56px;}
+  .hs-top{display:flex;justify-content:space-between;gap:20px;padding-bottom:16px;border-bottom:2px solid var(--n900);}
+  .hs-org{font-size:12px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--n600);}
+  .hs-h{margin:16px 0 4px;font-size:22px;line-height:28px;font-weight:700;}
+  .hs-sub{font-size:13px;line-height:18px;color:var(--n500);}
+  .hs-dl{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:10px 16px;margin:18px 0;padding:14px 16px;border:1px solid var(--n200);border-radius:10px;}
+  @media screen and (max-width:560px){ .hs-dl{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  .hs-dl dt{font-size:11px;line-height:15px;color:var(--n500);} .hs-dl dd{margin:0;font-size:13px;line-height:18px;font-weight:600;}
+  .hs-over{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:10px;border:1.5px solid var(--n900);}
+  .hs-over b{font-size:17px;}
+  .hs-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--n200);break-inside:avoid;}
+  .hs-sec h3{margin:0 0 6px;font-size:15px;line-height:20px;display:flex;justify-content:space-between;gap:12px;}
+  .hs-sec p,.hs-sec li{margin:0;font-size:13px;line-height:19px;color:var(--n700);}
+  .hs-sec ul{margin:4px 0 0;padding-left:18px;}
+  .hs-disc{margin-top:20px;padding:10px 14px;background:var(--n100);border-radius:8px;font-size:12.5px;line-height:18px;}
+  .hs-foot{margin-top:18px;font-size:11px;line-height:15px;color:var(--n500);}
+  @media print{
+    @page{size:A4;margin:14mm;}
+    body{background:#fff !important;}
+    body *{visibility:hidden !important;}
+    .hc-sheet,.hc-sheet *{visibility:visible !important;}
+    .hc-sheet{display:block !important;position:absolute;left:0;top:0;width:100%;border:none !important;box-shadow:none !important;padding:0 !important;max-width:none !important;}
+  }
+
+  /* Тост с отменой */
+  .hc-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 32px);padding:10px 10px 10px 16px;background:var(--n900);color:#fff;border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.4);font-size:14px;line-height:20px;font-weight:500;animation:hc-in .2s ease;}
+  .hc-toast i{font-size:18px;color:var(--green);}
+  .hc-toast button{height:34px;padding:0 12px;border:none;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+  .hc-toast button:hover{background:rgba(255,255,255,.22);}
+
+  :is(.hc-btn,.hc-link,.hc-icb,.hc-o,.hc-chip,.hc-si,.hc-bi,.hc-sel-btn,.hc-pop-o,.hc-crumbs a,.pp-head,.pp-btn,.hc-urg-call,.hc-toast button,.hc-qhint):focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  :is(.hc-title,.hc-h2,.hc-hero-t):focus{outline:none;}
+  .hc-tbl tbody tr:focus-visible{outline:2px solid var(--primary-light);outline-offset:-2px;}
+  .hc-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+  .hm-tip{position:fixed;z-index:300;max-width:300px;padding:8px 11px;border-radius:10px;background:var(--n900);color:#fff;font:500 13px/1.45 'Inter',system-ui,sans-serif;box-shadow:0 12px 28px -10px rgba(10,13,20,.45);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s ease,transform .14s ease;}
+  .hm-tip.on{opacity:1;transform:none;}
+
+  /* Панель «Прототип» */
+  .hc-pp{position:fixed;left:20px;bottom:20px;z-index:50;width:220px;background:#fff;border:1px solid var(--stroke);border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;}
+  .hc-pp.open{width:272px;}
+  .hc-pp-body{padding:4px 12px 12px;border-top:1px solid var(--stroke);display:flex;flex-direction:column;gap:6px;max-height:min(70vh,640px);overflow-y:auto;scrollbar-width:thin;}
+  .pp-head{width:100%;display:flex;align-items:center;gap:8px;padding:10px 12px;border:none;background:var(--n50);font-family:inherit;cursor:pointer;text-align:left;}
+  .pp-head:hover{background:var(--n100);}
+  .pp-cap{margin:10px 0 2px;font-size:11px;line-height:14px;font-weight:600;color:var(--n400);}
+  .pp-btn{width:100%;min-height:30px;padding:5px 10px;border-radius:8px;border:1px solid var(--stroke);background:#fff;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:var(--n600);cursor:pointer;text-align:left;display:flex;align-items:center;gap:7px;transition:background .15s,border-color .15s;}
+  .pp-btn:hover{background:var(--n50);border-color:var(--n300);}
+  .pp-btn[aria-checked="true"]{background:var(--primary-lighter);border-color:var(--primary-light);color:var(--primary-darker);}
+  .pp-btn:disabled{opacity:.5;cursor:not-allowed;}
+  @media (max-width:640px){ .hc-pp{left:12px;bottom:12px;} }
+
+  /* Мониторы 24–27" */
+  @media (min-width:1800px){
+    .hc-wh{padding:24px 32px 20px;} .hc-wb{padding:8px 32px 32px;} .hc-wf{padding:18px 32px;}
+    .hc-title{font-size:26px;line-height:34px;}
+  }
+</style>
+</helmet>
+
+<div style="min-height:100vh;">
+  <div style="position:sticky;top:0;z-index:40;"><dc-import name="Header" variant="account" layout="wide" hint-size="100%,70px"></dc-import></div>
+  <dc-import name="HcData" hint-size="0px,0px"></dc-import>
+
+  <sc-if value="{{ printPrev }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:24px 16px 80px;">
+      <div style="max-width:794px;margin:0 auto 16px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="hc-btn sec" onClick="{{ closePrint }}"><i class="ri-arrow-left-line" aria-hidden="true"></i>К результату</button>
+        <button type="button" class="hc-btn pri" onClick="{{ print }}"><i class="ri-printer-line" aria-hidden="true"></i>Распечатать</button>
+      </div>
+      <div class="hc-sheet prev">
+      <div class="hs-top"><div class="hs-org">Министерство здравоохранения Республики Казахстан</div><div class="hs-org">Электронный паспорт здоровья</div></div>
+      <h1 class="hs-h">Проверка здоровья — предварительный результат</h1>
+      <div class="hs-sub">Самоанкетирование от {{ sh.date }}</div>
+      <dl class="hs-dl"><div><dt>ФИО</dt><dd>{{ sh.fio }}</dd></div><div><dt>ИИН</dt><dd>{{ sh.iin }}</dd></div><div><dt>Дата рождения</dt><dd>{{ sh.dob }}</dd></div><div><dt>Возраст</dt><dd>{{ sh.age }}</dd></div></dl>
+      <div class="hs-over"><span>Общий итог:</span><b>{{ sh.over }}</b></div>
+      <p style="margin:8px 0 0;font-size:13px;line-height:19px;">{{ sh.overText }}</p>
+      <sc-for list="{{ sh.dirs }}" as="d" hint-placeholder-count="3">
+        <div class="hs-sec"><h3><span>{{ d.title }}</span><span>{{ d.out }}</span></h3>
+          <sc-if value="{{ d.hasReasons }}" hint-placeholder-val="{{ true }}"><p>Вы отметили:</p><ul><sc-for list="{{ d.reasons }}" as="r" hint-placeholder-count="2"><li>{{ r }}</li></sc-for></ul></sc-if>
+          <sc-for list="{{ d.notes }}" as="n" hint-placeholder-count="0"><p style="margin-top:4px;">{{ n }}</p></sc-for>
+        </div>
+      </sc-for>
+      <sc-if value="{{ sh.hasAdvice }}" hint-placeholder-val="{{ true }}"><div class="hs-sec"><h3><span>Советы по образу жизни</span></h3><ul><sc-for list="{{ sh.advice }}" as="v" hint-placeholder-count="2"><li><b>{{ v.title }}.</b> {{ v.text }}</li></sc-for></ul></div></sc-if>
+      <div class="hs-disc">Предварительная оценка по вашим ответам. Это не диагноз. Решение принимает врач.</div>
+      <div class="hs-foot">Сформировано на портале Министерства здравоохранения РК {{ sh.printed }}</div>
+    </div></div>
+  </sc-if>
+
+  <sc-if value="{{ screen }}" hint-placeholder-val="{{ true }}">
+  <div class="hc-wrap">
+    <nav class="hc-crumbs" aria-label="Навигационная цепочка">
+      <a href="Портал Минздрава - Главная.dc.html">Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <a href="Личный кабинет.dc.html">Личный кабинет</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <sc-if value="{{ crumbSub }}" hint-placeholder-val="{{ false }}"><a href="Проверка здоровья.dc.html" onClick="{{ toStartLink }}">Проверка здоровья</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i><b>{{ crumbLast }}</b></sc-if>
+      <sc-if value="{{ crumbTop }}" hint-placeholder-val="{{ true }}"><b>Проверка здоровья</b></sc-if>
+    </nav>
+
+    <div class="lk-grid">
+      <aside class="cn-host"><dc-import name="CitizenNav" active="health-check" hint-size="300px,620px"></dc-import></aside>
+
+      <main class="{{ mainCls }}" ref="{{ mainRef }}">
+        <div class="hc-head">
+          <h1 class="hc-title" tabIndex="-1" ref="{{ h1Ref }}">Проверка здоровья</h1>
+          <sc-if value="{{ isStart }}" hint-placeholder-val="{{ true }}"><p class="hc-lead">Анкета поможет понять, нужно ли Вам дополнительно проверить здоровье. Заполните её, даже если чувствуете себя хорошо</p></sc-if>
+        </div>
+
+        <!-- п. 10: красное предупреждение — сразу после ответа, видно на всех следующих шагах и в результате -->
+        <sc-if value="{{ urgOn }}" hint-placeholder-val="{{ false }}">
+          <div class="hc-urg" role="alert">
+            <span class="hc-urg-ic" aria-hidden="true"><i class="ri-alarm-warning-fill"></i></span>
+            <div class="hc-urg-b"><span class="hc-urg-t">Вызовите 103 сейчас</span><span class="hc-urg-s">{{ urgWhy }}</span></div>
+            <span class="hc-urg-num" aria-hidden="true">103</span>
+            <a class="hc-urg-call" href="tel:103"><i class="ri-phone-fill" aria-hidden="true"></i>Позвонить 103</a>
+          </div>
+        </sc-if>
+
+        <!-- ================= СТАРТ ================= -->
+        <sc-if value="{{ isStart }}" hint-placeholder-val="{{ true }}">
+          <sc-if value="{{ stLoading }}" hint-placeholder-val="{{ false }}">
+            <div class="hc-card" style="padding:28px;display:flex;flex-direction:column;gap:16px;" aria-hidden="true">
+              <span class="hc-sk" style="width:220px;height:20px;"></span><span class="hc-sk" style="width:60%;height:14px;"></span>
+              <span class="hc-sk" style="width:48%;height:14px;"></span><span class="hc-sk" style="width:100%;height:96px;border-radius:14px;"></span>
+              <span class="hc-sk" style="width:160px;height:44px;border-radius:12px;"></span>
+            </div>
+            <span class="hc-sr" role="status">Загрузка сведений</span>
+          </sc-if>
+
+          <sc-if value="{{ stFail }}" hint-placeholder-val="{{ false }}">
+            <div class="hc-card hc-state" role="alert">
+              <span class="hc-state-ic err" aria-hidden="true"><i class="ri-error-warning-line"></i></span>
+              <p class="hc-state-t">Не удалось загрузить сведения</p>
+              <p class="hc-state-s">Без даты рождения и пола анкету начать нельзя</p>
+              <div class="hc-acts"><button type="button" class="hc-btn sec" onClick="{{ retry }}"><i class="ri-refresh-line" aria-hidden="true"></i>Повторить</button></div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stAge }}" hint-placeholder-val="{{ false }}">
+            <div class="hc-card hc-state">
+              <span class="hc-state-ic" aria-hidden="true"><i class="ri-user-heart-line"></i></span>
+              <p class="hc-state-t">Анкета предназначена для людей 30–70 лет</p>
+              <p class="hc-state-s">Если беспокоит здоровье, обратитесь к врачу</p>
+              <div class="hc-acts"><a class="hc-btn sec" href="{{ egovDoc }}" target="_blank" rel="noopener"><i class="ri-calendar-check-line" aria-hidden="true"></i>Записаться к врачу<i class="ri-external-link-line ext" aria-hidden="true" data-tip="Услуга на портале eGov.kz"></i></a></div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ stOk }}" hint-placeholder-val="{{ true }}">
+            <!-- Есть черновик -->
+            <sc-if value="{{ hasDraft }}" hint-placeholder-val="{{ false }}">
+              <section class="hc-card hc-draft hc-sec" aria-labelledby="hc-dr-t">
+                <span class="hc-draft-ic" aria-hidden="true"><i class="ri-draft-line"></i></span>
+                <div class="hc-draft-b">
+                  <span class="hc-draft-t" id="hc-dr-t">Вы остановились на шаге {{ dr.n }} «{{ dr.title }}»</span>
+                  <div class="hc-bar" role="progressbar" aria-label="Заполнено" aria-valuenow="{{ dr.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="{{ dr.barW }}"></span></div>
+                  <span class="hc-draft-s">Шаг {{ dr.n }} из {{ dr.total }} · сохранено {{ dr.at }}</span>
+                </div>
+                <div class="hc-acts">
+                  <button type="button" class="hc-btn pri" onClick="{{ cont }}">Продолжить<i class="ri-arrow-right-line" aria-hidden="true"></i></button>
+                  <button type="button" class="hc-btn sec" onClick="{{ restart }}"><i class="ri-restart-line" aria-hidden="true"></i>Начать заново</button>
+                </div>
+              </section>
+            </sc-if>
+
+            <!-- Есть результат: последний + история -->
+            <sc-if value="{{ hasLast }}" hint-placeholder-val="{{ false }}">
+              <section class="hc-card hc-last hc-sec" aria-labelledby="hc-last-t">
+                <div class="hc-last-h">
+                  <h2 class="hc-h3" id="hc-last-t">Последний результат · {{ last.date }}</h2>
+                  <div class="hc-acts">
+                    <button type="button" class="{{ last.openCls }}" onClick="{{ last.open }}"><i class="ri-file-list-3-line" aria-hidden="true"></i>Открыть</button>
+                    <sc-if value="{{ noDraft }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ last.againCls }}" onClick="{{ start }}"><i class="ri-restart-line" aria-hidden="true"></i>Пройти заново</button></sc-if>
+                  </div>
+                </div>
+                <div class="hc-over">Общий итог <span class="{{ last.cls }}"><i class="{{ last.icon }}" aria-hidden="true"></i>{{ last.label }}</span></div>
+                <div class="hc-last-g" style="{{ last.gridN }}">
+                  <sc-for list="{{ last.dirs }}" as="d" hint-placeholder-count="3">
+                    <div class="hc-mini"><span class="hc-mini-t"><i class="{{ d.icon }}" aria-hidden="true"></i>{{ d.title }}</span><span class="{{ d.cls }}"><i class="{{ d.bIcon }}" aria-hidden="true"></i>{{ d.label }}</span></div>
+                  </sc-for>
+                </div>
+              </section>
+
+              <sc-if value="{{ hasHist }}" hint-placeholder-val="{{ true }}">
+                <section class="hc-sec" aria-labelledby="hc-hist-t">
+                  <div style="display:flex;align-items:center;gap:10px;margin:28px 0 14px;"><h2 class="hc-h3" id="hc-hist-t">Предыдущие прохождения</h2><span class="hc-cnt">{{ histN }}</span></div>
+                  <div class="hc-tbl-w">
+                    <table class="hc-tbl">
+                      <thead><tr><th>Дата</th><th>Общий итог</th><sc-for list="{{ histCols }}" as="c" hint-placeholder-count="3"><th class="c-dir">{{ c }}</th></sc-for><th class="c-act">Действие</th></tr></thead>
+                      <tbody>
+                        <sc-for list="{{ hist }}" as="h" hint-placeholder-count="2">
+                          <tr onClick="{{ h.open }}" onKeyDown="{{ h.onKey }}" tabIndex="0" aria-label="{{ h.aria }}">
+                            <td class="c-date">{{ h.date }}</td>
+                            <td><span class="{{ h.cls }}"><i class="{{ h.icon }}" aria-hidden="true"></i>{{ h.label }}</span></td>
+                            <sc-for list="{{ h.dirs }}" as="d" hint-placeholder-count="3"><td class="c-dir"><span class="{{ d.cls }}"><i class="{{ d.bIcon }}" aria-hidden="true"></i>{{ d.label }}</span></td></sc-for>
+                            <td class="c-act"><button type="button" class="hc-icb" onClick="{{ h.open }}" aria-label="Открыть результат" data-tip="Открыть"><i class="ri-eye-line" aria-hidden="true"></i></button></td>
+                          </tr>
+                        </sc-for>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </sc-if>
+            </sc-if>
+
+            <!-- Ещё не проходил: что проверяется, для кого, время, правила, «Начать» -->
+            <sc-if value="{{ isNew }}" hint-placeholder-val="{{ true }}">
+              <section class="hc-card hc-intro" aria-label="Об анкете">
+                <div>
+                  <div class="hc-k">Что проверяется</div>
+                  <div class="hc-dirs">
+                    <sc-for list="{{ introDirs }}" as="d" hint-placeholder-count="3">
+                      <div class="hc-dir"><span class="hc-dir-ic" aria-hidden="true"><i class="{{ d.icon }}"></i></span><span>{{ d.title }} <span class="hc-dir-s">{{ d.sub }}</span></span></div>
+                    </sc-for>
+                  </div>
+                </div>
+                <div>
+                  <div class="hc-k">Правила заполнения</div>
+                  <ul class="hc-rules">
+                    <li><i class="ri-calendar-2-line" aria-hidden="true"></i>Вспомните последние 3 месяца, если не указан другой срок</li>
+                    <li><i class="ri-run-line" aria-hidden="true"></i>Не выполняйте специально физические нагрузки для проверки своих ответов</li>
+                  </ul>
+                </div>
+                <div class="hc-facts">
+                  <span class="hc-fact"><i class="ri-user-3-line" aria-hidden="true"></i>Для кого <b>30–70 лет</b></span>
+                  <span class="hc-fact"><i class="ri-time-line" aria-hidden="true"></i>Время <b>10–15 минут</b></span>
+                  <span class="hc-fact"><i class="ri-list-check-3" aria-hidden="true"></i>Шагов <b>{{ introSteps }}</b></span>
+                </div>
+                <div class="hc-go">
+                  <button type="button" class="hc-btn pri" onClick="{{ start }}">Начать<i class="ri-arrow-right-line" aria-hidden="true"></i></button>
+                  <span class="hc-note"><i class="ri-shield-check-line" aria-hidden="true"></i>Результат сохранится в электронном паспорте здоровья. Это не диагноз</span>
+                </div>
+              </section>
+            </sc-if>
+          </sc-if>
+        </sc-if>
+
+        <!-- ================= АНКЕТА ================= -->
+        <sc-if value="{{ isWiz }}" hint-placeholder-val="{{ false }}">
+          <div class="hc-layout">
+            <section class="hc-card hc-wcard" aria-labelledby="hc-step-t">
+              <header class="hc-wh">
+                <div class="hc-wh-r">
+                  <span class="hc-wh-n">Шаг <b>{{ w.n }}</b> из {{ w.total }}</span>
+                  <span class="{{ w.saveCls }}" role="status" aria-live="polite">
+                    <sc-if value="{{ w.saving }}" hint-placeholder-val="{{ false }}"><span class="hc-spin" aria-hidden="true"></span>Сохранение…</sc-if>
+                    <sc-if value="{{ w.saved }}" hint-placeholder-val="{{ true }}"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i>Сохранено</sc-if>
+                    <sc-if value="{{ w.saveFail }}" hint-placeholder-val="{{ false }}"><i class="ri-error-warning-fill" aria-hidden="true"></i>Не удалось сохранить<button type="button" class="hc-link" style="margin:-6px -8px -6px 4px;" onClick="{{ w.retrySave }}">Повторить</button></sc-if>
+                  </span>
+                </div>
+                <h2 class="hc-h2" id="hc-step-t" tabIndex="-1" ref="{{ stepRef }}">{{ w.title }}</h2>
+                <div class="hc-prog" role="progressbar" aria-label="Заполнено" aria-valuenow="{{ w.pct }}" aria-valuemin="0" aria-valuemax="100"><span style="{{ w.progW }}"></span></div>
+              </header>
+
+              <div class="hc-wb" ref="{{ bodyRef }}">
+                <sc-if value="{{ w.hasChips }}" hint-placeholder-val="{{ false }}">
+                  <nav class="hc-chips" aria-label="Блоки шага">
+                    <sc-for list="{{ w.blocks }}" as="b" hint-placeholder-count="5">
+                      <button type="button" class="hc-chip" aria-current="{{ b.cur }}" onClick="{{ b.go }}"><sc-if value="{{ b.done }}" hint-placeholder-val="{{ false }}"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i></sc-if>{{ b.title }}</button>
+                    </sc-for>
+                  </nav>
+                </sc-if>
+
+                <sc-if value="{{ w.memo }}" hint-placeholder-val="{{ false }}">
+                  <div class="hc-memo" role="note"><i class="ri-phone-line" aria-hidden="true"></i><span>Если прямо сейчас у Вас боль в груди, удушье, слабость руки или лица, резкая боль в глазу или обильное кровохарканье — <b>звоните 103</b></span></div>
+                </sc-if>
+
+                <sc-if value="{{ w.isAbout }}" hint-placeholder-val="{{ false }}">
+                  <dl class="hc-prof" aria-label="Сведения из профиля">
+                    <sc-for list="{{ w.prof }}" as="f" hint-placeholder-count="6">
+                      <div class="{{ f.cls }}"><dt>{{ f.k }}</dt><dd>{{ f.v }}</dd></div>
+                    </sc-for>
+                  </dl>
+                </sc-if>
+
+                <sc-for list="{{ w.blocks }}" as="b" hint-placeholder-count="1">
+                  <div class="hc-blk" id="{{ b.domId }}">
+                    <sc-if value="{{ b.hasTitle }}" hint-placeholder-val="{{ false }}">
+                      <div class="hc-blk-h"><span class="hc-blk-n">{{ b.num }}</span><h3 class="hc-h3">{{ b.title }}</h3></div>
+                    </sc-if>
+                    <sc-if value="{{ b.hasLead }}" hint-placeholder-val="{{ false }}"><p class="hc-blk-lead">{{ b.lead }}</p></sc-if>
+                    <sc-for list="{{ b.qs }}" as="q" hint-placeholder-count="3">
+                      <div class="{{ q.cls }}" id="{{ q.domId }}" data-err="{{ q.hasErr }}" role="group" aria-labelledby="{{ q.lblId }}">
+                        <p class="hc-qt" id="{{ q.lblId }}">
+                          <sc-if value="{{ q.showCode }}" hint-placeholder-val="{{ false }}"><span class="hc-code">{{ q.code }}</span></sc-if>
+                          <span>{{ q.t }}<sc-if value="{{ q.opt }}" hint-placeholder-val="{{ false }}"> <span class="hc-opt-lbl">необязательно</span></sc-if><sc-if value="{{ q.hasHint }}" hint-placeholder-val="{{ false }}"> <span class="hc-qhint" tabIndex="0" role="img" aria-label="{{ q.hint }}" data-tip="{{ q.hint }}"><i class="ri-information-line" aria-hidden="true"></i></span></sc-if></span>
+                        </p>
+                        <sc-if value="{{ q.isMulti }}" hint-placeholder-val="{{ false }}"><p class="hc-qs">Можно выбрать несколько</p></sc-if>
+
+                        <!-- Один вариант -->
+                        <sc-if value="{{ q.isSingle }}" hint-placeholder-val="{{ true }}">
+                          <div class="{{ q.optsCls }}" role="radiogroup" aria-labelledby="{{ q.lblId }}">
+                            <sc-for list="{{ q.opts }}" as="o" hint-placeholder-count="3">
+                              <button type="button" class="hc-o" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}"><span class="hc-rd" aria-hidden="true"></span>{{ o.label }}</button>
+                            </sc-for>
+                          </div>
+                        </sc-if>
+
+                        <!-- Несколько вариантов -->
+                        <sc-if value="{{ q.isMulti }}" hint-placeholder-val="{{ false }}">
+                          <sc-for list="{{ q.groups }}" as="g" hint-placeholder-count="1">
+                            <div class="hc-grp">
+                              <sc-if value="{{ g.hasG }}" hint-placeholder-val="{{ false }}"><div class="hc-grp-t">{{ g.g }}</div></sc-if>
+                              <div class="{{ q.optsCls }}" role="group" aria-labelledby="{{ q.lblId }}">
+                                <sc-for list="{{ g.opts }}" as="o" hint-placeholder-count="3">
+                                  <button type="button" class="hc-o" role="checkbox" aria-checked="{{ o.on }}" onClick="{{ o.pick }}"><span class="hc-cb" aria-hidden="true"><i class="ri-check-line"></i></span>{{ o.label }}</button>
+                                </sc-for>
+                              </div>
+                            </div>
+                          </sc-for>
+                          <sc-if value="{{ q.ownOn }}" hint-placeholder-val="{{ false }}">
+                            <div class="hc-own"><label class="hc-in w-wide" data-err="{{ q.ownErr }}"><input type="text" value="{{ q.ownVal }}" onChange="{{ q.onOwn }}" placeholder="Укажите свой вариант" aria-label="Свой вариант" maxLength="200"></label></div>
+                          </sc-if>
+                        </sc-if>
+
+                        <!-- Текст -->
+                        <sc-if value="{{ q.isText }}" hint-placeholder-val="{{ false }}">
+                          <label class="hc-in w-text"><input type="text" value="{{ q.val }}" onChange="{{ q.onText }}" onBlur="{{ q.onBlur }}" placeholder="{{ q.ph }}" aria-labelledby="{{ q.lblId }}" maxLength="300"></label>
+                        </sc-if>
+
+                        <!-- Выпадающий список -->
+                        <sc-if value="{{ q.isSelect }}" hint-placeholder-val="{{ false }}">
+                          <div class="hc-sel" onKeyDown="{{ q.onSelKey }}">
+                            <button type="button" class="hc-sel-btn" aria-haspopup="listbox" aria-expanded="{{ q.selOpen }}" aria-labelledby="{{ q.lblId }}" onClick="{{ q.onSelToggle }}"><span class="{{ q.selCls }}">{{ q.selText }}</span><i class="ri-arrow-down-s-line hc-sel-chev" aria-hidden="true"></i></button>
+                            <sc-if value="{{ q.selOpen }}" hint-placeholder-val="{{ false }}">
+                              <div class="hc-pop">
+                                <label class="hc-pop-s"><i class="ri-search-line" style="font-size:18px;color:var(--n400);" aria-hidden="true"></i><input type="search" ref="{{ popRef }}" value="{{ selQ }}" onChange="{{ onSelQ }}" placeholder="Поиск" aria-label="Поиск по списку" autoComplete="off" spellCheck="false"></label>
+                                <div class="hc-pop-l" role="listbox" aria-labelledby="{{ q.lblId }}" ref="{{ popListRef }}">
+                                  <sc-for list="{{ selItems }}" as="it" hint-placeholder-count="4">
+                                    <button type="button" class="hc-pop-o" role="option" aria-selected="{{ it.sel }}" data-hi="{{ it.hi }}" onClick="{{ it.pick }}">{{ it.label }}<sc-if value="{{ it.sel }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line" aria-hidden="true"></i></sc-if></button>
+                                  </sc-for>
+                                  <sc-if value="{{ selNone }}" hint-placeholder-val="{{ false }}"><div class="hc-pop-none">Ничего не найдено</div></sc-if>
+                                </div>
+                              </div>
+                            </sc-if>
+                          </div>
+                        </sc-if>
+
+                        <!-- Числа, даты, текст в одной строке -->
+                        <sc-if value="{{ q.isFields }}" hint-placeholder-val="{{ false }}">
+                          <div class="hc-fields">
+                            <sc-for list="{{ q.fields }}" as="f" hint-placeholder-count="2">
+                              <div class="{{ f.wrapCls }}">
+                                <span class="hc-fl" id="{{ f.lblId }}">{{ f.l }}</span>
+                                <label class="{{ f.cls }}" data-err="{{ f.hasErr }}"><input type="text" inputMode="{{ f.mode }}" value="{{ f.val }}" onChange="{{ f.onChange }}" onBlur="{{ q.onBlur }}" placeholder="{{ f.ph }}" aria-labelledby="{{ f.lblId }}" maxLength="{{ f.max }}"><sc-if value="{{ f.hasUnit }}" hint-placeholder-val="{{ false }}"><span class="hc-unit">{{ f.unit }}</span></sc-if></label>
+                                <sc-if value="{{ f.hasErr }}" hint-placeholder-val="{{ false }}"><span class="hc-ferr">{{ f.err }}</span></sc-if>
+                              </div>
+                            </sc-for>
+                          </div>
+                        </sc-if>
+
+                        <!-- Число или «Не помню» -->
+                        <sc-if value="{{ q.isNumunk }}" hint-placeholder-val="{{ false }}">
+                          <div class="hc-numunk">
+                            <label class="hc-in w-num" data-err="{{ q.numErr }}" data-off="{{ q.unk }}"><input type="text" inputMode="numeric" value="{{ q.num }}" onChange="{{ q.onNum }}" onBlur="{{ q.onBlur }}" disabled="{{ q.unk }}" placeholder="0" aria-labelledby="{{ q.lblId }}" maxLength="3"><span class="hc-unit">{{ q.unit }}</span></label>
+                            <div class="hc-opts" role="group"><button type="button" class="hc-o" role="checkbox" aria-checked="{{ q.unk }}" onClick="{{ q.onUnk }}"><span class="hc-cb" aria-hidden="true"><i class="ri-check-line"></i></span>Не помню</button></div>
+                          </div>
+                        </sc-if>
+
+                        <sc-if value="{{ q.hasErr }}" hint-placeholder-val="{{ false }}"><div class="hc-err"><i class="ri-error-warning-fill" aria-hidden="true"></i>{{ q.errMsg }}</div></sc-if>
+                        <sc-if value="{{ q.hasAfter }}" hint-placeholder-val="{{ false }}"><div class="hc-after" role="status"><i class="ri-user-heart-line" aria-hidden="true"></i>{{ q.after }}</div></sc-if>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+
+                <sc-if value="{{ w.hasFoot }}" hint-placeholder-val="{{ false }}"><div class="hc-foot-note"><i class="ri-eye-line" aria-hidden="true"></i><span>{{ w.foot }}</span></div></sc-if>
+              </div>
+
+              <footer class="hc-wf">
+                <button type="button" class="hc-btn sec" onClick="{{ back }}"><i class="ri-arrow-left-line" aria-hidden="true"></i>Назад</button>
+                <button type="button" class="hc-btn pri" onClick="{{ next }}">{{ w.nextLabel }}<i class="{{ w.nextIcon }}" aria-hidden="true"></i></button>
+              </footer>
+            </section>
+
+            <aside class="hc-side" aria-label="Ход заполнения">
+              <div class="hc-sp">
+                <div class="hc-sp-h">Ход заполнения</div>
+                <ol class="hc-steps">
+                  <sc-for list="{{ w.side }}" as="t" hint-placeholder-count="5">
+                    <li>
+                      <button type="button" class="hc-si" data-st="{{ t.st }}" disabled="{{ t.off }}" onClick="{{ t.go }}" aria-current="{{ t.cur }}" aria-label="{{ t.aria }}"><span class="hc-dot"><sc-if value="{{ t.done }}" hint-placeholder-val="{{ false }}"><i class="ri-check-line" aria-hidden="true"></i></sc-if><sc-if value="{{ t.notDone }}" hint-placeholder-val="{{ true }}">{{ t.n }}</sc-if><sc-if value="{{ t.flag }}" hint-placeholder-val="{{ false }}"><i class="ri-flag-line" aria-hidden="true"></i></sc-if></span><span class="hc-si-t">{{ t.title }}</span></button>
+                      <sc-if value="{{ t.hasBlocks }}" hint-placeholder-val="{{ false }}">
+                        <ul class="hc-bl">
+                          <sc-for list="{{ t.blocks }}" as="b" hint-placeholder-count="5">
+                            <li><button type="button" class="hc-bi" data-done="{{ b.done }}" aria-current="{{ b.cur }}" onClick="{{ b.go }}"><i class="{{ b.icon }}" aria-hidden="true"></i>{{ b.title }}</button></li>
+                          </sc-for>
+                        </ul>
+                      </sc-if>
+                    </li>
+                  </sc-for>
+                </ol>
+              </div>
+            </aside>
+          </div>
+        </sc-if>
+
+        <!-- ================= РЕЗУЛЬТАТ ================= -->
+        <sc-if value="{{ isRes }}" hint-placeholder-val="{{ false }}">
+          <section class="{{ r.heroCls }}" aria-labelledby="hc-res-t">
+            <span class="hc-hero-ic" aria-hidden="true"><i class="{{ r.icon }}"></i></span>
+            <div class="hc-hero-b">
+              <span class="hc-hero-k">Результат · {{ r.date }}</span>
+              <h2 class="hc-hero-t" id="hc-res-t" tabIndex="-1" ref="{{ resRef }}">Общий итог: {{ r.label }}</h2>
+              <p class="hc-hero-s">{{ r.text }}</p>
+              <div class="hc-acts">
+                <sc-if value="{{ r.urgent }}" hint-placeholder-val="{{ false }}"><a class="hc-btn red" href="tel:103"><i class="ri-phone-fill" aria-hidden="true"></i>Позвонить 103</a></sc-if>
+                <sc-if value="{{ r.docPri }}" hint-placeholder-val="{{ true }}"><a class="hc-btn pri" href="{{ egovDoc }}" target="_blank" rel="noopener"><i class="ri-calendar-check-line" aria-hidden="true"></i>Записаться к врачу<i class="ri-external-link-line ext" aria-hidden="true" data-tip="Услуга на портале eGov.kz"></i></a></sc-if>
+                <sc-if value="{{ r.docSec }}" hint-placeholder-val="{{ false }}"><a class="hc-btn sec" href="{{ egovDoc }}" target="_blank" rel="noopener"><i class="ri-calendar-check-line" aria-hidden="true"></i>Записаться к врачу<i class="ri-external-link-line ext" aria-hidden="true" data-tip="Услуга на портале eGov.kz"></i></a></sc-if>
+                <button type="button" class="hc-btn sec" onClick="{{ print }}"><i class="ri-printer-line" aria-hidden="true"></i>Распечатать</button>
+                <button type="button" class="hc-btn sec" onClick="{{ start }}"><i class="ri-restart-line" aria-hidden="true"></i>Пройти заново</button>
+              </div>
+            </div>
+          </section>
+
+          <div class="hc-res-g" style="{{ r.gridN }}">
+            <sc-for list="{{ r.dirs }}" as="d" hint-placeholder-count="3">
+              <section class="hc-card hc-rc" aria-label="{{ d.title }}">
+                <div class="hc-rc-h"><span class="hc-rc-ic" aria-hidden="true"><i class="{{ d.icon }}"></i></span><h3 class="hc-h3">{{ d.title }}</h3></div>
+                <span class="{{ d.cls }}" style="align-self:flex-start;"><i class="{{ d.bIcon }}" aria-hidden="true"></i>{{ d.label }}</span>
+                <sc-if value="{{ d.hasReasons }}" hint-placeholder-val="{{ true }}">
+                  <div><div class="hc-rc-k" style="margin-bottom:6px;">Вы отметили:</div><ul class="hc-rs"><sc-for list="{{ d.reasons }}" as="x" hint-placeholder-count="2"><li>{{ x }}</li></sc-for></ul>
+                  <sc-if value="{{ d.hasMore }}" hint-placeholder-val="{{ false }}"><button type="button" class="hc-link" style="margin-top:4px;" onClick="{{ d.toggleMore }}" aria-expanded="{{ d.moreOpen }}">{{ d.moreLabel }}</button></sc-if></div>
+                </sc-if>
+                <sc-if value="{{ d.noReasons }}" hint-placeholder-val="{{ false }}"><span class="hc-none">Значимых признаков не выявлено</span></sc-if>
+                <sc-for list="{{ d.notes }}" as="n" hint-placeholder-count="0"><div class="hc-rn"><i class="ri-information-line" aria-hidden="true"></i><span>{{ n }}</span></div></sc-for>
+              </section>
+            </sc-for>
+          </div>
+
+          <sc-if value="{{ r.hasAdvice }}" hint-placeholder-val="{{ true }}">
+            <section class="hc-card hc-adv" aria-labelledby="hc-adv-t">
+              <h3 class="hc-h3" id="hc-adv-t">Советы по образу жизни</h3>
+              <div class="hc-adv-g">
+                <sc-for list="{{ r.advice }}" as="v" hint-placeholder-count="3">
+                  <div class="hc-ad"><span class="hc-ad-ic" aria-hidden="true"><i class="{{ v.icon }}"></i></span><div><div class="hc-ad-t">{{ v.title }}</div><div class="hc-ad-s">{{ v.text }}</div></div></div>
+                </sc-for>
+              </div>
+            </section>
+          </sc-if>
+
+          <div class="hc-disc" role="note"><i class="ri-information-line" aria-hidden="true"></i><span>Предварительная оценка по вашим ответам. Это не диагноз. Решение принимает врач.</span></div>
+        </sc-if>
+
+        <span class="hc-sr" aria-live="polite">{{ live }}</span>
+      </main>
+    </div>
+  </div>
+  </sc-if>
+
+  <!-- Печатная версия (только для печати) -->
+  <sc-if value="{{ sheetOn }}" hint-placeholder-val="{{ false }}">
+    <div class="hc-sheet" aria-hidden="true">
+      <div class="hs-top"><div class="hs-org">Министерство здравоохранения Республики Казахстан</div><div class="hs-org">Электронный паспорт здоровья</div></div>
+      <h1 class="hs-h">Проверка здоровья — предварительный результат</h1>
+      <div class="hs-sub">Самоанкетирование от {{ sh.date }}</div>
+      <dl class="hs-dl"><div><dt>ФИО</dt><dd>{{ sh.fio }}</dd></div><div><dt>ИИН</dt><dd>{{ sh.iin }}</dd></div><div><dt>Дата рождения</dt><dd>{{ sh.dob }}</dd></div><div><dt>Возраст</dt><dd>{{ sh.age }}</dd></div></dl>
+      <div class="hs-over"><span>Общий итог:</span><b>{{ sh.over }}</b></div>
+      <p style="margin:8px 0 0;font-size:13px;line-height:19px;">{{ sh.overText }}</p>
+      <sc-for list="{{ sh.dirs }}" as="d" hint-placeholder-count="3">
+        <div class="hs-sec"><h3><span>{{ d.title }}</span><span>{{ d.out }}</span></h3>
+          <sc-if value="{{ d.hasReasons }}" hint-placeholder-val="{{ true }}"><p>Вы отметили:</p><ul><sc-for list="{{ d.reasons }}" as="x" hint-placeholder-count="2"><li>{{ x }}</li></sc-for></ul></sc-if>
+          <sc-for list="{{ d.notes }}" as="n" hint-placeholder-count="0"><p style="margin-top:4px;">{{ n }}</p></sc-for>
+        </div>
+      </sc-for>
+      <sc-if value="{{ sh.hasAdvice }}" hint-placeholder-val="{{ true }}"><div class="hs-sec"><h3><span>Советы по образу жизни</span></h3><ul><sc-for list="{{ sh.advice }}" as="v" hint-placeholder-count="2"><li><b>{{ v.title }}.</b> {{ v.text }}</li></sc-for></ul></div></sc-if>
+      <div class="hs-disc">Предварительная оценка по вашим ответам. Это не диагноз. Решение принимает врач.</div>
+      <div class="hs-foot">Сформировано на портале Министерства здравоохранения РК {{ sh.printed }}</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div class="hc-toast" role="status"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i><span>{{ toast }}</span><sc-if value="{{ toastUndo }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ undo }}">Вернуть</button></sc-if></div>
+  </sc-if>
+
+  <!-- Панель прототипа -->
+  <sc-if value="{{ screen }}" hint-placeholder-val="{{ true }}">
+  <div class="{{ ppCls }}" role="region" aria-label="Панель прототипа">
+    <button type="button" class="pp-head" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}">
+      <i class="ri-flask-line" style="font-size:16px;color:var(--n400);" aria-hidden="true"></i>
+      <span style="flex:1;font-size:11px;line-height:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--n500);">Прототип</span>
+      <i class="{{ ppChev }}" style="font-size:18px;color:var(--n400);" aria-hidden="true"></i>
+    </button>
+    <sc-if value="{{ ppOpen }}" hint-placeholder-val="{{ false }}">
+      <div class="hc-pp-body">
+        <div class="pp-cap">Гражданин</div>
+        <sc-for list="{{ ppWho }}" as="x" hint-placeholder-count="4"><button type="button" class="pp-btn" role="radio" aria-checked="{{ x.on }}" onClick="{{ x.pick }}"><i class="{{ x.icon }}" style="font-size:15px;" aria-hidden="true"></i>{{ x.label }}</button></sc-for>
+        <div class="pp-cap">Состояние раздела</div>
+        <sc-for list="{{ ppSeed }}" as="x" hint-placeholder-count="4"><button type="button" class="pp-btn" onClick="{{ x.pick }}" disabled="{{ x.off }}"><i class="{{ x.icon }}" style="font-size:15px;" aria-hidden="true"></i>{{ x.label }}</button></sc-for>
+        <div class="pp-cap">Пример результата</div>
+        <sc-for list="{{ ppRes }}" as="x" hint-placeholder-count="4"><button type="button" class="pp-btn" onClick="{{ x.pick }}" disabled="{{ x.off }}"><i class="{{ x.icon }}" style="font-size:15px;" aria-hidden="true"></i>{{ x.label }}</button></sc-for>
+        <div class="pp-cap">Сведения профиля</div>
+        <sc-for list="{{ ppProf }}" as="x" hint-placeholder-count="3"><button type="button" class="pp-btn" role="radio" aria-checked="{{ x.on }}" onClick="{{ x.pick }}">{{ x.label }}</button></sc-for>
+        <div class="pp-cap">Сервис</div>
+        <button type="button" class="pp-btn" role="switch" aria-checked="{{ ppSaveFail }}" onClick="{{ ppToggleSave }}"><i class="ri-cloud-off-line" style="font-size:15px;" aria-hidden="true"></i>Ошибка сохранения черновика</button>
+        <button type="button" class="pp-btn" role="switch" aria-checked="{{ ppSlow }}" onClick="{{ ppToggleSlow }}"><i class="ri-loader-4-line" style="font-size:15px;" aria-hidden="true"></i>Медленная загрузка</button>
+        <div class="pp-cap">Сверка с ТЗ</div>
+        <button type="button" class="pp-btn" role="switch" aria-checked="{{ codes }}" onClick="{{ ppToggleCodes }}"><i class="ri-hashtag" style="font-size:15px;" aria-hidden="true"></i>Номера вопросов (О1, Б8…)</button>
+        <button type="button" class="pp-btn" onClick="{{ ppPrint }}" disabled="{{ ppNoRes }}"><i class="ri-printer-line" style="font-size:15px;" aria-hidden="true"></i>Печатная версия на экране</button>
+        <button type="button" class="pp-btn" onClick="{{ ppReset }}" style="margin-top:6px;"><i class="ri-delete-bin-6-line" style="font-size:15px;" aria-hidden="true"></i>Сбросить данные раздела</button>
+      </div>
+    </sc-if>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ screen }}" hint-placeholder-val="{{ true }}"><dc-import name="Assistant" hint-size="1px,1px"></dc-import></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1000}}">
+const SELF = 'Проверка здоровья.dc.html';
+const EGOV_DOC = 'https://egov.kz/ru/services/presale/P702';
+const CODES = 'mp-hc-codes';
+const TONE_ICON = { red:'ri-alarm-warning-fill', orange:'ri-error-warning-fill', yellow:'ri-calendar-check-fill', green:'ri-checkbox-circle-fill' };
+const pad = (n) => String(n).padStart(2, '0');
+const dt = (d) => pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+const ssGet = (k) => { try { return sessionStorage.getItem(k) || ''; } catch(e){ return ''; } };
+const ssSet = (k, v) => { try { if(v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch(e){} };
+const has = (v, x) => Array.isArray(v) && v.indexOf(x) >= 0;
+const maskDate = (s) => { const d = String(s || '').replace(/\D/g, '').slice(0, 8); return d.length > 4 ? d.slice(0, 2) + '.' + d.slice(2, 4) + '.' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '.' + d.slice(2) : d; };
+const digits = (s, n) => String(s || '').replace(/\D/g, '').slice(0, n || 3);
+
+// Подсказки data-tip (как на других страницах кабинета)
+const installTips = () => {
+  if(window.__hmTips) return; window.__hmTips = true;
+  let el = null, cur = null, timer = null;
+  const hide = () => { clearTimeout(timer); cur = null; if(el) el.classList.remove('on'); };
+  const show = (tg) => {
+    const txt = tg.getAttribute('data-tip'); if(!txt || cur !== tg || !document.body.contains(tg)) return;
+    if(!el){ el = document.createElement('div'); el.className = 'hm-tip'; el.setAttribute('role', 'tooltip'); document.body.appendChild(el); }
+    el.textContent = txt; el.classList.remove('on'); el.style.left = '0px'; el.style.top = '0px';
+    const r = tg.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+    requestAnimationFrame(() => el && el.classList.add('on'));
+  };
+  const pick = (e) => (e.target && e.target.closest) ? e.target.closest('[data-tip]') : null;
+  document.addEventListener('mouseover', (e) => { const tg = pick(e); if(tg === cur) return; hide(); if(tg && tg.getAttribute('data-tip')){ cur = tg; timer = setTimeout(() => show(tg), 380); } });
+  document.addEventListener('focusin', (e) => { const tg = pick(e); hide(); if(tg && tg.getAttribute('data-tip') && tg.matches(':focus-visible')){ cur = tg; show(tg); } });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('mousedown', hide);
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, { passive:true, capture:true });
+};
+
+class Component extends DCLogic {
+  mainRef = React.createRef(); h1Ref = React.createRef(); stepRef = React.createRef(); bodyRef = React.createRef();
+  resRef = React.createRef(); popRef = React.createRef(); popListRef = React.createRef();
+
+  constructor(props){
+    super(props);
+    const u = new URLSearchParams(location.search);
+    this.state = {
+      ready:false, loading:true, p:null, view:'start', rid:u.get('r') || '', printPrev:u.get('print') === '1',
+      step:'about', a:{}, reach:0, showErr:false, touched:{}, save:'idle', blk:'h1',
+      rec:null, more:{}, sel:null, selQ:'', selHi:0, pp:false, codes:ssGet(CODES) === '1', toast:null, live:'', tick:0,
+    };
+    this._seq = 0;
+  }
+
+  componentDidMount(){
+    // п. 2.2, 2.7 ПЗ: раздел только после входа — без входа «Вход» и возврат сюда (CITIZEN_RET во «Входе»)
+    let prof = ''; try { prof = localStorage.getItem('mp-profile') || ''; } catch(e){}
+    if(!prof){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Проверка здоровья.dc.html' + location.search)); } catch(e){} return; }
+    // ?demo=f52 | m45 | m61 | base — сразу нужный гражданин (ссылка «Что нового» в выгрузке)
+    let dq = ''; try { dq = new URLSearchParams(location.search).get('demo') || ''; } catch(e){}
+    if(/^(f52|m45|m61|base)$/.test(dq)){ try { sessionStorage.setItem('mp-citizen-demo', dq === 'base' ? '' : dq); window.dispatchEvent(new CustomEvent('mp-citizen-change')); } catch(e){} }
+    installTips();
+    this._onReady = () => this.boot();
+    this._onWho = () => this.boot(true);
+    this._onChange = () => this.setState({ tick: this.state.tick + 1 });
+    this._onDown = (e) => { if(this.state.sel && !(e.target.closest && e.target.closest('.hc-sel'))) this.setState({ sel:null }); };
+    this._onKey = (e) => { if(e.key === 'Escape' && this.state.sel){ const id = this.state.sel; this.setState({ sel:null }); this.focusQ(id, '.hc-sel-btn'); } };
+    this._onScroll = () => this.spy();
+    window.addEventListener('mp-hc-ready', this._onReady);
+    window.addEventListener('mp-citizen-change', this._onWho);
+    window.addEventListener('mp-hc-change', this._onChange);
+    document.addEventListener('mousedown', this._onDown);
+    document.addEventListener('keydown', this._onKey);
+    window.addEventListener('scroll', this._onScroll, { passive:true });
+    if(window.mpHc) this.boot();
+  }
+  componentWillUnmount(){
+    window.removeEventListener('mp-hc-ready', this._onReady); window.removeEventListener('mp-citizen-change', this._onWho);
+    window.removeEventListener('mp-hc-change', this._onChange); document.removeEventListener('mousedown', this._onDown);
+    document.removeEventListener('keydown', this._onKey); window.removeEventListener('scroll', this._onScroll);
+    clearTimeout(this._bt); clearTimeout(this._st); clearTimeout(this._tt);
+  }
+
+  // Загрузка профиля (в прототипе — с задержкой, «Медленная загрузка» — дольше)
+  boot(reset){
+    const H = window.mpHc; if(!H) return;
+    clearTimeout(this._bt);
+    const slow = H.scn(H.KEYS.SC_SLOW) === '1';
+    this.setState({ loading:true, sel:null });
+    this._bt = setTimeout(() => {
+      const p = H.profile();
+      let view = reset ? 'start' : this.state.view, rec = null;
+      if(!reset && this.state.rid && p){ rec = H.get(this.state.rid); if(rec) view = 'result'; }
+      if(view === 'wiz' && (!p || !H.eligible(p))) view = 'start';
+      if(view === 'result' && !rec) view = 'start';
+      this.setState({ ready:true, loading:false, p, view, rec, rid: rec ? rec.id : '' });
+      if(!rec) this.url('');
+    }, slow ? 2600 : 420);
+  }
+  url(r, print){ try { const u = new URL(location.href); u.search = ''; if(r) u.searchParams.set('r', r); if(print) u.searchParams.set('print', '1'); history.replaceState(null, '', u.pathname + u.search); } catch(e){} }
+  top(){ try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){ window.scrollTo(0, 0); } }
+  say(t){ this.setState({ live:'' }); setTimeout(() => this.setState({ live:t }), 30); }
+  showToast(t, undo){ clearTimeout(this._tt); this._undo = undo || null; this.setState({ toast:t }); this._tt = setTimeout(() => { this._undo = null; this.setState({ toast:null }); }, undo ? 7000 : 3500); }
+
+  // ---------- Действия старта ----------
+  start = () => { const H = window.mpHc; if(!H) return; H.clearDraft();
+    this.setState({ view:'wiz', step:H.steps(this.state.p)[0].id, a:{}, reach:0, showErr:false, touched:{}, save:'idle', rec:null, rid:'', blk:'h1', sel:null });
+    this.url(''); this.top(); setTimeout(() => this.stepRef.current && this.stepRef.current.focus({ preventScroll:true }), 60); };
+  cont = () => { const H = window.mpHc; const d = H && H.draft(); if(!d) return;
+    const steps = H.steps(this.state.p); const step = steps.some(s => s.id === d.step) ? d.step : steps[0].id;
+    this.setState({ view:'wiz', step, a:H.prune(d.a || {}, this.state.p), reach:Math.max(d.reach || 0, steps.findIndex(s => s.id === step)), showErr:false, touched:{}, save:'saved', blk:'h1' });
+    this.top(); };
+  restart = () => { const H = window.mpHc; const old = H.draft(); this.start();
+    this.showToast('Черновик удалён', () => { const d = H._db(); H._me(d).draft = old; H._save(d); this.cont(); }); };
+  undo = () => { const f = this._undo; this._undo = null; clearTimeout(this._tt); this.setState({ toast:null }); if(f) f(); };
+  openRec = (id) => { const H = window.mpHc; const rec = H.get(id); if(!rec) return; this.setState({ view:'result', rec, rid:id, more:{} }); this.url(id); this.top();
+    setTimeout(() => this.resRef.current && this.resRef.current.focus({ preventScroll:true }), 60); };
+  toStart = () => { this.setState({ view:'start', rec:null, rid:'' }); this.url(''); this.top(); };
+
+  // ---------- Ответы и черновик ----------
+  setAns(id, v, slow){ const H = window.mpHc; const a = Object.assign({}, this.state.a);
+    if(v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete a[id]; else a[id] = v;
+    this.setState({ a: H.prune(a, this.state.p) }); this.queueSave(slow); }
+  queueSave(slow){ clearTimeout(this._st); if(slow){ this._st = setTimeout(() => this.doSave(), 600); } else this.doSave(); }
+  doSave = () => { const H = window.mpHc; const s = this.state; const seq = ++this._seq; clearTimeout(this._st);
+    this.setState({ save:'saving' });
+    H.saveDraft({ step:s.step, a:s.a, reach:s.reach }).then(() => { if(seq === this._seq) this.setState({ save:'saved' }); })
+      .catch(() => { if(seq === this._seq){ this.setState({ save:'fail' }); this.say('Не удалось сохранить ответы'); } }); };
+
+  stepList(){ return window.mpHc.steps(this.state.p); }
+  validate(){ const H = window.mpHc, s = this.state; const miss = H.missing(s.step, s.a, s.p); const fe = H.formatErrors(s.step, s.a, s.p);
+    const ids = H.ORDER.filter(id => miss.indexOf(id) >= 0 || fe[id]); return ids; }
+  goStep(id){ const steps = this.stepList(); const i = steps.findIndex(x => x.id === id);
+    this.setState({ step:id, reach:Math.max(this.state.reach, i), showErr:false, sel:null, blk:'h1' });
+    this.doSave(); this.top(); setTimeout(() => this.stepRef.current && this.stepRef.current.focus({ preventScroll:true }), 60); }
+  next = () => { const steps = this.stepList(); const i = steps.findIndex(x => x.id === this.state.step);
+    const bad = this.validate();
+    if(bad.length){ this.setState({ showErr:true }); this.say('Ответьте на отмеченные вопросы: ' + bad.length);
+      setTimeout(() => this.focusQ(bad[0]), 30); return; }
+    if(i < steps.length - 1) this.goStep(steps[i + 1].id); else this.finish(); };
+  back = () => { const steps = this.stepList(); const i = steps.findIndex(x => x.id === this.state.step);
+    if(i > 0) this.goStep(steps[i - 1].id); else { this.doSave(); this.toStart(); } };
+  finish(){ const H = window.mpHc; clearTimeout(this._st); const rec = H.finish(this.state.a, this.state.p);
+    this.setState({ view:'result', rec, rid:rec.id, more:{}, save:'idle' }); this.url(rec.id); this.top();
+    setTimeout(() => this.resRef.current && this.resRef.current.focus({ preventScroll:true }), 80); }
+  focusQ(id, sel){ const el = document.getElementById('hcq-' + id); if(!el) return;
+    const y = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.hc-urg') ? 250 : 160); try { window.scrollTo({ top:y, behavior:'smooth' }); } catch(e){ window.scrollTo(0, y); }
+    const f = el.querySelector(sel || 'button, input:not(:disabled)'); if(f) setTimeout(() => f.focus({ preventScroll:true }), 250); }
+  goBlock(id){ const el = document.getElementById('hcb-' + id); if(!el) return; const y = el.getBoundingClientRect().top + window.scrollY - (document.querySelector('.hc-urg') ? 240 : 150);
+    try { window.scrollTo({ top:y, behavior:'smooth' }); } catch(e){ window.scrollTo(0, y); } this.setState({ blk:id }); this._lockSpy = Date.now(); }
+  spy(){ if(this.state.view !== 'wiz' || this.state.step !== 'heart' || (this._lockSpy && Date.now() - this._lockSpy < 700)) return;
+    const ids = ['h1', 'h2', 'h3', 'h4', 'h5']; let cur = 'h1';
+    ids.forEach(id => { const el = document.getElementById('hcb-' + id); if(el && el.getBoundingClientRect().top < (document.querySelector('.hc-urg') ? 330 : 240)) cur = id; });
+    if((window.innerHeight + window.scrollY) >= document.documentElement.scrollHeight - 4) cur = 'h5';
+    if(cur !== this.state.blk) this.setState({ blk:cur }); }
+
+  // ---------- Выпадающий список ----------
+  selToggle(id){ const H = window.mpHc; if(this.state.sel === id){ this.setState({ sel:null }); return; }
+    const o = H.QS[id].o; const cur = o.indexOf(this.state.a[id]);
+    this.setState({ sel:id, selQ:'', selHi: cur >= 0 ? cur : 0 });
+    setTimeout(() => { if(this.popRef.current) this.popRef.current.focus(); this.scrollHi(); }, 20); }
+  selFiltered(){ const H = window.mpHc; const id = this.state.sel; if(!id) return []; const q = this.state.selQ.trim().toLowerCase();
+    return H.QS[id].o.filter(x => !q || x.toLowerCase().indexOf(q) >= 0); }
+  scrollHi(){ const l = this.popListRef.current; if(!l) return; const el = l.querySelector('[data-hi="true"]'); if(el && el.scrollIntoView) el.scrollIntoView({ block:'nearest' }); }
+  selKey(id, e){ if(this.state.sel !== id) return; const list = this.selFiltered(); const n = list.length;
+    if(e.key === 'ArrowDown'){ e.preventDefault(); this.setState({ selHi: Math.min(n - 1, this.state.selHi + 1) }); setTimeout(() => this.scrollHi(), 0); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); this.setState({ selHi: Math.max(0, this.state.selHi - 1) }); setTimeout(() => this.scrollHi(), 0); }
+    else if(e.key === 'Enter'){ e.preventDefault(); const v = list[this.state.selHi]; if(v){ this.setAns(id, v); this.setState({ sel:null }); this.focusQ(id, '.hc-sel-btn'); } } }
+
+  // ---------- Вывод ----------
+  badge(lvl, short){ const H = window.mpHc; const o = H.OUT[lvl]; return { cls:'hc-badge t-' + o.tone, bIcon:o.icon, icon:o.icon, label: short ? o.short : o.label }; }
+  dirBadges(res){ const H = window.mpHc; return H.DIRS.filter(d => d.id !== 'lungs' || res.dirs.lungs).map(d => { const x = res.dirs[d.id];
+      if(x.watch) return { id:d.id, title:d.title, icon:d.icon, cls:'hc-badge t-gray', bIcon:'ri-user-heart-line', label:x.notes[0] };
+      return Object.assign({}, this.badge(x.lvl, true), { id:d.id, title:d.title, icon:d.icon }); }); }
+
+  wizVals(){
+    const H = window.mpHc, s = this.state, p = s.p, a = s.a;
+    const steps = this.stepList(); const i = Math.max(0, steps.findIndex(x => x.id === s.step)); const st = steps[i];
+    const miss = H.missing(st.id, a, p); const fe = H.formatErrors(st.id, a, p);
+    // Прогресс: пройденные шаги + доля отвеченных обязательных вопросов текущего
+    let req = 0; st.blocks.forEach(b => b.qs.forEach(x => { if(!x.opt && H.visible(x, a, p)) req++; }));
+    const frac = req ? (req - miss.length) / req : 1; const pct = Math.round((i + frac) / steps.length * 100);
+    let firstShown = true;
+    const blocks = st.blocks.map((b, bi) => { firstShown = true;
+      const bMiss = miss.filter(id => H.QS[id].block === b.id);
+      const qs = []; b.qs.forEach(x => {
+        if(!H.visible(x, a, p)) return;
+        const v = a[x.id]; const errMiss = s.showErr && miss.indexOf(x.id) >= 0; const fErr = fe[x.id] || null;
+        const showF = fErr && (s.showErr || s.touched[x.id]);
+        const dep = !!x.under; const d2 = x.depth > 1;
+        const errMsg = errMiss ? (x.type === 'text' ? 'Заполните поле' : (x.type === 'multi' && Array.isArray(v) && v.length) ? 'Укажите свой вариант' : x.type === 'numunk' ? 'Укажите число или «Не помню»' : 'Выберите ответ')
+          : (showF && fErr._) ? fErr._ : '';
+        const o = { id:x.id, domId:'hcq-' + x.id, lblId:'hcl-' + x.id, code:x.code, showCode: s.codes && x.code !== '—', t:x.t, opt:!!x.opt,
+          hint:x.hint || '', hasHint:!!x.hint, cls:'hc-q' + (dep ? ' dep' : '') + (d2 ? ' d2' : '') + (!dep && firstShown ? ' first' : ''),
+          hasErr: !!errMsg, errMsg, isSingle:x.type === 'single', isMulti:x.type === 'multi', isText:x.type === 'text', isSelect:x.type === 'select',
+          isFields:x.type === 'fields', isNumunk:x.type === 'numunk', hasAfter:false, after:'' };
+        if(!dep) firstShown = false;
+        const onBlur = () => { if(!s.touched[x.id]) this.setState({ touched: Object.assign({}, this.state.touched, { [x.id]:true }) }); };
+        o.onBlur = onBlur;
+        if(x.type === 'single'){
+          const long = x.lay === 'col' || x.o.length > 4 || x.o.some(t => t.length > 26);
+          o.optsCls = 'hc-opts ' + (long ? 'col' : 'row'); if(!long && x.o.length <= 3 && x.o.join('').length <= 24) o.cls += ' inl';
+          o.opts = x.o.map(t => ({ label:t, on: v === t, pick: () => this.setAns(x.id, t) }));
+        }
+        if(x.type === 'multi'){
+          const arr = Array.isArray(v) ? v : [];
+          const mk = (t) => ({ label:t, on: has(arr, t), pick: () => { const cur = Array.isArray(this.state.a[x.id]) ? this.state.a[x.id].slice() : []; const k = cur.indexOf(t); if(k >= 0) cur.splice(k, 1); else cur.push(t); this.setAns(x.id, cur); } });
+          o.optsCls = 'hc-opts grid';
+          o.groups = x.groups ? x.groups.map(g => ({ g:g.g, hasG:true, opts:g.o.map(mk) })) : [{ g:'', hasG:false, opts:x.o.map(mk) }];
+          o.ownOn = !!x.own && has(arr, x.own); o.ownVal = a[x.id + '_own'] || ''; o.ownErr = errMiss && o.ownOn;
+          o.onOwn = (e) => this.setAns(x.id + '_own', e.target.value, true);
+        }
+        if(x.type === 'text'){ o.val = v || ''; o.ph = x.ph || ''; o.onText = (e) => this.setAns(x.id, e.target.value, true); }
+        if(x.type === 'select'){ o.selOpen = s.sel === x.id; o.selText = v || 'Выберите из списка'; o.selCls = 'hc-sel-v' + (v ? '' : ' hc-ph');
+          o.onSelToggle = () => this.selToggle(x.id); o.onSelKey = (e) => this.selKey(x.id, e); }
+        if(x.type === 'fields'){ const fv = v || {}; const fErrs = showF ? fErr : {};
+          o.fields = x.fields.map(f => ({ l:f.l, lblId:'hcl-' + x.id + '-' + f.k, unit:f.unit || '', hasUnit:!!f.unit, val:fv[f.k] || '',
+            ph: f.kind === 'date' ? 'ДД.ММ.ГГГГ' : (f.ph || ''), mode: f.kind === 'num' || f.kind === 'date' ? 'numeric' : 'text', max: f.kind === 'date' ? 10 : f.kind === 'num' ? 3 : 200,
+            cls:'hc-in ' + (f.kind === 'text' ? 'w-wide' : f.kind === 'date' ? 'w-date' : 'w-num'), wrapCls:'hc-fld' + (f.kind === 'text' ? ' grow' : ''),
+            hasErr: !!(fErrs && fErrs[f.k]), err:(fErrs && fErrs[f.k]) || '',
+            onChange: (e) => { const raw = e.target.value; const val = f.kind === 'date' ? maskDate(raw) : f.kind === 'num' ? digits(raw, 3) : raw;
+              const cur = Object.assign({}, this.state.a[x.id] || {}); if(val) cur[f.k] = val; else delete cur[f.k];
+              this.setAns(x.id, Object.keys(cur).length ? cur : undefined, true); } }));
+        }
+        if(x.type === 'numunk'){ o.unk = v === 'Не помню'; o.num = o.unk ? '' : (v || ''); o.unit = x.unit; o.numErr = !!(showF || errMiss);
+          o.onNum = (e) => this.setAns(x.id, digits(e.target.value, 3), true);
+          o.onUnk = () => this.setAns(x.id, this.state.a[x.id] === 'Не помню' ? undefined : 'Не помню'); }
+        if(x.id === 'l_uch' && v === 'Да'){ o.hasAfter = true; o.after = H.LUNG_WATCH; }
+        qs.push(o);
+      });
+      const title = b.title || '';
+      return { id:b.id, domId:'hcb-' + b.id, title, hasTitle:!!title, num: title ? (bi + 1) + '/' + st.blocks.length : '', lead:b.lead || '', hasLead:!!b.lead,
+        qs, done: !bMiss.length, cur: s.blk === b.id, icon: !bMiss.length ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line', go: () => this.goBlock(b.id) };
+    });
+    const multiBlock = st.blocks.length > 1;
+    const side = steps.map((x, k) => {
+      const done = k < i || (k <= s.reach && k !== i && !H.missing(x.id, a, p).length);
+      const stt = k === i ? 'cur' : done ? 'done' : 'todo';
+      return { n:k + 1, title:x.title, st:stt, done: stt === 'done', notDone: stt !== 'done', cur: k === i, off: k > s.reach || k === i,
+        aria: 'Шаг ' + (k + 1) + '. ' + x.title + (k === i ? ', текущий' : stt === 'done' ? ', заполнен' : ''),
+        go: () => this.goStep(x.id), hasBlocks: k === i && multiBlock, blocks };
+    }).concat([{ n:steps.length + 1, title:'Результат', st:'todo', done:false, notDone:false, flag:true, cur:false, off:true, aria:'Результат', go:() => {}, hasBlocks:false, blocks:[] }]);
+    const prof = [];
+    if(st.id === 'about'){ const today = new Date();
+      prof.push({ k:'ФИО', v:p.fio, cls:'hc-pf' }); prof.push({ k:'ИИН', v:p.iin, cls:'hc-pf' }); prof.push({ k:'Дата рождения', v:p.dob, cls:'hc-pf' });
+      prof.push({ k:'Возраст', v:p.ageText, cls:'hc-pf' }); prof.push({ k:'Пол', v:p.sexText, cls:'hc-pf' });
+      prof.push({ k:'Дата заполнения', v: pad(today.getDate()) + '.' + pad(today.getMonth() + 1) + '.' + today.getFullYear(), cls:'hc-pf' });
+      if(p.mo) prof.push({ k:'Организация ПМСП', v:p.mo, cls:'hc-pf wide' }); }
+    const last = i === steps.length - 1;
+    return { n:i + 1, total:steps.length, title:st.title, pct, progW:'width:' + pct + '%;',
+      saving: s.save === 'saving', saved: s.save === 'saved', saveFail: s.save === 'fail',
+      saveCls: 'hc-save' + (s.save === 'saved' ? ' ok' : s.save === 'fail' ? ' fail' : ''), retrySave: this.doSave,
+      memo: !!st.memo, isAbout: st.id === 'about', prof, blocks, hasChips: multiBlock, side,
+      hasFoot: !!st.foot, foot: st.foot || '', nextLabel: last ? 'Получить результат' : 'Далее', nextIcon: last ? 'ri-check-line' : 'ri-arrow-right-line' };
+  }
+
+  resVals(rec){
+    const H = window.mpHc; const res = rec.res; const o = H.OUT[res.overall];
+    const urgent = res.overall === 3;
+    const dirs = this.dirBadges(res).map(d => { const x = res.dirs[d.id]; const open = !!this.state.more[d.id];
+      const all = x.reasons || []; const shown = open ? all : all.slice(0, 4);
+      return Object.assign({}, d, { reasons:shown, hasReasons: all.length > 0, noReasons: !all.length && !x.watch, notes: x.watch ? [] : x.notes,
+        hasMore: all.length > 4, moreOpen: open, moreLabel: open ? 'Свернуть' : 'Ещё ' + (all.length - 4),
+        toggleMore: () => this.setState({ more: Object.assign({}, this.state.more, { [d.id]: !open }) }) }); });
+    return { heroCls:'hc-hero t-' + o.tone, icon:o.icon, label:o.label, text:o.text, date:H.dateOf(rec.at), urgent,
+      docPri: !urgent && res.overall >= 1, docSec: urgent, dirs, gridN:'--n:' + dirs.length + ';',
+      advice: res.advice, hasAdvice: res.advice.length > 0 };
+  }
+  sheetVals(rec){ const H = window.mpHc; if(!rec) return { dirs:[], advice:[] }; const p = H.person(); const res = rec.res;
+    return { date:H.dateOf(rec.at), fio:p.fio, iin:p.iin, dob:p.dob, age: rec.age + ' ' + H.yearsWord(rec.age), over:H.OUT[res.overall].label, overText:H.OUT[res.overall].text,
+      dirs: this.dirBadges(res).map(d => { const x = res.dirs[d.id]; return { title:d.title, out: x.watch ? 'Наблюдение у врача' : H.OUT[x.lvl].label, reasons:x.reasons, hasReasons:x.reasons.length > 0, notes:x.notes }; }),
+      advice:res.advice, hasAdvice:res.advice.length > 0, printed: dt(new Date()) }; }
+
+  renderVals(){
+    const H = window.mpHc, s = this.state;
+    const base = { screen: !s.printPrev, printPrev: s.printPrev, egovDoc:EGOV_DOC, live:s.live, codes:s.codes, selQ:s.selQ,
+      ppCls: 'hc-pp' + (s.pp ? ' open' : ''), ppOpen: s.pp, ppChev: s.pp ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line', ppToggle: () => this.setState({ pp: !s.pp }),
+      toastOn: !!s.toast, toast: s.toast || '', toastUndo: !!this._undo, undo: this.undo, mainRef:this.mainRef, h1Ref:this.h1Ref, stepRef:this.stepRef, bodyRef:this.bodyRef,
+      resRef:this.resRef, popRef:this.popRef, popListRef:this.popListRef, start:this.start, cont:this.cont, restart:this.restart, back:this.back, next:this.next,
+      retry: () => this.boot(), closePrint: () => { this.url(s.rid); location.reload(); }, toStartLink: (e) => { if(e){ e.preventDefault(); } this.toStart(); }, print: () => { try { window.print(); } catch(e){} },
+      sh: { dirs:[], advice:[] }, sheetOn:false, w:{ side:[], blocks:[], prof:[] }, r:{ dirs:[], advice:[] }, last:{ dirs:[] }, dr:{}, hist:[], histCols:[], introDirs:[],
+      selItems:[], selNone:false, mainCls:'hc-main', onSelQ: (e) => this.setState({ selQ:e.target.value, selHi:0 }) };
+    const view = s.view;
+    Object.assign(base, { isStart: view === 'start', isWiz: view === 'wiz' && !!s.p, isRes: view === 'result' && !!s.rec,
+      crumbTop: view === 'start', crumbSub: view !== 'start', crumbLast: view === 'wiz' ? 'Анкета' : 'Результат' });
+    // Панель «Прототип»
+    const who = H ? H.who() : 'base';
+    base.ppWho = !H ? [] : [['f52', 'Женщина, 52 года'], ['m45', 'Мужчина, 45 лет'], ['m61', 'Мужчина, 61 год'], ['base', 'Сейтжанова, 24 года']].map(([k, l]) => ({
+      label:l, on: who === k, icon: k[0] === 'f' || k === 'base' ? 'ri-women-line' : 'ri-men-line', pick: () => { H.setWho(k); this.showToast('Гражданин: ' + l.toLowerCase()); } }));
+    const okP = !!(H && s.p && H.eligible(s.p));
+    const seedGo = (k, t) => () => { H.seed(k); this.setState({ view:'start', rec:null, rid:'' }); this.url(''); this.top(); this.showToast(t); };
+    base.ppSeed = [['new', 'Ещё не проходил', 'ri-file-add-line'], ['draft', 'Есть черновик', 'ri-draft-line'], ['result', 'Есть результат и история', 'ri-file-list-3-line'], ['old', 'Последний результат 2 года назад', 'ri-history-line']]
+      .map(([k, l, ic]) => ({ label:l, icon:ic, off:!okP, pick: seedGo(k, l) }));
+    const lungAge = !!(s.p && s.p.age >= 50 && s.p.age <= 70);
+    base.ppRes = [['urgent', 'Срочная помощь', 'ri-alarm-warning-line'], ['diag', 'Диагностика вне скрининга', 'ri-error-warning-line'], ['plan', 'Плановое обследование', 'ri-calendar-check-line'],
+      ['none', 'Нет доп. показаний', 'ri-checkbox-circle-line'], ['watch', 'На учёте у врача', 'ri-user-heart-line'], ['smoke', 'Лёгкие: «Не помню», вредная работа', 'ri-lungs-line']]
+      .map(([k, l, ic]) => ({ label:l, icon:ic, off: !okP || (k === 'smoke' && !lungAge), pick: () => { const a = H.preset(k, s.p); const rec = H.finish(a, s.p); this.openRec(rec.id); } }));
+    const prof = H ? (H.scn(H.KEYS.SC_PROF) || 'ok') : 'ok';
+    base.ppProf = [['ok', 'Загружены'], ['nomo', 'Без медорганизации (ввод вручную)'], ['fail', 'Не загрузились']].map(([k, l]) => ({ label:l, on: prof === k,
+      pick: () => { H.scn(H.KEYS.SC_PROF, k === 'ok' ? '' : k); this.boot(k === 'fail'); } }));
+    base.ppSaveFail = !!(H && H.scn(H.KEYS.SC_SAVE) === 'fail');
+    base.ppToggleSave = () => { H.scn(H.KEYS.SC_SAVE, base.ppSaveFail ? '' : 'fail'); this.setState({ tick:s.tick + 1 }); };
+    base.ppSlow = !!(H && H.scn(H.KEYS.SC_SLOW) === '1');
+    base.ppToggleSlow = () => { H.scn(H.KEYS.SC_SLOW, base.ppSlow ? '' : '1'); this.boot(); };
+    base.ppToggleCodes = () => { ssSet(CODES, s.codes ? '' : '1'); this.setState({ codes: !s.codes }); };
+    base.ppNoRes = !(view === 'result' && s.rec);
+    base.ppPrint = () => { if(s.rec){ this.url(s.rec.id, true); location.reload(); } };
+    base.ppReset = () => { H.reset(); [H.KEYS.SC_PROF, H.KEYS.SC_SAVE, H.KEYS.SC_SLOW].forEach(k => H.scn(k, '')); this.setState({ view:'start', rec:null, rid:'', a:{} }); this.url(''); this.boot(); this.showToast('Данные раздела сброшены'); };
+
+    if(!H || !s.ready){ return Object.assign(base, { stLoading:true, stFail:false, stAge:false, stOk:false, urgOn:false }); }
+    const p = s.p;
+    Object.assign(base, { stLoading: s.loading, stFail: !s.loading && !p, stAge: !s.loading && !!p && !H.eligible(p), stOk: !s.loading && !!p && H.eligible(p) });
+
+    // Красное предупреждение: в анкете — по текущим ответам; в результате — у последнего результата со срочной помощью
+    let urg = [];
+    if(base.isWiz) urg = H.urgent(s.a);
+    if(base.isRes && s.rec && H.latest() && H.latest().id === s.rec.id) urg = s.rec.res.urgent || [];
+    base.urgOn = urg.length > 0; base.mainCls = 'hc-main' + (urg.length ? ' urg' : ''); base.urgWhy = urg.join('. ') + (base.isWiz ? '. Анкету можно продолжить' : '');
+    if(urg.length && !this._urgWas) this._urgWas = true; else if(!urg.length) this._urgWas = false;
+
+    if(base.isStart && base.stOk){
+      const d = H.draft(); const hist = H.history(); const latest = hist[0] || null; const steps = H.steps(p);
+      base.hasDraft = !!d; base.noDraft = !d; base.hasLast = !!latest; base.isNew = !latest && !d;
+      if(d){ const k = Math.max(0, steps.findIndex(x => x.id === d.step)); const pct = Math.round(k / steps.length * 100);
+        base.dr = { n:k + 1, total:steps.length, title:steps[k].title, pct, barW:'width:' + Math.max(pct, 4) + '%;', at: d.at ? dt(new Date(d.at)) : '' }; }
+      if(latest){ const b = this.badge(latest.res.overall);
+        const due = H.inviteDue() && !d;
+        base.last = Object.assign({ date:H.dateOf(latest.at), open: () => this.openRec(latest.id), openCls: due ? 'hc-btn sec' : 'hc-btn pri', againCls: due ? 'hc-btn pri' : 'hc-btn sec', dirs:this.dirBadges(latest.res), gridN:'--n:' + this.dirBadges(latest.res).length + ';' }, b);
+        const prev = hist.slice(1); base.hasHist = prev.length > 0; base.histN = prev.length;
+        base.histCols = H.DIRS.filter(x => x.id !== 'lungs' || prev.some(r => r.res.dirs.lungs)).map(x => x.title);
+        base.hist = prev.map(r => { const bb = this.badge(r.res.overall, true); const lungCol = base.histCols.length === 3;
+          const dirs = this.dirBadges(r.res); if(lungCol && dirs.length < 3) dirs.push({ cls:'hc-badge t-gray', bIcon:'ri-subtract-line', label:'—' });
+          return Object.assign({ date:H.dateOf(r.at), dirs, aria:'Результат от ' + H.dateOf(r.at), open: (e) => { if(e) e.stopPropagation(); this.openRec(r.id); },
+            onKey: (e) => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); this.openRec(r.id); } } }, bb); }); }
+      base.introDirs = [{ icon:'ri-heart-pulse-line', title:'Сердце и сосуды', sub:'' }, { icon:'ri-eye-line', title:'Глаукома', sub:'' }]
+        .concat(p.age >= 50 && p.age <= 70 ? [{ icon:'ri-lungs-line', title:'Лёгкие', sub:'' }] : []);
+      base.introSteps = steps.length;
+    }
+    if(base.isWiz){ base.w = this.wizVals();
+      if(s.sel){ const list = this.selFiltered(); const cur = s.a[s.sel];
+        base.selItems = list.map((t, k) => ({ label:t, sel: t === cur, hi: k === s.selHi, pick: () => { const id = s.sel; this.setAns(id, t); this.setState({ sel:null }); this.focusQ(id, '.hc-sel-btn'); } }));
+        base.selNone = !list.length; } }
+    if(base.isRes){ base.r = this.resVals(s.rec); base.sh = this.sheetVals(s.rec); base.sheetOn = true; }
+    if(s.printPrev){ const rec = s.rid ? H.get(s.rid) : null; base.sh = this.sheetVals(rec); base.sheetOn = false;
+      base.printPrev = !!rec; base.screen = !rec; if(!rec){ base.isStart = true; } }
+    return base;
+  }
+}
+</script>
+<template id="__bundler_thumbnail" data-bg-color="#4D42E9"><svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg"><rect width="1200" height="800" fill="#4D42E9"/><g transform="translate(480 280)"><rect width="240" height="240" rx="48" fill="#fff"/><path d="M120 44 L188 70 V122 C188 164 158 192 120 206 C82 192 52 164 52 122 V70 Z" fill="none" stroke="#4D42E9" stroke-width="14" stroke-linejoin="round"/><path d="M74 128 h22 l12 -26 16 50 12 -24 h30" fill="none" stroke="#4D42E9" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></g></svg></template>
+</body>
+</html>

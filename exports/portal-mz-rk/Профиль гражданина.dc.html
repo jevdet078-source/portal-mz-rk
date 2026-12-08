@@ -25,7 +25,8 @@
     • фото профиля — просмотр, загрузка и замена; без фото — инициалы. Окно «Изменение фото профиля» общее
       с меню кабинета (CitizenNav): событие window `mp-avatar-edit`, хранение `mp-avatar`, событие `mp-avatar-change`.
   Хранение почты — localStorage `mp-citizen-email` (нет ключа — демо-адрес, пустая строка — «Не указана»).
-  Панель «Прототип»: ФИО обычное / длинное (sessionStorage `mp-citizen-fio`, событие `mp-citizen-change`),
+  Панель «Прототип»: гражданин — демо-персоны «Проверки здоровья» (sessionStorage `mp-citizen-demo` = '' | f52 | m45 | m61),
+  ФИО обычное / длинное (sessionStorage `mp-citizen-fio`, событие `mp-citizen-change`),
   почта указана / не указана, фото — сброс, сохранение фото — успешно / ошибка (`mp-avatar-scn`).
 -->
 <x-dc>
@@ -204,7 +205,7 @@
             </button>
             <div class="pf-who">
               <h2 class="pf-fio"><span>{{ fioLast }}</span> <span>{{ fioFirst }}</span> <span>{{ fioMiddle }}</span></h2>
-              <div class="pf-iin">ИИН 020116501540</div>
+              <div class="pf-iin">ИИН {{ iin }}</div>
               <button type="button" class="pf-btn sec" onClick="{{ editPhoto }}" aria-haspopup="dialog"><i class="{{ photoIcon }}" aria-hidden="true"></i>{{ photoAct }}</button>
             </div>
           </div>
@@ -288,19 +289,26 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
 // Авторизованный гражданин (демо) — то же в Header и CitizenNav.
 // Длинное ФИО — проверка переноса: sessionStorage mp-citizen-fio = long, событие mp-citizen-change
+// Демо-персоны «Проверки здоровья» — sessionStorage mp-citizen-demo = f52 | m45 | m61 (важнее mp-citizen-fio; данные — PERSONAS в HcData)
 const ME_FIO = {
-  base: { last:'Сейтжанова', first:'Аружан', middle:'Маратовна' },
-  long: { last:'Нурмухамбетова-Сейтжанова', first:'Аружан-Айгерим', middle:'Мухамедкаримовна' },
+  base: { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', iin:'020116501540', mail:'a.seitzhanova@mail.kz' },
+  long: { last:'Нурмухамбетова-Сейтжанова', first:'Аружан-Айгерим', middle:'Мухамедкаримовна', iin:'020116501540', mail:'a.seitzhanova@mail.kz' },
+  f52:  { last:'Касымова', first:'Гульнара', middle:'Ерлановна', iin:'740312400512', mail:'g.kassymova@mail.kz', tag:'Касымова, 52' },
+  m45:  { last:'Нурланов', first:'Ерлан', middle:'Серикович', iin:'810527301236', mail:'e.nurlanov@mail.kz', tag:'Нурланов, 45' },
+  m61:  { last:'Абенов', first:'Серик', middle:'Канатович', iin:'650904300817', mail:'s.abenov@mail.kz', tag:'Абенов, 61' },
 };
-const FIO_KEY = 'mp-citizen-fio', FIO_EVT = 'mp-citizen-change';
+const FIO_KEY = 'mp-citizen-fio', FIO_EVT = 'mp-citizen-change', DEMO_KEY = 'mp-citizen-demo';
 const readFioKind = () => { try { return sessionStorage.getItem(FIO_KEY) === 'long' ? 'long' : 'base'; } catch(e){ return 'base'; } };
+const readWho = () => { try { const d = sessionStorage.getItem(DEMO_KEY) || ''; return (ME_FIO[d] && d !== 'base' && d !== 'long') ? d : ''; } catch(e){ return ''; } };
 
 const AVA_KEY = 'mp-avatar', AVA_EVT = 'mp-avatar-change', AVA_SCN = 'mp-avatar-scn';
 const readPhoto = () => { try { return localStorage.getItem(AVA_KEY) || ''; } catch(e){ return ''; } };
 
 // Почта: нет ключа — демо-адрес; пустая строка — «Не указана»
+// Демо-адрес — свой у каждой демо-персоны
 const MAIL_KEY = 'mp-citizen-email', MAIL_DEMO = 'a.seitzhanova@mail.kz';
-const readMail = () => { try { const v = localStorage.getItem(MAIL_KEY); return v == null ? MAIL_DEMO : v; } catch(e){ return MAIL_DEMO; } };
+const mailDemo = () => (ME_FIO[readWho()] || {}).mail || MAIL_DEMO;
+const readMail = () => { try { const v = localStorage.getItem(MAIL_KEY); return v == null ? mailDemo() : v; } catch(e){ return mailDemo(); } };
 const writeMail = (v) => { try { localStorage.setItem(MAIL_KEY, v); } catch(e){} };
 const MAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const ERR = { empty:'Введите электронную почту', keep:'Удалить электронную почту нельзя — укажите новый адрес', format:'Неверный формат электронной почты. Пример: name@mail.kz' };
@@ -333,7 +341,7 @@ const installTips = () => {
 class Component extends DCLogic {
   inputRef = React.createRef();
   mailBtnRef = React.createRef();
-  state = { fioKind:readFioKind(), photo:readPhoto(), mail:readMail(), editing:false, draft:'', err:'', tried:false, saving:false,
+  state = { fioKind:readFioKind(), who:readWho(), photo:readPhoto(), mail:readMail(), editing:false, draft:'', err:'', tried:false, saving:false,
             toast:'', live:'', ppOpen:false, scn:(() => { try { return sessionStorage.getItem(AVA_SCN) || 'ok'; } catch(e){ return 'ok'; } })() };
 
   componentDidMount(){
@@ -342,6 +350,9 @@ class Component extends DCLogic {
     window.addEventListener(AVA_EVT, this._onPhoto);
     this._onStorage = (e) => { if(e.key === AVA_KEY) this._onPhoto(); if(e.key === MAIL_KEY && !this.state.editing) this.setState({ mail: readMail() }); };
     window.addEventListener('storage', this._onStorage);
+    // Персона или ФИО сменились в другом месте (панель «Прототип» раздела «Проверка здоровья»)
+    this._onMe = () => this.setState({ fioKind: readFioKind(), who: readWho(), mail: this.state.editing ? this.state.mail : readMail() });
+    window.addEventListener(FIO_EVT, this._onMe);
     // Уход со страницы с несохранённой почтой — предупреждение браузера
     this._unload = (e) => { const s = this.state; if(s.editing && s.draft.trim() !== s.mail){ e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', this._unload);
@@ -349,6 +360,7 @@ class Component extends DCLogic {
   componentWillUnmount(){
     window.removeEventListener(AVA_EVT, this._onPhoto);
     window.removeEventListener('storage', this._onStorage);
+    window.removeEventListener(FIO_EVT, this._onMe);
     window.removeEventListener('beforeunload', this._unload);
     clearTimeout(this._toastT); clearTimeout(this._saveT);
   }
@@ -394,13 +406,19 @@ class Component extends DCLogic {
 
   // ---------- Прототип ----------
   setFio(kind){
-    try { if(kind === 'long') sessionStorage.setItem(FIO_KEY, 'long'); else sessionStorage.removeItem(FIO_KEY); } catch(e){}
-    try { window.dispatchEvent(new CustomEvent(FIO_EVT)); } catch(e){}
-    this.setState({ fioKind:kind });
+    try { if(kind === 'long') sessionStorage.setItem(FIO_KEY, 'long'); else sessionStorage.removeItem(FIO_KEY); sessionStorage.removeItem(DEMO_KEY); } catch(e){}
+    this.setState({ fioKind:kind, who:'', mail:readMail() });
+    try { window.dispatchEvent(new CustomEvent(FIO_EVT)); window.dispatchEvent(new CustomEvent('mp-hc-change')); } catch(e){}
+  }
+  // Демо-персона «Проверки здоровья»: '' — Сейтжанова, f52 | m45 | m61 (то же, что mpHc.setWho)
+  setWho(k){
+    try { if(k) sessionStorage.setItem(DEMO_KEY, k); else sessionStorage.removeItem(DEMO_KEY); } catch(e){}
+    this.setState({ who:k, mail:readMail() });
+    try { window.dispatchEvent(new CustomEvent(FIO_EVT)); window.dispatchEvent(new CustomEvent('mp-hc-change')); } catch(e){}
   }
   setMailDemo(has){
     clearTimeout(this._saveT);
-    const v = has ? MAIL_DEMO : '';
+    const v = has ? mailDemo() : '';
     writeMail(v);
     this.setState({ mail:v, editing:false, draft:'', err:'', tried:false, saving:false });
   }
@@ -408,13 +426,13 @@ class Component extends DCLogic {
 
   renderVals(){
     const s = this.state;
-    const me = ME_FIO[s.fioKind];
+    const me = ME_FIO[s.who] || ME_FIO[s.fioKind];
     const hasMail = !!s.mail;
     const errShown = s.err ? ERR[s.err] : '';
     const opt = (label, on, onClick) => ({ label, on:String(on), onClick });
 
     return {
-      fioLast: me.last, fioFirst: me.first, fioMiddle: me.middle,
+      fioLast: me.last, fioFirst: me.first, fioMiddle: me.middle, iin: me.iin,
       initials: (me.last[0] + me.first[0]).toUpperCase(),
       // фото фоном и стилем-объектом: <img src="{{ }}"> браузер запрашивает до подстановки (404),
       // а строку стилей рантайм делит по «;», которая есть в data:-URL
@@ -455,7 +473,8 @@ class Component extends DCLogic {
       ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
       ppToggle: () => this.setState({ ppOpen: !s.ppOpen }),
       ppGroups: [
-        { label:'ФИО', opts:[ opt('Обычное', s.fioKind === 'base', () => this.setFio('base')), opt('Длинное', s.fioKind === 'long', () => this.setFio('long')) ] },
+        { label:'Гражданин', opts:[ opt('Сейтжанова, 24', !s.who, () => this.setWho('')) ].concat(['f52', 'm45', 'm61'].map(k => opt(ME_FIO[k].tag, s.who === k, () => this.setWho(k)))) },
+        { label:'ФИО', opts:[ opt('Обычное', !s.who && s.fioKind === 'base', () => this.setFio('base')), opt('Длинное', !s.who && s.fioKind === 'long', () => this.setFio('long')) ] },
         { label:'Электронная почта', opts:[ opt('Указана', hasMail, () => this.setMailDemo(true)), opt('Не указана', !hasMail, () => this.setMailDemo(false)) ] },
         { label:'Сохранение фото', opts:[ opt('Успешно', s.scn !== 'fail', () => this.setScn('ok')), opt('Ошибка', s.scn === 'fail', () => this.setScn('fail')) ] },
       ],

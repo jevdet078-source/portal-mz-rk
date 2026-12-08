@@ -42,7 +42,7 @@ async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData)\.dc\.html$/;
 let ok = 0;
 for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);
@@ -202,6 +202,23 @@ await scenario('Госреестр ЛС и МИ: открытый реестр �
   if (rows < 5) throw new Error('в открытом реестре строк: ' + rows);
   if (errs.length) throw new Error(errs[0]);
   return `строк на странице ${rows}, открытая карточка без служебных полей, карточка АРМ КФ`;
+});
+
+await scenario('Проверка здоровья: старт → «Начать» → шаг «О себе»; результат «Срочная помощь» с плашкой 103', async () => {
+  const { page, errors } = await open('Проверка здоровья.dc.html', { hash: '?demo=f52', ls: { 'mp-profile': 'citizen' } });
+  // чистое хранилище раздела: ls-ключи ставятся при каждой загрузке, поэтому сброс — один раз, через mpHc
+  await page.waitForFunction(() => !!window.mpHc, { timeout: 30000 }).catch(async () => { throw new Error("шаг 1: " + (await bodyText(page)).slice(0, 300)); });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 30000 }), page.evaluate(() => { window.mpHc.reset(); location.reload(); })]);
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => x.textContent.trim().startsWith('Начать')), { timeout: 30000 }).catch(async () => { throw new Error("шаг 2: " + (await bodyText(page)).slice(0, 300)); });
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('Начать')).click());
+  await page.waitForFunction(() => /Шаг 1 из 5/.test(document.body.innerText) && /О себе/.test(document.body.innerText), { timeout: 15000 }).catch(async () => { throw new Error("шаг 3: " + (await bodyText(page)).slice(0, 300)); });
+  const id = await page.evaluate(() => { const H = window.mpHc; const p = H.person(); return H.finish(H.preset('urgent', p), p).id; });
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 30000 }), page.evaluate((id) => { location.search = '?r=' + id; }, id)]);
+  await page.waitForFunction(() => /Общий итог: Срочная помощь/.test(document.body.innerText), { timeout: 30000 }).catch(async () => { throw new Error("шаг 4: " + (await bodyText(page)).slice(0, 300)); });
+  need(await bodyText(page), ['Вызовите 103 сейчас', 'Сердце и сосуды', 'Глаукома', 'Лёгкие', 'Это не диагноз'], 'результат');
+  if (errors.length) throw new Error(errors[0]);
+  await page.close();
+  return 'шаг 1 из 5 у 52-летней, результат с плашкой 103 и тремя направлениями';
 });
 
 await scenario('Главная J на телефоне 375 px — без горизонтальной прокрутки', async () => {

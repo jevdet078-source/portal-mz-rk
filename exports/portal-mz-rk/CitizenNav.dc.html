@@ -18,11 +18,11 @@
   Обёртка cn-host — sticky на десктопе; на ≤1024px карточка сжимается в строку, разделы — горизонтальной лентой.
 
   Пропсы:
-    active — overview | lmk | epz-view | epz-access | family | services | requests | notif (notif — пункта в меню нет, ничего не выделено)
+    active — overview | lmk | epz-view | health-check | epz-access | family | services | requests | notif (notif — пункта в меню нет, ничего не выделено)
     epz    — "0": группа ЭПЗ свёрнута при открытии (ЭПЗ ребёнка: подразделы собственного ЭПЗ не путаются с вкладками паспорта ребёнка)
 
   Порядок разделов (замечания аналитика 25.11): Главная (сводка ЭПЗ), Электронный паспорт здоровья (подразделы раскрыты),
-  Услуги, Мои заявки, Моя семья, Личная медицинская карта, Управление доступами к ЭПЗ. «Уведомления» — колокольчиком в шапке
+  Проверка здоровья (ПЗ 08.12.2026: «щит с пульсом» — глифы RemixIcon в .cn-ico-hc), Услуги, Мои заявки, Моя семья, Личная медицинская карта, Управление доступами к ЭПЗ. «Уведомления» — колокольчиком в шапке
   (Header), «Журнал сессий» — в меню профиля в шапке; в этом меню их нет.
   Заголовок группы ЭПЗ ведёт в первый подраздел — «Амбулаторную помощь»,
   шеврон раскрывает подразделы ЭПЗ (Амбулаторная помощь … Больничные и справки → «Просмотр ЭПЗ.dc.html#<раздел>»;
@@ -48,6 +48,8 @@
       возвращается туда, откуда окно открыли.
   ФИО — демо-гражданин; длинное ФИО для проверки переноса — sessionStorage `mp-citizen-fio` = long,
   событие window `mp-citizen-change` (панель «Прототип» на странице профиля).
+  Демо-персоны «Проверки здоровья» — sessionStorage `mp-citizen-demo` = f52 | m45 | m61 (ФИО и ИИН; важнее `mp-citizen-fio`),
+  то же событие `mp-citizen-change`. Данные персон — PERSONAS в HcData, здесь — копия ФИО и ИИН.
 -->
 <x-dc>
 <helmet>
@@ -91,6 +93,14 @@
   .cn-it:hover{background:var(--n100);}
   .cn-it.on,.cn-it.on:hover{background:var(--primary);color:#fff;font-weight:600;}
   .cn-lbl{flex:1;min-width:0;text-align:left;}
+  /* «Щит с пульсом» (п. 2.1 ПЗ «Проверка здоровья»): в RemixIcon такого нет — щит ri-shield-line + уменьшенный пульс ri-pulse-fill внутри (толщина линии как у щита).
+     Активный пункт (В7): залитый щит ri-shield-fill, пульс — вырезом цвета фона пункта */
+  .cn-ico-hc{position:relative;display:inline-block;width:1em;height:1em;font-family:'remixicon' !important;font-style:normal;line-height:1;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;}
+  .cn-ico-hc::before,.cn-ico-hc::after{position:absolute;line-height:1;}
+  .cn-ico-hc::before{content:"\f108";left:0;top:0;font-size:1em;}
+  .cn-ico-hc::after{content:"\f034";left:50%;top:46%;transform:translate(-50%,-50%);font-size:.56em;}
+  .cn-it.on .cn-ico-hc::before{content:"\f103";}
+  .cn-it.on .cn-ico-hc::after{color:var(--primary);}
   /* Группа «Электронный паспорт здоровья»: ссылка на сводку + шеврон раскрытия поверх правого края */
   .cn-grp{position:relative;flex:0 0 auto;}
   .cn-grp-a{padding-right:44px;}
@@ -229,7 +239,7 @@
     </button>
     <div class="cn-who">
       <a href="Профиль гражданина.dc.html" class="cn-name" title="Перейти в профиль"><span>{{ fioLast }}</span> <span>{{ fioFirst }}</span> <span>{{ fioMiddle }}</span></a>
-      <div class="cn-iin">ИИН 020116501540</div>
+      <div class="cn-iin">ИИН {{ iin }}</div>
     </div>
   </div>
   </sc-if>
@@ -367,6 +377,8 @@ const CN_ITEMS = [
   { id:'overview', label:'Главная', icon:'ri-home-4-line', href:LK },
   { id:'epz-view', label:'Электронный паспорт здоровья', icon:'ri-heart-pulse-line', href:EPZ + '#ambulatory',
     children: EPZ_SUB.map(([id, label, icon]) => ({ id:'epz:' + id, label, icon, href:EPZ + '#' + id })) },
+  // «Проверка здоровья» (ПЗ 08.12.2026, п. 2.1): сразу после ЭПЗ; значок «щит с пульсом» собран из глифов RemixIcon (.cn-ico-hc)
+  { id:'health-check', label:'Проверка здоровья', icon:'cn-ico-hc', href:'Проверка здоровья.dc.html' },
   { id:'services', label:'Услуги', icon:'ri-apps-2-line', href:'Услуги гражданина.dc.html' },
   { id:'requests', label:'Мои заявки', icon:'ri-draft-line', href:'Мои заявки гражданина.dc.html' },
   { id:'family', label:'Моя семья', icon:'ri-parent-line', href:'Моя семья.dc.html' },
@@ -394,11 +406,15 @@ const readPhoto = () => { try { return localStorage.getItem(AVA_KEY) || ''; } ca
 
 // Авторизованный гражданин (демо). То же в Header и «Профиле гражданина».
 // Длинное ФИО — проверка переноса: sessionStorage mp-citizen-fio = long, событие mp-citizen-change
+// Демо-персоны «Проверки здоровья» — sessionStorage mp-citizen-demo = f52 | m45 | m61 (данные — PERSONAS в HcData)
 const ME_FIO = {
-  base: { last:'Сейтжанова', first:'Аружан', middle:'Маратовна' },
-  long: { last:'Нурмухамбетова-Сейтжанова', first:'Аружан-Айгерим', middle:'Мухамедкаримовна' },
+  base: { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', iin:'020116501540' },
+  long: { last:'Нурмухамбетова-Сейтжанова', first:'Аружан-Айгерим', middle:'Мухамедкаримовна', iin:'020116501540' },
+  f52:  { last:'Касымова', first:'Гульнара', middle:'Ерлановна', iin:'740312400512' },
+  m45:  { last:'Нурланов', first:'Ерлан', middle:'Серикович', iin:'810527301236' },
+  m61:  { last:'Абенов', first:'Серик', middle:'Канатович', iin:'650904300817' },
 };
-const readMe = () => { let k = 'base'; try { if(sessionStorage.getItem('mp-citizen-fio') === 'long') k = 'long'; } catch(e){} return ME_FIO[k]; };
+const readMe = () => { let k = 'base'; try { const d = sessionStorage.getItem('mp-citizen-demo') || ''; if(ME_FIO[d] && d !== 'base' && d !== 'long') k = d; else if(sessionStorage.getItem('mp-citizen-fio') === 'long') k = 'long'; } catch(e){} return ME_FIO[k]; };
 
 class Component extends DCLogic {
   navRef = React.createRef();
@@ -658,7 +674,7 @@ class Component extends DCLogic {
       onLogout: () => { try { localStorage.removeItem('mp-profile'); localStorage.removeItem('mp-iin'); } catch(e){} },
 
       showCard: active !== 'profile',
-      fioLast: s.me.last, fioFirst: s.me.first, fioMiddle: s.me.middle,
+      fioLast: s.me.last, fioFirst: s.me.first, fioMiddle: s.me.middle, iin: s.me.iin,
       initials: (s.me.last[0] + s.me.first[0]).toUpperCase(),
       photo: s.photo, hasPhoto: !!s.photo, noPhoto: !s.photo,
       avaTip: s.photo ? 'Изменить фото' : 'Загрузить фото',
