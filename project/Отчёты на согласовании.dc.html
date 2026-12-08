@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  «На согласовании» — раздел руководителей и первых руководителей всех уровней (замечания аналитика 08.12.2026, п. 9 и 16):
+  всё, что ждёт подписи текущей роли (mpRep.approvals()): таблицы своей МО (руководитель — «На подписи у руководителя»,
+  первый руководитель — «На подписи у первого руководителя»), свод филиала (руководитель отдела и первый руководитель ННЦРЗ,
+  руководитель УЗ), свод по Республике (руководитель и первый руководитель ЦА ННЦРЗ).
+  Строка целиком ведёт в таблицу / свод — там просмотр и подпись; индекс формы — в паспорт формы.
+  Столбцы: Форма (индекс, год) · Документ (таблица или свод, наименование формы) · Статус · Поступило (когда дошло до роли) · переход.
+  Поиск по индексу и наименованию формы, таблицы, свода. Пусто — «Документов на согласовании нет».
+  Показ прототипа: роль, «Направить документ на подпись» (демо-переход: таблица / свод доходит до текущей роли), состояние экрана, сброс.
+  Разделы раздела — левое меню RepNav. Другим ролям страница показывает сообщение и ссылку на журнал.
+-->
+<x-dc>
+<helmet>
+<style>
+  body{ margin:0; background:#fff; }
+  .rf{ display:flex; flex-direction:column; min-height:100vh; font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .rf, .rf *, .rf *::before, .rf *::after{ box-sizing:border-box; }
+  .rf button, .rf input{ font-family:inherit; }
+  .rf :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .rf-top{ position:sticky; top:0; z-index:40; }
+  .rf-main{ flex:1 0 auto; background:linear-gradient(180deg, color-mix(in srgb, var(--b50) 75%, #fff) 0, #fff 340px); padding-bottom:clamp(32px,3.4vw,64px); }
+  html[data-fill="flat"] .rf-main{ background:#fff; }
+
+  .rf-crow{ display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:36px; padding-top:clamp(12px,1vw,18px); }
+  .rf-crumbs{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; font-size:13.5px; line-height:20px; color:var(--n500); }
+  .rf-crumbs li{ display:inline-flex; align-items:center; gap:6px; }
+  .rf-crumbs a{ display:inline-flex; align-items:center; gap:6px; color:var(--n500); text-decoration:none; border-radius:6px; transition:color .15s; }
+  .rf-crumbs a:hover{ color:var(--b700); }
+  .rf-crumbs a i{ font-size:16px; }
+  .rf-crumbs > li > i{ font-size:16px; color:var(--n300); }
+  .rf-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
+
+  .rf-lay{ display:grid; grid-template-columns:clamp(264px,17vw,300px) minmax(0,1fr); gap:clamp(20px,1.6vw,28px); align-items:start; margin-top:clamp(10px,.9vw,16px); }
+  .rf-side{ position:sticky; top:88px; }
+  .rf-body{ min-width:0; }
+
+  .rf-hero{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; min-height:46px; padding:0 0 clamp(14px,1.1vw,20px); }
+  .rf-hic{ flex:0 0 auto; width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; background:#fff; color:var(--b600); font-size:22px; box-shadow:inset 0 0 0 1px var(--b100), 0 1px 2px rgba(10,13,20,.04); }
+  .rf-h1{ margin:0; font-size:clamp(26px,1vw + 15px,36px); line-height:1.15; font-weight:600; letter-spacing:-.028em; }
+  .rf-cnt{ height:28px; min-width:32px; padding:0 10px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
+
+  .rf-reg{ border:1px solid var(--n200); border-radius:20px; background:#fff; box-shadow:var(--hm-sh1); overflow:clip; }
+  .rf-bar{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:14px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); }
+  .rf-q{ position:relative; flex:1 1 320px; max-width:560px; }
+  .rf-q > i{ position:absolute; left:13px; top:50%; transform:translateY(-50%); font-size:18px; color:var(--n400); pointer-events:none; }
+  .rf-q input{ width:100%; height:42px; padding:0 40px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14.5px; font-weight:500; color:var(--n900); transition:box-shadow .15s; }
+  .rf-q input::placeholder{ color:var(--n400); font-weight:400; }
+  .rf-q input:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .rf-q input:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .rf-q .ap-clr{ position:absolute; right:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border:none; border-radius:8px; background:none; color:var(--n400); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .rf-q .ap-clr:hover{ background:var(--n100); color:var(--n900); }
+
+  .ap-tbl{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:14px; }
+  .ap-tbl th{ position:sticky; top:72px; z-index:2; height:44px; padding:6px 10px; text-align:left; font-size:12.5px; line-height:16px; font-weight:600; color:var(--n500); background:var(--n50); border-bottom:1px solid var(--n200); vertical-align:middle; }
+  .ap-tbl td{ height:64px; padding:10px; border-bottom:1px solid var(--n100); vertical-align:middle; color:var(--n700); line-height:1.35; }
+  .ap-tbl tbody tr:last-child td{ border-bottom:none; }
+  .ap-tbl th:first-child, .ap-tbl td:first-child{ padding-left:clamp(16px,1.4vw,24px); }
+  .ap-tbl th:last-child, .ap-tbl td:last-child{ padding-right:clamp(16px,1.4vw,24px); text-align:right; }
+  .ap-tbl .c-f{ width:clamp(112px,7.4vw,140px); } .ap-tbl .c-st{ width:clamp(230px,16vw,300px); } .ap-tbl .c-dt{ width:clamp(112px,7.6vw,132px); } .ap-tbl .c-go{ width:clamp(44px,3vw,56px); }
+  .ap-row{ cursor:pointer; transition:background .12s; }
+  .ap-row:hover{ background:var(--n50); }
+  .ap-row:hover .ap-doc{ color:var(--b700); }
+  .ap-row:hover .ap-go{ color:var(--b600); }
+  .ap-idx{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:7px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13.5px; font-weight:600; white-space:nowrap; text-decoration:none; transition:background .12s, box-shadow .12s; }
+  a.ap-idx:hover{ background:var(--b100); box-shadow:inset 0 0 0 1px var(--b200); }
+  .ap-y{ display:block; margin-top:5px; font-size:13px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .ap-lk{ color:inherit; text-decoration:none; border-radius:6px; }
+  .ap-doc{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:600; color:var(--n900); transition:color .12s; }
+  .ap-doc small{ margin-right:6px; font-size:13px; font-weight:600; color:var(--n500); }
+  .ap-nm{ display:block; margin-top:3px; font-size:13px; color:var(--n500); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ap-tbl .rp-st{ height:auto; min-height:24px; padding:3px 8px 3px 6px; font-size:12.5px; line-height:16px; max-width:100%; white-space:normal; }
+  .ap-dt{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .ap-go{ font-size:20px; color:var(--n400); transition:color .12s; }
+  mark{ background:color-mix(in srgb, var(--bacc) 32%, transparent); color:inherit; border-radius:3px; padding:0 1px; }
+
+  .ap-sk{ display:grid; grid-template-columns:clamp(112px,7.4vw,140px) minmax(0,1fr) clamp(230px,16vw,300px) clamp(112px,7.6vw,132px) 44px; align-items:center; gap:0 20px; height:64px; padding:0 clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n100); }
+  .ap-sk:last-child{ border-bottom:none; }
+  .ap-ft{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px clamp(16px,1.4vw,24px); border-top:1px solid var(--n200); font-size:14px; line-height:20px; color:var(--n500); font-variant-numeric:tabular-nums; }
+
+  @media (max-width:1180px){ .ap-tbl th{ position:static; } }
+  @media (max-width:1024px){ .rf-lay{ grid-template-columns:minmax(0,1fr); gap:16px; } .rf-side{ position:static; } }
+  @media (max-width:900px){
+    .ap-tbl, .ap-tbl tbody, .ap-tbl tr, .ap-tbl td{ display:block; width:auto !important; }
+    .ap-tbl thead{ display:none; }
+    .ap-row{ display:grid !important; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:14px 16px; border-bottom:1px solid var(--n100); }
+    .ap-tbl td, .ap-tbl td:first-child, .ap-tbl td:last-child{ height:auto; padding:0; border:none; text-align:left; }
+    .ap-row td.c-go{ grid-column:2; grid-row:1; text-align:right; }
+    .ap-row td.c-z, .ap-row td.c-st, .ap-row td.c-dt{ grid-column:1 / -1; }
+    .ap-y{ display:inline; margin:0 0 0 8px; }
+    .ap-sk{ grid-template-columns:90px minmax(0,1fr); } .ap-sk .c-st, .ap-sk .c-dt, .ap-sk .c-go{ display:none; }
+  }
+  @media (max-width:640px){ .rf-q{ max-width:none; flex-basis:100%; } }
+</style>
+</helmet>
+
+<div class="rf">
+  <dc-import name="HomeData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsSchema" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
+  <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
+  <div class="rf-top"><dc-import name="PortalHeader" look="light" section="reports" hint-size="100%,72px"></dc-import></div>
+
+  <main class="rf-main">
+    <div class="hm-wrap">
+      <div class="rf-crow">
+        <nav aria-label="Хлебные крошки">
+          <ol class="rf-crumbs">
+            <li><a href="{{ homeHref }}"><i class="ri-home-5-line" aria-hidden="true"></i>Главная</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><a href="Отчётные формы.dc.html">Отчётные формы</a><i class="ri-arrow-right-s-line" aria-hidden="true"></i></li>
+            <li><span aria-current="page">На согласовании</span></li>
+          </ol>
+        </nav>
+        <div class="rp-demo">
+          <button type="button" class="rp-demo-btn" onClick="{{ toggleDemo }}" aria-expanded="{{ demoOpen }}" aria-haspopup="menu" aria-label="Показ прототипа: роль и состояние" data-tip="Только для показа прототипа: роль из авторизации и состояния экрана"><i class="ri-slideshow-3-line"></i><span>Показ прототипа</span><i class="ri-arrow-down-s-line"></i></button>
+          <sc-if value="{{ demoOpenB }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-veil" onClick="{{ closeAll }}"></div>
+            <div class="rp-menu" role="menu">
+              <sc-for list="{{ demoRoles }}" as="o" hint-placeholder-count="9">
+                <sc-if value="{{ o.isLb }}" hint-placeholder-val="{{ false }}"><div class="rp-mlb">{{ o.label }}</div></sc-if>
+                <sc-if value="{{ o.isItem }}" hint-placeholder-val="{{ true }}"><button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><i class="{{ o.icon }}"></i><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button></sc-if>
+              </sc-for>
+              <sc-if value="{{ canDemoSend }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-mlb">Данные</div>
+                <button type="button" class="rp-mi" role="menuitem" onClick="{{ demoSend }}" data-tip="{{ demoSendTip }}"><i class="ri-quill-pen-line"></i><span>Направить документ на подпись</span></button>
+              </sc-if>
+              <div class="rp-mlb">Состояние экрана</div>
+              <sc-for list="{{ demoStates }}" as="o" hint-placeholder-count="4">
+                <button type="button" class="rp-mi" role="menuitemradio" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}"><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+              </sc-for>
+              <div class="rp-msep"></div>
+              <button type="button" class="rp-mi" role="menuitem" onClick="{{ resetData }}"><i class="ri-restart-line"></i><span>Сбросить данные прототипа</span></button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+
+      <div class="rf-lay">
+      <aside class="rf-side"><dc-import name="RepNav" active="approve" hint-size="300px,220px"></dc-import></aside>
+      <div class="rf-body">
+      <div class="rf-hero">
+        <span class="rf-hic" aria-hidden="true"><i class="ri-quill-pen-line"></i></span>
+        <h1 class="rf-h1">На согласовании</h1>
+        <sc-if value="{{ showCnt }}" hint-placeholder-val="{{ true }}"><span class="rf-cnt" aria-label="{{ cntAria }}" data-tip="{{ cntAria }}">{{ total }}</span></sc-if>
+      </div>
+
+      <sc-if value="{{ noRight }}" hint-placeholder-val="{{ false }}">
+        <section class="rf-reg">
+          <div class="rp-state" role="status">
+            <span class="ic"><i class="ri-lock-line"></i></span>
+            <h3>Раздел доступен руководителям и первым руководителям</h3>
+            <a class="rp-btn pri" href="{{ backHref }}"><i class="ri-arrow-left-line"></i>{{ backLabel }}</a>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ canSee }}" hint-placeholder-val="{{ true }}">
+        <section class="rf-reg" aria-label="Документы на согласовании">
+          <sc-if value="{{ showBar }}" hint-placeholder-val="{{ true }}">
+            <div class="rf-bar">
+              <div class="rf-q">
+                <i class="ri-search-line" aria-hidden="true"></i>
+                <input type="search" value="{{ q }}" onChange="{{ onQ }}" placeholder="Поиск по индексу и наименованию" aria-label="Поиск по индексу и наименованию" autocomplete="off">
+                <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap-clr" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-line"></i></button></sc-if>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ loading }}" hint-placeholder-val="{{ true }}">
+            <div aria-busy="true" aria-label="Загрузка">
+              <sc-for list="{{ skel }}" as="k" hint-placeholder-count="4">
+                <div class="ap-sk">
+                  <span><span class="rp-ln" style="width:76px;height:24px;border-radius:7px;"></span></span>
+                  <span><span class="rp-ln" style="{{ k.w }}"></span><span class="rp-ln" style="width:34%;margin-top:8px;"></span></span>
+                  <span class="c-st"><span class="rp-ln" style="width:72%;height:24px;border-radius:999px;"></span></span>
+                  <span class="c-dt"><span class="rp-ln" style="width:76px;"></span></span>
+                  <span class="c-go"></span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showError }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state err" role="alert">
+              <span class="ic"><i class="ri-cloud-off-line"></i></span>
+              <h3>Не удалось получить документы</h3>
+              <p>Сервис отчётности не ответил. Повторите попытку</p>
+              <button type="button" class="rp-btn pri" onClick="{{ retry }}"><i class="ri-refresh-line"></i>Повторить</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showEmpty }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state" role="status">
+              <span class="ic"><i class="ri-checkbox-circle-line"></i></span>
+              <h3>Документов на согласовании нет</h3>
+              <a class="rp-btn sec" href="{{ backHref }}"><i class="ri-arrow-left-line"></i>{{ backLabel }}</a>
+            </div>
+          </sc-if>
+          <sc-if value="{{ showNone }}" hint-placeholder-val="{{ false }}">
+            <div class="rp-state" role="status">
+              <span class="ic"><i class="ri-file-search-line"></i></span>
+              <h3>Ничего не найдено</h3>
+              <button type="button" class="rp-btn sec" onClick="{{ clearQ }}"><i class="ri-filter-off-line"></i>Сбросить поиск</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showTable }}" hint-placeholder-val="{{ false }}">
+            <table class="ap-tbl">
+              <thead><tr>
+                <th class="c-f" scope="col">Форма</th>
+                <th class="c-z" scope="col">Документ</th>
+                <th class="c-st" scope="col">Статус</th>
+                <th class="c-dt" scope="col">Поступило</th>
+                <th class="c-go" scope="col"><span class="hm-sr">Открыть</span></th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+                  <tr class="ap-row" onClick="{{ r.go }}" title="{{ r.tip }}">
+                    <td class="c-f"><a class="ap-idx" href="{{ r.passHref }}" data-tip="Паспорт формы"><sc-for list="{{ r.idxP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></a><span class="ap-y">{{ r.y }}</span></td>
+                    <td class="c-z">
+                      <a class="ap-lk" href="{{ r.href }}" aria-label="{{ r.aria }}">
+                        <span class="ap-doc" title="{{ r.docTitle }}"><sc-if value="{{ r.hasCode }}" hint-placeholder-val="{{ false }}"><small>Таблица {{ r.code }}</small></sc-if><sc-for list="{{ r.docP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span>
+                      </a>
+                      <span class="ap-nm" title="{{ r.formName }}"><sc-for list="{{ r.nmP }}" as="p" hint-placeholder-count="1"><sc-if value="{{ p.hl }}" hint-placeholder-val="{{ false }}"><mark>{{ p.t }}</mark></sc-if><sc-if value="{{ p.pl }}" hint-placeholder-val="{{ true }}">{{ p.t }}</sc-if></sc-for></span>
+                    </td>
+                    <td class="c-st"><span class="{{ r.stCls }}"><i class="{{ r.icon }}"></i>{{ r.label }}</span></td>
+                    <td class="c-dt"><span class="ap-dt" data-tip="{{ r.dtTip }}">{{ r.date }}</span></td>
+                    <td class="c-go"><i class="ri-arrow-right-s-line ap-go" aria-hidden="true"></i></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+            <div class="ap-ft"><span>{{ rangeText }}</span></div>
+          </sc-if>
+        </section>
+      </sc-if>
+      </div>
+      </div>
+    </div>
+  </main>
+
+  <dc-import name="PortalFooter" hint-size="100%,420px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const STATES = [ { id:'ok', label:'Документы' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка получения данных' }, { id:'empty', label:'Пусто' } ];
+// подсветка найденного: [{ t, hl, pl }]
+function parts(text, q){
+  text = String(text || ''); if(!q) return [{ t:text, hl:false, pl:true }];
+  const low = text.toLowerCase(), ql = q.toLowerCase(), out = []; let i = 0;
+  while(i < text.length){ const j = low.indexOf(ql, i); if(j < 0){ out.push({ t:text.slice(i), hl:false, pl:true }); break; } if(j > i) out.push({ t:text.slice(i, j), hl:false, pl:true }); out.push({ t:text.slice(j, j + q.length), hl:true, pl:false }); i = j + q.length; }
+  return out;
+}
+// Показ прототипа: довести документ до подписи текущей роли (17-Кадры, 2026)
+const DEMO_SEND = {
+  head:   (R) => R.demoTable('17', 2026, '1000', 'mgr'),
+  first:  (R) => R.demoTable('17', 2026, '1001', 'first'),
+  nnHead: (R) => R.demoSvod('17', 2026, 'head'),
+  nnFirst:(R) => R.demoSvod('17', 2026, 'first'),
+  uzHead: (R) => R.demoSvod('17', 2026, 'uzHead'),
+  caHead: (R) => R.demoRk('17', 2026, 'head'),
+  caFirst:(R) => R.demoRk('17', 2026, 'first'),
+};
+const DEMO_TIP = {
+  head:'Таблица 1000 формы 17-Кадры за 2026 год дойдёт до подписи руководителя', first:'Таблица 1001 формы 17-Кадры за 2026 год дойдёт до подписи первого руководителя',
+  nnHead:'Свод филиала 17-Кадры за 2026 год дойдёт до подписи руководителя отдела', nnFirst:'Свод филиала 17-Кадры за 2026 год дойдёт до подписи первого руководителя',
+  uzHead:'Свод филиала 17-Кадры за 2026 год дойдёт до подписи руководителя УЗ', caHead:'Свод по Республике 17-Кадры за 2026 год дойдёт до подписи руководителя', caFirst:'Свод по Республике 17-Кадры за 2026 год дойдёт до подписи первого руководителя',
+};
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Отчёты на согласовании.dc.html')); } catch(e){} }
+    this.state = { tick:0, q:'', demoOpen:false, loading:true };
+  }
+  componentDidMount(){
+    this._ch = () => this.setState(s => ({ tick:s.tick + 1 }));
+    this._rd = () => { this._ch(); this.boot(); };
+    ['mp-rep-change', 'mp-rep-done'].forEach(n => window.addEventListener(n, this._ch));
+    if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
+    this._key = (e) => { if(e.key === 'Escape' && this.state.demoOpen) this.setState({ demoOpen:false }); };
+    window.addEventListener('keydown', this._key);
+  }
+  componentWillUnmount(){
+    clearTimeout(this._t);
+    ['mp-rep-change', 'mp-rep-done'].forEach(n => window.removeEventListener(n, this._ch));
+    window.removeEventListener('keydown', this._key);
+  }
+  boot(){ clearTimeout(this._t); this.setState({ loading:true }); this._t = setTimeout(() => this.setState({ loading:false }), 480); }
+  renderVals(){
+    const s = this.state, R = typeof window !== 'undefined' && window.mpRep && window.mpRep.ready() ? window.mpRep : null;
+    const sc = R ? R.scn().list : 'ok', role = R ? R.role() : 'head', L = R ? R.level() : 'mo';
+    const can = !R || R.SIGNERS.includes(role);
+    const loading = can && (!R || s.loading || sc === 'loading'), error = !!R && can && !s.loading && sc === 'error';
+    const all = R && can && sc !== 'empty' && sc !== 'error' ? R.approvals() : [];
+    const q = s.q.trim(), ql = q.toLowerCase();
+    const list = all.filter(r => !ql || [r.idx, r.formName, r.title, r.code ? 'Таблица ' + r.code : ''].some(x => String(x || '').toLowerCase().includes(ql)));
+    const rows = list.map(r => ({
+      idxP:parts(r.idx, q), y:r.y, passHref: R.hrefs.passport(r.f, r.y), href:r.href,
+      hasCode: r.kind === 'table', code:r.code, docTitle: r.kind === 'table' ? r.title : `${r.title}, версия ${r.ver}`,
+      docP:parts(r.title, q), formName:r.formName, nmP:parts(r.formName, q),
+      stCls:'rp-st ' + (r.tone || 'blue'), icon:r.icon, label:r.label,
+      date: r.at ? R.fmtDate(r.at) : '—', dtTip: r.at ? `Поступило ${R.fmtDT(r.at)}` + (r.from ? ` · от ${r.from}` : '') : '',
+      tip: r.kind === 'table' ? 'Открыть таблицу' : 'Открыть свод',
+      aria: r.kind === 'table' ? `Открыть таблицу ${r.code}: ${r.title}, ${r.idx}, ${r.y}` : `Открыть: ${r.title}, ${r.idx}, ${r.y}`,
+      // строка целиком — таблица или свод; индекс формы — паспорт формы
+      go:(e) => { const t = e && e.target; if(t && t.closest && t.closest('a, button')) return; try { if(String(window.getSelection() || '')) return; } catch(err){} location.href = r.href; },
+    }));
+    const back = L === 'mo' ? { href:'Журнал отчётных форм.dc.html', label:'К журналу отчётных форм' } : { href:'Отчётные формы.dc.html', label:'К рабочей странице' };
+    return {
+      homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
+      canSee: can, noRight: !can,
+      backHref: back.href, backLabel: back.label,
+      showCnt: !!R && can && !loading && !error, total: all.length, cntAria: `Ждут подписи: ${all.length}`,
+      showBar: !!R && can && !loading && !error && all.length > 0,
+      q:s.q, hasQ:!!s.q, onQ:(e) => this.setState({ q:e.target.value }), clearQ:() => this.setState({ q:'' }),
+      loading, showError:error,
+      showEmpty: !!R && can && !loading && !error && all.length === 0,
+      showNone: !!R && can && !loading && !error && all.length > 0 && list.length === 0,
+      showTable: !!R && can && !loading && !error && list.length > 0, rows,
+      rangeText: list.length ? `Показано ${list.length} из ${all.length}` : '',
+      skel: Array.from({ length:4 }, (_, i) => ({ w:`width:${[58, 44, 66, 50][i]}%;` })),
+      retry: () => { R.setScn({ list:'ok' }); this.boot(); },
+      demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
+      toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen })),
+      closeAll: () => this.setState({ demoOpen:false }),
+      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, q:'' }); this.boot(); }) : [],
+      canDemoSend: !!R && !!DEMO_SEND[role], demoSendTip: DEMO_TIP[role] || '',
+      demoSend: () => { DEMO_SEND[role](R); this.setState({ demoOpen:false, q:'' }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Документ направлен на подпись', tone:'ok' } })); },
+      demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ list:o.id }); this.setState({ demoOpen:false }); this.boot(); } })),
+      resetData: () => { R.reset(); this.setState({ demoOpen:false, q:'' }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
+    };
+  }
+}
+</script>
+</body>
+</html>
