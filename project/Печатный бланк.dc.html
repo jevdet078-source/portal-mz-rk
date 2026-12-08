@@ -9,9 +9,12 @@
 <!--
   «Печатный бланк» — макет печатной страницы статической формы (ПЗ UI/UX «Статические отчётные формы», раздел 8.2).
     Печатный бланк.dc.html?form=17&year=2026
-  Лист A4 альбомный: верхняя часть бланка (приложение к приказу, наименование, отчётный период, индекс, периодичность, срок),
-  реквизиты организации, таблицы в порядке бланка (части «Продолжение таблицы» — как в бланке, многоуровневые шапки, «Х» с заливкой),
-  нижняя часть (наименование, адрес, телефон, e-mail, исполнитель, руководитель, место для печати, дата заполнения), колонтитул.
+  Лист A4 альбомный: верхняя часть бланка (приложение к приказу, наименование, отчётный период, индекс),
+  реквизиты организации (наименование, БИН, адрес, телефон, e-mail), таблицы в порядке бланка (части «Продолжение таблицы» — как в бланке,
+  многоуровневые шапки, «Х» с заливкой), подписи исполнителя и руководителя — QR ЭЦП (не подписано — пустая рамка), дата заполнения, колонтитул.
+  Замечания 08.12.2026 (рис. 12–13): без периодичности, круга лиц и срока представления; БИН — в плашке после наименования;
+  без «Места для печати»; вместо «подпись ____» — QR ЭЦП. Подпись исполнителя — все таблицы отчёта подписаны исполнителем
+  (статус «На подписи у руководителя» и дальше), руководителя — все таблицы «Подписана» / «Отправлена в ННЦРЗ».
   Формы 12 и 17 — со значениями отчёта за год (если он создан), у формы 26 таблицы пустые. Реквизиты организации, подписанты и период —
   образцовые у всех трёх форм. Колонтитул печати: индекс формы слева (правило @page из логики), «Страница N из M» справа.
   Тексты верхней и нижней части — по бланку приказа.
@@ -51,11 +54,10 @@
   .pb-title{ margin:4mm 0 2mm; text-align:center; font-size:12pt; font-weight:700; letter-spacing:-.005em; }
   .pb-per{ text-align:center; margin:0 0 3mm; font-size:10pt; }
   .pb-per b{ font-weight:700; }
-  .pb-bin{ display:inline-flex; gap:0; margin-left:6px; vertical-align:middle; }
-  .pb-bin span{ width:5.4mm; height:6mm; display:inline-flex; align-items:center; justify-content:center; border:1px solid #555; margin-left:-1px; font-size:9.5pt; font-variant-numeric:tabular-nums; }
   .pb-org{ display:grid; grid-template-columns:max-content 1fr; gap:1mm 4mm; margin:4mm 0 0; padding:3mm 4mm; border:1px solid #bbb; border-radius:2px; }
   .pb-org dt{ color:#555; }
   .pb-org dd{ margin:0; font-weight:600; }
+  .pb-org dd.bin{ font-variant-numeric:tabular-nums; letter-spacing:.06em; }
   .pb-t{ margin-top:6mm; break-inside:auto; }
   .pb-t + .pb-t{ break-before:auto; }
   .pb-tt{ margin:0 0 2mm; font-size:10pt; font-weight:700; break-after:avoid; }
@@ -76,11 +78,19 @@
   .pb-fl .n{ color:#444; }
   .pb-fl .u{ min-height:5mm; border-bottom:1px solid #555; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; padding:0 1mm; }
   .pb-note{ margin:2mm 0 0; font-size:8.5pt; color:#333; }
-  .pb-sign{ margin-top:8mm; display:grid; gap:2.2mm; font-size:9.5pt; break-inside:avoid; }
-  .pb-sign p{ margin:0; }
-  .pb-sign .u{ display:inline-block; min-width:60mm; padding:0 2mm; border-bottom:1px solid #555; font-weight:600; }
-  .pb-sign .u.s{ min-width:28mm; }
-  .pb-sign small{ display:block; margin-left:46mm; font-size:7.5pt; color:#666; }
+  /* подписи: подпись — сетка «должность · ФИО · QR ЭЦП · телефон», столбцы ровно друг под другом */
+  .pb-sign{ margin-top:8mm; display:grid; grid-template-columns:max-content minmax(62mm,max-content) max-content 1fr; align-items:center; gap:4mm 6mm; font-size:9.5pt; break-inside:avoid; }
+  .pb-sign .u{ display:inline-block; min-width:28mm; padding:0 2mm; border-bottom:1px solid #555; font-weight:600; }
+  .pb-sf{ display:flex; flex-direction:column; }
+  .pb-sf .u{ min-width:62mm; }
+  .pb-sf small{ margin-top:.6mm; padding-left:2mm; font-size:7pt; color:#666; }
+  .pb-sq{ display:flex; align-items:center; gap:3mm; }
+  .pb-qr{ flex:0 0 auto; width:18mm; height:18mm; display:block; }
+  .pb-qr svg{ display:block; width:100%; height:100%; }
+  .pb-qr.no{ display:flex; align-items:center; justify-content:center; border:1px dashed #999; border-radius:1.5mm; font-size:6.5pt; line-height:1.2; color:#777; text-align:center; }
+  .pb-sc{ font-size:7.5pt; line-height:1.35; color:#444; white-space:nowrap; }
+  .pb-sc b{ display:block; font-weight:600; color:#111; }
+  .pb-sd{ grid-column:1 / -1; margin:0; }
   .pb-foot{ display:flex; justify-content:space-between; margin-top:8mm; padding-top:2mm; border-top:1px solid #ccc; font-size:8pt; color:#666; }
 
   @media print{
@@ -151,13 +161,10 @@
               <p class="pb-per">Отчетный период за <b>{{ year }}</b> год</p>
               <div class="pb-meta">
                 <p>Индекс: <b>{{ idx }}</b></p>
-                <p>Периодичность: {{ per }}</p>
-                <p>{{ whoLine }}</p>
-                <p>Срок представления: {{ due }}</p>
-                <p>БИН <span class="pb-bin"><sc-for list="{{ bin }}" as="d" hint-placeholder-count="12"><span>{{ d }}</span></sc-for></span></p>
               </div>
               <dl class="pb-org" aria-label="Реквизиты организации">
                 <dt>Наименование</dt><dd>{{ orgName }}</dd>
+                <dt>БИН</dt><dd class="bin">{{ bin }}</dd>
                 <dt>Адрес</dt><dd>{{ orgAddr }}</dd>
                 <dt>Телефон</dt><dd>{{ orgPhone }}</dd>
                 <dt>Адрес электронной почты</dt><dd>{{ orgEmail }}</dd>
@@ -171,12 +178,16 @@
               </sc-for>
 
               <div class="pb-sign">
-                <p>Исполнитель <span class="u">{{ execFio }}</span> подпись <span class="u s"></span> телефон <span class="u s">{{ execPhone }}</span></p>
-                <small>фамилия, имя и отчество (при его наличии)</small>
-                <p>Руководитель или лицо, исполняющее его обязанности <span class="u">{{ headFio }}</span> подпись <span class="u s"></span></p>
-                <small style="margin-left:96mm;">фамилия, имя и отчество (при его наличии)</small>
-                <p>Место для печати (за исключением лиц, являющихся субъектами частного предпринимательства)</p>
-                <p>Дата заполнения <span class="u s">{{ filled }}</span></p>
+                <sc-for list="{{ signs }}" as="g" hint-placeholder-count="2">
+                  <span>{{ g.role }}</span>
+                  <span class="pb-sf"><span class="u">{{ g.fio }}</span><small>фамилия, имя и отчество (при его наличии)</small></span>
+                  <span class="pb-sq">
+                    <sc-if value="{{ g.ok }}" hint-placeholder-val="{{ true }}"><span class="pb-qr" ref="{{ g.ref }}" role="img" aria-label="{{ g.aria }}"></span><span class="pb-sc"><b>Подписано ЭЦП</b>{{ g.at }}</span></sc-if>
+                    <sc-if value="{{ g.no }}" hint-placeholder-val="{{ false }}"><span class="pb-qr no">Не подписано</span></sc-if>
+                  </span>
+                  <span><sc-if value="{{ g.hasPhone }}" hint-placeholder-val="{{ true }}">телефон <span class="u">{{ g.phone }}</span></sc-if></span>
+                </sc-for>
+                <p class="pb-sd">Дата заполнения <span class="u">{{ filled }}</span></p>
               </div>
               <div class="pb-foot"><span>{{ idx }}</span><span>{{ footRight }}</span></div>
             </sc-if>
@@ -195,10 +206,25 @@ const qp = (k) => { try { return new URLSearchParams(location.search).get(k); } 
 const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // формулировки верхней части — дословно по бланкам приложений 12, 17, 26 к приказу (они различаются)
 const BLANK = {
-  '12': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz', who:'Круг лиц представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
-  '17': { to:'Куда представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: dsm.gov.kz', who:'Круг лиц, представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
-  '26': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz', who:'Круг лиц представляющих: организации здравоохранения районов, областей, города республиканского значения и столицы' },
+  '12': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz' },
+  '17': { to:'Куда представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: dsm.gov.kz' },
+  '26': { to:'Представляется: Министерство здравоохранения Республики Казахстан', site:'Форма административных данных размещена на интернет ресурсе: www.dsm.gov.kz' },
 };
+// QR ЭЦП (макет): структура QR версии 2 (25 × 25) — три поисковых узора, синхрополосы, выравнивающий узор;
+// модули данных — детерминированно из подписи (одна и та же подпись — один и тот же QR)
+function qrSvg(seed){
+  const N = 25, m = Array.from({ length:N }, () => Array(N).fill(null));
+  const finder = (r0, c0) => { for(let r = -1; r <= 7; r++) for(let c = -1; c <= 7; c++){ const y = r0 + r, x = c0 + c; if(y < 0 || x < 0 || y >= N || x >= N) continue;
+    const on = r >= 0 && r <= 6 && c >= 0 && c <= 6 && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4)); m[y][x] = on; } };
+  finder(0, 0); finder(0, N - 7); finder(N - 7, 0);
+  for(let i = 8; i < N - 8; i++){ m[6][i] = i % 2 === 0; m[i][6] = i % 2 === 0; }
+  for(let r = -2; r <= 2; r++) for(let c = -2; c <= 2; c++) m[18 + r][18 + c] = Math.max(Math.abs(r), Math.abs(c)) !== 1;
+  let h = 2166136261; for(const ch of String(seed)){ h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  let d = '';
+  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ const v = m[y][x] === null ? rnd() < .5 : m[y][x]; if(v) d += `M${x + 1} ${y + 1}h1v1h-1z`; }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N + 2} ${N + 2}" shape-rendering="crispEdges" aria-hidden="true"><rect width="${N + 2}" height="${N + 2}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
 class Component extends DCLogic {
@@ -215,7 +241,8 @@ class Component extends DCLogic {
     if(window.mpRep && window.mpRep.ready()) this.boot(); else window.addEventListener('mp-rep-ready', this._rd, { once:true });
   }
   componentWillUnmount(){ window.removeEventListener('mp-rep-change', this._ch); clearTimeout(this._t); const st = document.getElementById('pb-page-idx'); if(st) st.remove(); }
-  componentDidUpdate(){ this.paint(); this.pageStyle(); }
+  componentDidUpdate(){ this.paint(); this.paintQr(); this.pageStyle(); }
+  paintQr(){ (this._qr || []).forEach(q => { const el = q.ref.current; if(el && el.__seed !== q.seed){ el.innerHTML = qrSvg(q.seed); el.__seed = q.seed; } }); }
   // колонтитул: индекс формы слева внизу на каждой странице (ПЗ 8.2) — правилом @page в <head>
   pageStyle(){
     const R = this.R(), f = R ? R.form(this.state.form) : null; if(!f || !f.avail) return;
@@ -289,7 +316,13 @@ class Component extends DCLogic {
     // дата заполнения — последнее изменение отчёта за год; форма 26 — пустой бланк
     let last = 0; if(rep) tables.forEach(t => { const i = R.inst(f.id, Y, t.code); if(i) last = Math.max(last, i.sigAt || 0, i.savedAt || 0); });
     const d = last ? new Date(last) : null;
-    const h = R ? R.head() : { fio:'' };
+    const h = R ? R.head() : { fio:'', short:'' };
+    // подписи ЭЦП по таблицам отчёта: исполнитель — все таблицы подписаны им, руководитель — все таблицы подписаны первым руководителем
+    const insts = rep && R ? tables.map(t => R.inst(f.id, Y, t.code)) : [];
+    const all = (sts) => insts.length > 0 && insts.every(i => i && sts.includes(i.st));
+    const lastSign = (who) => Math.max(0, ...insts.map(i => Math.max(0, ...(i && i.hist ? i.hist : []).filter(x => x.ev === 'sign' && x.who === who).map(x => x.at || 0))));
+    const execOk = all(['mgr', 'first', 'signed', 'sent']), headOk = all(['signed', 'sent']);
+    const execAt = execOk ? Math.max(0, ...insts.map(i => i.sigAt || 0)) || lastSign(R.EXEC.short) : 0, headAt = headOk ? lastSign(h.short) : 0;
     // реквизиты организации, подписанты и период — образцовые у всех трёх форм (ПЗ 8.2); у 26 пустые только таблицы
     const smp = !!R && !!f && f.avail;
     return {
@@ -301,13 +334,15 @@ class Component extends DCLogic {
       doPrint: () => { if(!loading) window.print(); },
       skel: [100, 92, 96, 70, 100, 84].map(w => ({ w:`width:${w}%;margin-top:4mm;` })),
       sheetAria: f ? `Печатный бланк формы ${f.idx}` : 'Печатный бланк',
-      app: f && R ? R.REQ.app(f.id) : '', toLine:B.to, siteLine:B.site, whoLine:B.who,
-      name: f ? f.name : '', year: smp ? Y : '20___', per: f ? f.perLabel.toLowerCase() : '',
-      due: R ? R.REQ.due.charAt(0).toLowerCase() + R.REQ.due.slice(1) : '',
-      bin: (smp ? R.ORG.bin : '            ').split(''),
+      app: f && R ? R.REQ.app(f.id) : '', toLine:B.to, siteLine:B.site,
+      name: f ? f.name : '', year: smp ? Y : '20___',
+      bin: smp ? R.ORG.bin : '',
       orgName: smp ? R.ORG.name : '', orgAddr: smp ? R.ORG.addr : '', orgPhone: smp ? R.ORG.phone : '', orgEmail: smp ? R.ORG.email : '',
       tables: tables.map(t => ({ code:t.code, title:t.title, ref:this.ref(t.code) })),
-      execFio: smp ? R.EXEC.fio : '', execPhone: smp ? R.EXEC.phone : '', headFio: smp ? h.fio || '' : '',
+      signs: (this._qr = [
+        { role:'Исполнитель', fio: smp ? R.EXEC.fio : '', phone: smp ? R.EXEC.phone : '', hasPhone:true, ok:execOk, at:execAt, seed:`${f ? f.id : ''}|${Y}|exec|${execAt}`, ref:this.ref('qr:exec') },
+        { role:'Руководитель или лицо, исполняющее его обязанности', fio: smp ? h.fio || '' : '', phone:'', hasPhone:false, ok:headOk, at:headAt, seed:`${f ? f.id : ''}|${Y}|head|${headAt}`, ref:this.ref('qr:head') },
+      ]).map(g => ({ ...g, no:!g.ok, at: g.ok && g.at && R ? R.fmtDT(g.at) : '', aria: g.ok ? `QR-код ЭЦП: ${g.fio}` : '' })),
       filled: d ? `«${String(d.getDate()).padStart(2, '0')}» ${MONTHS[d.getMonth()]} ${d.getFullYear()} г.` : '«___» ____________ 20___ г.',
       footRight: f ? `${f.idx} · ${R ? R.REQ.app(f.id) : ''}` : '',
     };

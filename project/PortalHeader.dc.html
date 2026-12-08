@@ -330,6 +330,11 @@
                   <a href="Профиль руководителя.dc.html" class="ph-mi" role="menuitem" aria-current="{{ headOnProfile }}"><i class="ri-user-line"></i>Перейти в профиль</a>
                 </div>
                 </sc-if>
+                <sc-if value="{{ isRepMo }}" hint-placeholder-val="{{ false }}">
+                <div class="ph-me-grp">
+                  <a href="Профиль врача.dc.html" class="ph-mi" role="menuitem"><i class="ri-stethoscope-line"></i>Кабинет врача</a>
+                </div>
+                </sc-if>
                 <div class="ph-me-grp">
                   <a href="#" class="ph-mi" role="menuitem" onClick="{{ meLogout }}"><i class="ri-logout-box-r-line"></i>Выйти</a>
                 </div>
@@ -406,6 +411,9 @@ class Component extends DCLogic {
     ['storage', 'mp-avatar-change', 'mp-citizen-change', 'mp-profile-change', 'mp-user-photo-change'].forEach(t => window.addEventListener(t, this._syncUser));
     this._onRole = (e) => { if(e && e.detail) this.setState({ role:e.detail }); };
     window.addEventListener('mp-role-change', this._onRole);
+    // раздел «Отчётные формы»: в шапке — сотрудник текущей роли отчётности (меняется в «Показе прототипа»)
+    this._onRep = () => this.setState(st => ({ repTick:(st.repTick || 0) + 1 }));
+    ['mp-rep-change', 'mp-rep-ready'].forEach(t => window.addEventListener(t, this._onRep));
     this._onA11y = (e) => { if(e && e.detail) this.setState({ a11y:e.detail }); };
     window.addEventListener('mp-a11y-change', this._onA11y);
     this._onScroll = () => { const s = window.scrollY > 24; if(s !== this.state.solid) this.setState({ solid:s }); };
@@ -447,6 +455,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount(){
     ['storage', 'mp-avatar-change', 'mp-citizen-change', 'mp-profile-change', 'mp-user-photo-change'].forEach(t => window.removeEventListener(t, this._syncUser));
+    ['mp-rep-change', 'mp-rep-ready'].forEach(t => window.removeEventListener(t, this._onRep));
     window.removeEventListener('mp-role-change', this._onRole); window.removeEventListener('mp-a11y-change', this._onA11y);
     window.removeEventListener('scroll', this._onScroll); window.removeEventListener('keydown', this._esc);
     document.removeEventListener('pointerdown', this._down, true);
@@ -537,10 +546,21 @@ class Component extends DCLogic {
     // первый руководитель медорганизации работает в разделе отчётности: кабинет и пункт ведут в журнал
     const head = !!lsGet('mp-org-head') && s.profile === 'medical';
     const cab = compact ? (head ? HEAD_CAB : CABINET[s.profile]) : s.biz ? CABINET.business : null;
-    const isCitizen = s.profile === 'citizen';
+    // Отчётные формы заполняет медперсонал (замечание аналитика 08.12.2026, п. 1): в разделе отчётности в шапке —
+    // сотрудник роли отчётности (исполнитель — врач-статистик ЦРБ Аккольского района), а не гражданин
+    const RP = sec === 'reports' && s.profile && typeof window !== 'undefined' && window.mpRep && window.mpRep.ready && window.mpRep.ready() ? window.mpRep : null;
+    const rRole = RP ? RP.role() : '', rLv = RP ? RP.level() : '';
+    const rep = !!RP && rRole !== 'first';
+    let repMe = null, repRole = '';
+    if(rep){
+      const P = RP.person(rRole), parts = String(P.fio || '').trim().split(/\s+/), O = RP.ORGS[rLv];
+      repMe = { last:parts[0] || '', first:parts[1] || '', middle:parts.slice(2).join(' ') };
+      repRole = [P.post, O ? (rLv === 'mo' ? O.short : O.name) : ''].filter(Boolean).join(' · ');
+    }
+    const isCitizen = s.profile === 'citizen' && !rep;
     // руководитель в компактной шапке — кнопка ФИО с меню вместо «Кабинет руководителя»
-    const isHead = head && compact && !isCitizen;
-    const me = isHead ? s.head : s.me, mePhoto = isHead ? s.hPhoto : s.cPhoto;
+    const isHead = (head || (!!RP && rRole === 'first')) && compact && !rep;
+    const me = rep ? repMe : isHead ? s.head : s.me, mePhoto = rep ? '' : isHead ? s.hPhoto : s.cPhoto;
     const sizes = [ { id:'md', label:'A', title:'Обычный', fs:15 }, { id:'lg', label:'A+', title:'Крупный', fs:18 }, { id:'xl', label:'A++', title:'Очень крупный', fs:21 } ]
       .map(z => ({ ...z, on: s.a11y.size === z.id ? 'true' : 'false', style:`font-size:${z.fs}px;`, onClick:() => this.setA11y({ size:z.id }) }));
     return {
@@ -574,8 +594,9 @@ class Component extends DCLogic {
       toggleLang: () => { this.closeMega(false); this.setState(st => ({ langOpen:!st.langOpen, a11yOpen:false })); },
       closeAll: () => this.setState({ langOpen:false, a11yOpen:false }),
       // вошедший гражданин — кнопка ФИО с меню вместо «Войти» / «Личный кабинет»
-      showLogin: !isCitizen && !isHead, isCitizen, isHead, hasMe: isCitizen || isHead,
-      meRole: isHead ? 'Первый руководитель' : 'Гражданин',
+      showLogin: !isCitizen && !isHead && !rep, isCitizen, isHead, hasMe: isCitizen || isHead || rep,
+      isRep: rep, isRepMo: rep && rLv === 'mo',
+      meRole: rep ? repRole : isHead ? 'Первый руководитель' : 'Гражданин',
       headOnProfile: (() => { try { return /Профиль руководителя\.dc\.html$/.test(decodeURIComponent(location.pathname)) ? 'page' : undefined; } catch(e){ return undefined; } })(),
       fio: [me.last, me.first, me.middle].join(' '),
       fioLast: me.last, fioFirst: me.first, fioMiddle: me.middle,
@@ -608,7 +629,7 @@ class Component extends DCLogic {
       meLogout: (e) => {
         if(e && e.preventDefault) e.preventDefault();
         // руководитель выходит из своего раздела — на главную, с которой пришёл
-        if(isHead){ try { localStorage.removeItem('mp-profile'); localStorage.removeItem('mp-iin'); localStorage.removeItem('mp-org-head'); } catch(err){} location.href = this.home(); return; }
+        if(isHead || rep){ try { localStorage.removeItem('mp-profile'); localStorage.removeItem('mp-iin'); localStorage.removeItem('mp-org-head'); } catch(err){} location.href = this.home(); return; }
         try { localStorage.removeItem('mp-profile'); localStorage.removeItem('mp-iin'); } catch(err){}
         try { window.dispatchEvent(new CustomEvent('mp-profile-change')); } catch(err){}
         this.setState({ meOpen:false }); this.syncUser();

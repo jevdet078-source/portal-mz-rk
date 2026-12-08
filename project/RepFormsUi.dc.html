@@ -252,12 +252,12 @@
                     <sc-for list="{{ forms }}" as="o" hint-placeholder-count="6">
                       <button type="button" class="rp-opt fo" role="option" aria-selected="{{ o.on }}" aria-disabled="{{ o.dis }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}">
                         <span class="rp-ix">{{ o.idx }}</span>
-                        <span class="rp-otx"><span class="rp-onm">{{ o.name }}</span><small>{{ o.meta }}</small></span>
-                        <sc-if value="{{ o.off }}" hint-placeholder-val="{{ false }}"><span class="rp-ona"><i class="ri-lock-line" aria-hidden="true"></i>Недоступна</span></sc-if>
+                        <span class="rp-otx"><span class="rp-onm">{{ o.name }}</span></span>
+                        <sc-if value="{{ o.off }}" hint-placeholder-val="{{ false }}"><span class="rp-ona" aria-label="Недоступна"><i class="ri-lock-line" aria-hidden="true"></i></span></sc-if>
                         <sc-if value="{{ o.av }}" hint-placeholder-val="{{ true }}"><i class="ri-check-line rp-ock" aria-hidden="true"></i></sc-if>
                       </button>
                     </sc-for>
-                    <sc-if value="{{ noForms }}" hint-placeholder-val="{{ false }}"><div class="rp-none" role="status">Ничего не найдено</div></sc-if>
+                    <sc-if value="{{ noForms }}" hint-placeholder-val="{{ false }}"><div class="rp-none" role="status">{{ noFormsText }}</div></sc-if>
                   </div>
                 </sc-if>
               </div>
@@ -278,7 +278,7 @@
                   <sc-for list="{{ tableOpts }}" as="o" hint-placeholder-count="4">
                     <button type="button" class="rp-opt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}">
                       <span class="rp-cd">{{ o.code }}</span>
-                      <span class="rp-otx"><span class="rp-onm">{{ o.title }}</span><sc-if value="{{ o.made }}" hint-placeholder-val="{{ false }}"><small class="{{ o.stCls }}"><i class="{{ o.stIc }}" aria-hidden="true"></i>{{ o.stLb }}</small></sc-if></span>
+                      <span class="rp-otx"><span class="rp-onm">{{ o.title }}</span></span>
                       <i class="ri-check-line rp-ock" aria-hidden="true"></i>
                     </button>
                   </sc-for>
@@ -381,7 +381,7 @@ class Component extends DCLogic {
     this._create = (e) => { const d = e.detail || {}; const R = window.mpRep; if(!R) return;
       this._back = document.activeElement;
       // без формы — выбор формы из каталога (журнал); с формой — форма задана (паспорт, таблица); table — таблица уже выбрана
-      const y = d.year || R.YEAR, pick = !d.form, ps = d.form ? R.periods(d.form) : [];
+      const y = R.NEW_YEARS.includes(Number(d.year)) ? Number(d.year) : R.YEAR, pick = !d.form, ps = d.form ? R.periods(d.form) : [];
       this.setState({ open:true, form:d.form || '', pick, q:'', year:y, table:d.table || '', per: ps.length === 1 ? ps[0].id : '', dd:null });
       setTimeout(() => { const box = this.boxRef.current; if(!box) return;
         const c = pick ? box.querySelector('#rp-cr-fb') : !d.table && R.tables(d.form).length ? box.querySelector('#rp-cr-tb') : box.querySelector('.rp-m-ft .rp-btn.pri');
@@ -467,21 +467,26 @@ class Component extends DCLogic {
     const t = tbls.find(x => x.code === s.table) || null;
     const pers = R && f ? R.periods(s.form) : [], per = pers.find(x => x.id === s.per) || null;
     const made = (code) => R && f ? R.st(s.form, s.year, code) : 'none';
+    // уже созданные за год таблицы и формы (все таблицы созданы) в списках не показываются (замечание 08.12.2026, п. 5)
+    const done = (fid, y) => { if(!R) return false; const ts = R.tables(fid); return ts.length > 0 && (R.MODE[fid] === 'excel' || R.MODE[fid] === 'input') && ts.every(x => R.st(fid, y, x.code) !== 'none'); };
     const exists = !!(t && made(t.code) !== 'none');
     const tw = (x) => x.title || '';
     // список форм каталога: доступные первыми, недоступные — неактивны «Недоступна»
     const q = s.q.trim().toLowerCase(), cat = !R || !s.pick ? [] : allCat ? R.catalog() : [...R.catalog().filter(x => x.avail), ...R.catalog().filter(x => !x.avail)];
-    const forms = cat.filter(x => !q || x.idx.toLowerCase().includes(q) || x.name.toLowerCase().includes(q)).map(x => { const ok = x.avail || allCat; return {
-      idx:x.idx, name:x.name, meta:`${x.perLabel} · ${x.due}`, off:!ok, av:ok, dis: ok ? 'false' : 'true', tip: ok ? '' : 'Форма пока недоступна в портале',
+    // в списке — только индекс и наименование формы (п. 4); недоступная — неактивна, значок замка с подсказкой
+    const open = cat.filter(x => !done(x.id, s.year));
+    const forms = open.filter(x => !q || x.idx.toLowerCase().includes(q) || x.name.toLowerCase().includes(q)).map(x => { const ok = x.avail || allCat; return {
+      idx:x.idx, name:x.name, off:!ok, av:ok, dis: ok ? 'false' : 'true', tip: ok ? '' : 'Форма пока недоступна в портале',
       on: x.id === s.form ? 'true' : 'false', onClick:() => { if(!ok) return;
         const ps = R.periods(x.id), keep = x.id === s.form;
         this.setState({ form:x.id, table: keep ? s.table : '', per: keep ? s.per : ps.length === 1 ? ps[0].id : '' }); this.ddClose(true); } }; });
-    const tableOpts = tbls.map(x => { const st = made(x.code), info = R.STATUS[st] || {};
-      return { code:x.code, title:tw(x), on: x.code === s.table ? 'true' : 'false', made: st !== 'none', stCls:'rp-ost ' + (info.tone || 'grey'), stIc:info.icon || '', stLb:info.label || '',
+    const tFree = tbls.filter(x => made(x.code) === 'none' || x.code === s.table), allMade = !!f && tbls.length > 0 && !tbls.some(x => made(x.code) === 'none') && !t;
+    const tableOpts = tFree.map(x => {
+      return { code:x.code, title:tw(x), on: x.code === s.table ? 'true' : 'false',
         onClick:() => { this.setState({ table:x.code }); this.ddClose(true); } }; });
     const perOpts = pers.map(x => ({ label:x.label, on: x.id === s.per ? 'true' : 'false', onClick:() => { this.setState({ per:x.id }); this.ddClose(true); } }));
-    const need = !f ? 'Выберите форму' : !noTbl && !t ? 'Выберите таблицу' : !per ? 'Выберите период' : demo ? 'Показ прототипа: таблицы формы не подключены, отчёт не создаётся' : '';
-    const tDis = !f || noTbl, pDis = !f;
+    const need = !f ? 'Выберите форму' : allMade ? `Все таблицы формы ${f.idx} за ${s.year} год уже созданы` : !noTbl && !t ? 'Выберите таблицу' : !per ? 'Выберите период' : demo ? 'Показ прототипа: таблицы формы не подключены, отчёт не создаётся' : '';
+    const tDis = !f || noTbl || allMade, pDis = !f;
     const toggle = (k, off) => () => { if(off) return; if(s.dd === k) this.ddClose(true); else this.ddOpen(k); };
     // после создания — таблица (там работа исполнителя); форма без таблиц — паспорт; на той же странице — без перехода (страница обновится по событию)
     const go = (ev, msg) => {
@@ -496,10 +501,11 @@ class Component extends DCLogic {
       open: s.open && (s.pick || !!f), boxRef:this.boxRef, cancelRef:this.cancelRef, qRef:this.qRef,
       crCls: 'rp-modal lg cr', pick:s.pick, fixed:!s.pick,
       q:s.q, onQ:(e) => this.setState({ q:e.target.value }), forms, noForms: s.pick && !forms.length,
+      noFormsText: open.length ? 'Ничего не найдено' : `Отчёты по всем формам за ${s.year} год уже созданы`,
       fIdx: f ? f.idx : '', fName: f ? f.name : '', hasForm:!!f, noFormSel:!f,
       formOpen: s.dd === 'form' ? 'true' : 'false', formShow: s.dd === 'form', toggleForm: toggle('form', false),
-      tableOpts, hasTable:!!t, noTableSel:!t, tCode: t ? t.code : '', tTitle: t ? tw(t) : '', tPh: demo ? 'Таблицы формы в прототипе не подключены' : noTbl ? 'Не заполняются на портале' : 'Выберите таблицу',
-      tDis: tDis ? 'true' : 'false', tTip: !f ? 'Сначала выберите форму' : demo ? 'Показ прототипа: у формы проверяется только выбор периода' : noTbl ? `Таблицы формы ${f.idx} на портале не заполняются: доступны паспорт формы и печатный бланк` : '',
+      tableOpts, hasTable:!!t, noTableSel:!t, tCode: t ? t.code : '', tTitle: t ? tw(t) : '', tPh: demo ? 'Таблицы формы в прототипе не подключены' : noTbl ? 'Не заполняются на портале' : allMade ? `Все таблицы за ${s.year} год созданы` : 'Выберите таблицу',
+      tDis: tDis ? 'true' : 'false', tTip: !f ? 'Сначала выберите форму' : allMade ? 'Отчёт по каждой таблице формы за этот год уже создан: откройте его в журнале' : demo ? 'Показ прототипа: у формы проверяется только выбор периода' : noTbl ? `Таблицы формы ${f.idx} на портале не заполняются: доступны паспорт формы и печатный бланк` : '',
       tableOpen: s.dd === 'table' ? 'true' : 'false', tableShow: s.dd === 'table', toggleTable: toggle('table', tDis),
       perOpts, perDdCls: 'rp-ddm' + (pers.length > 4 ? ' rp-ddg' : ''), hasPer:!!per, noPerSel:!per, perLabel: per ? per.label : '', pDis: pDis ? 'true' : 'false', pTip: pDis ? 'Сначала выберите форму' : '',
       perOpen: s.dd === 'per' ? 'true' : 'false', perShow: s.dd === 'per', togglePer: toggle('per', pDis),
@@ -507,7 +513,10 @@ class Component extends DCLogic {
       org: R ? R.ORG.name : '', district: R ? R.ORG.district || '—' : '', region: R ? R.ORG.region || '—' : '',
       year: s.year, exists, fresh: !exists && (!noTbl || demo), passOnly: noTbl && !demo, openPass: () => { this.close(); go('mp-rep-open'); }, existsText: t ? `Отчёт по таблице ${t.code} за ${s.year} год уже создан, статус «${(R.STATUS[made(t.code)] || {}).label || ''}»` : '',
       createOff: need ? 'true' : 'false', createTip: need,
-      years: (R ? R.YEARS : []).map(y => ({ y, on: y === s.year ? 'true' : 'false', onClick:() => this.setState({ year:y }) })),
+      // год: будущий, текущий и предыдущий (п. 3); при смене года уже созданные за него таблица и форма сбрасываются
+      years: (R ? R.NEW_YEARS : []).map(y => ({ y, on: y === s.year ? 'true' : 'false', onClick:() => {
+        const nf = s.pick && s.form && done(s.form, y) ? '' : s.form, nt = nf && s.table && R.st(nf, y, s.table) !== 'none' && s.pick ? '' : nf ? s.table : '';
+        this.setState({ year:y, form:nf, table:nt, per: nf ? s.per : '' }); } })),
       close: () => this.close(),
       create: () => { if(need){ const box = this.boxRef.current, k = !f ? 'form' : !noTbl && !t ? 'table' : !per ? 'per' : ''; if(!k) return;
           if(k !== 'form' || s.pick) this.ddOpen(k); else if(box) box.querySelector('#rp-cr-fb').focus(); return; }

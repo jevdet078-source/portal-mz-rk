@@ -9,14 +9,17 @@
 <!--
   «Отчётные формы» — вход в раздел (ПЗ 07.12.2026, п. 7.1, R-12: перечня форм на первом экране нет; весь перечень — в окне «Создать отчёт»).
     МО (все роли)  → location.replace в «Журнал отчётных форм».
-    ННЦРЗ          → Рабочая страница 8.2: форма (сегмент, mpRep.nnForms()) и год (nnYears(f)), филиал — в шапке;
-                     таблица МО (nnBoard(f, y)): Организация · Отправлено N из M · Статус (один по форме, mpRep.agg) · Дата отправки · Открыть;
-                     раскрытие МО — таблицы со статусами, «Открыть» и «Вернуть» эксперту (mp-rep-act kind 'table', key 'return');
-                     карточка свода под таблицей: статус, версия, «Устарел» → «Сформировать заново» (mp-rep-act kind 'svod', key 'rebuild'),
-                     «Открыть свод», «Создать свод» (mpRep.svodCreate; неактивна с подсказкой svodCreateOff), «Не подали: …».
-    УЗ / ЦА / МЗ   → Рабочая страница 8.3: список сводов (mpRep.svodList()), пусто — mpRep.EMPTY[уровень].
-  Вкладки раздела — RepTabs. «Показ прототипа» в строке крошек: роль (13 ролей по уровням), состояние экрана (sessionStorage list: ok | loading | error | empty), сброс данных.
-  Прежний перечень 29 форм (ПЗ 05.12.2026) — в истории git до 07.12.2026.
+    ННЦРЗ          → Рабочая страница 8.2 (замечания аналитика 08.12.2026, п. 10–11):
+                     шапка — «Создать свод» (эксперт, свода нет) / «Открыть свод» / «Сформировать заново» (свод устарел);
+                     фильтры: Форма (mpRep.nnForms()) · Год (nnYears(f)) · Статус · Организация · Дата отправки (с / по);
+                     сводка свода филиала над таблицей: статус, версия, «Устарел», «Отправили N из M МО» (кто не подал — видно в строках таблицы);
+                     таблица МО (nnBoard(f, y)): Организация · Отправлено N из M · Статус (один по форме) · Дата отправки · раскрытие;
+                     строка МО кликабельна — первая таблица отчёта; раскрытие — таблицы МО, каждая строка кликабельна (страница таблицы).
+                     «Вернуть» — только на странице таблицы, после проверки (п. 11).
+    УЗ / ЦА / МЗ   → Рабочая страница 8.3: список сводов (mpRep.svodList()), те же фильтры (с «Все»), строка кликабельна — страница свода;
+                     пусто — mpRep.EMPTY[уровень].
+  Разделы раздела — левое меню RepNav (п. 9, 16). «Показ прототипа» в строке крошек: роль (13 ролей по уровням), состояние экрана
+  (sessionStorage list: ok | loading | error | empty), сброс данных.
 -->
 <x-dc>
 <helmet>
@@ -39,18 +42,41 @@
   .rf-crumbs > li > i{ font-size:16px; color:var(--n300); }
   .rf-crumbs [aria-current]{ color:var(--n900); font-weight:500; }
 
-  .rf-hero{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; padding:clamp(10px,.9vw,16px) 0 clamp(14px,1.1vw,20px); }
+  /* левое меню + рабочая область (как в «Администрировании») */
+  .rf-lay{ display:grid; grid-template-columns:clamp(264px,17vw,300px) minmax(0,1fr); gap:clamp(20px,1.6vw,28px); align-items:start; margin-top:clamp(10px,.9vw,16px); }
+  .rf-side{ position:sticky; top:88px; }
+  .rf-body{ min-width:0; }
+
+  .rf-hero{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 12px; min-height:46px; padding:0 0 clamp(14px,1.1vw,20px); }
   .rf-hic{ flex:0 0 auto; width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; background:#fff; color:var(--b600); font-size:22px; box-shadow:inset 0 0 0 1px var(--b100), 0 1px 2px rgba(10,13,20,.04); }
   .rf-h1{ margin:0; font-size:clamp(26px,1vw + 15px,36px); line-height:1.15; font-weight:600; letter-spacing:-.028em; }
   .rf-cnt{ height:28px; min-width:32px; padding:0 10px; display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n500); font-variant-numeric:tabular-nums; }
-  .rf-ctx{ display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px 0 10px; border-radius:9px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); font-size:14px; font-weight:600; color:var(--n700); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-  .rf-ctx i{ font-size:17px; color:var(--n400); }
+  .rf-hero-r{ margin-left:auto; display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-width:0; }
 
   .rf-reg{ border:1px solid var(--n200); border-radius:20px; background:#fff; box-shadow:var(--hm-sh1); overflow:clip; }
-  .rf-bar{ display:flex; align-items:center; flex-wrap:wrap; gap:10px 20px; padding:14px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); }
-  .rf-fld{ display:inline-flex; align-items:center; gap:10px; min-width:0; }
-  .rf-fld > span{ font-size:13.5px; font-weight:500; color:var(--n500); }
-  .rf-bar .rp-seg{ flex-wrap:wrap; }
+
+  /* фильтры: форма, год, статус, организация, дата */
+  .rf-bar{ display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:14px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); }
+  .wp-fs{ height:40px; max-width:100%; padding:0 10px 0 12px; display:inline-flex; align-items:center; gap:7px; border:none; border-radius:11px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n900); font-size:14px; font-weight:500; cursor:pointer; white-space:nowrap; transition:box-shadow .15s, background .15s; }
+  .wp-fs small{ color:var(--n500); font-size:13.5px; font-weight:500; }
+  .wp-fs b{ font-weight:600; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+  .wp-fs > i{ font-size:18px; color:var(--n400); transition:transform .2s; }
+  .wp-fs:hover{ box-shadow:inset 0 0 0 1px var(--n300); background:var(--n50); }
+  .wp-fs[aria-expanded="true"]{ box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .wp-fs[aria-expanded="true"] > i{ transform:rotate(180deg); }
+  .wp-fs.set{ box-shadow:inset 0 0 0 1px var(--b300); background:var(--b50); color:var(--b800); }
+  .wp-fs.set small{ color:var(--b700); }
+  .rf-bar .rp-menu{ left:0; right:auto; min-width:220px; max-width:min(420px,90vw); max-height:min(420px,60vh); overflow-y:auto; scrollbar-width:thin; }
+  .wp-mi-ix{ flex:0 0 auto; display:inline-flex; align-items:center; height:22px; padding:0 7px; border-radius:6px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:12.5px; font-weight:600; }
+  .wp-dp{ width:300px; padding:12px; }
+  .wp-dp-r{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  .wp-dp label{ display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:600; color:var(--n500); }
+  .wp-dp input{ height:38px; padding:0 10px; border:none; border-radius:9px; box-shadow:inset 0 0 0 1px var(--n200); font:500 14px/1 'Inter',sans-serif; color:var(--n900); background:#fff; }
+  .wp-dp input:focus{ outline:none; box-shadow:inset 0 0 0 1.5px var(--b500), 0 0 0 4px color-mix(in srgb, var(--b400) 18%, transparent); }
+  .wp-dp-f{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .wp-rst{ height:40px; padding:0 10px; display:inline-flex; align-items:center; gap:6px; border:none; border-radius:10px; background:none; color:var(--n500); font-size:13.5px; font-weight:500; cursor:pointer; transition:background .15s, color .15s; }
+  .wp-rst i{ font-size:17px; }
+  .wp-rst:hover{ background:var(--n100); color:var(--n900); }
 
   /* таблицы */
   .wp-tbl{ width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:14px; }
@@ -59,14 +85,16 @@
   .wp-tbl th:first-child, .wp-tbl td:first-child{ padding-left:clamp(16px,1.4vw,24px); }
   .wp-tbl th:last-child, .wp-tbl td:last-child{ padding-right:clamp(16px,1.4vw,24px); text-align:right; }
   .wp-tbl tbody tr:last-child td{ border-bottom:none; }
-  .nb .c-sent{ width:150px; } .nb .c-st{ width:clamp(210px,16vw,280px); } .nb .c-dt{ width:136px; } .nb .c-act{ width:158px; }
-  .sl .c-f{ width:clamp(118px,8vw,150px); } .sl .c-st{ width:clamp(260px,20vw,360px); } .sl .c-v{ width:96px; } .sl .c-dt{ width:120px; } .sl .c-act{ width:132px; }
+  .nb .c-sent{ width:clamp(118px,8vw,150px); } .nb .c-st{ width:clamp(200px,14vw,260px); } .nb .c-dt{ width:clamp(120px,8vw,140px); } .nb .c-act{ width:clamp(60px,3.8vw,72px); }
+  .sl .c-f{ width:clamp(112px,7.4vw,140px); } .sl .c-st{ width:clamp(230px,17vw,330px); } .sl .c-v{ width:88px; } .sl .c-dt{ width:clamp(110px,7.6vw,130px); } .sl .c-act{ width:clamp(40px,3vw,56px); }
   .wp-row{ transition:background .12s; }
-  .wp-row.xp{ cursor:pointer; }
+  .wp-row.go{ cursor:pointer; }
   .wp-row:hover{ background:var(--n50); }
+  .wp-row.go:hover .wp-org{ color:var(--b700); }
   .wp-row.open{ background:color-mix(in srgb, var(--b50) 55%, #fff); }
   .wp-row.open td{ border-bottom-color:transparent; }
-  .wp-org{ display:block; font-weight:600; color:var(--n900); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .wp-lk{ color:inherit; text-decoration:none; border-radius:6px; }
+  .wp-org{ display:block; font-weight:600; color:var(--n900); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color .12s; }
   .wp-sent{ font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--n700); }
   .wp-sent b{ font-weight:600; color:var(--n900); }
   .wp-sent.all b{ color:var(--green-d); }
@@ -74,49 +102,54 @@
   .wp-sts{ display:flex; flex-wrap:wrap; gap:4px 5px; }
   .wp-sts .rp-st{ height:auto; min-height:24px; padding:3px 8px 3px 6px; font-size:12.5px; line-height:16px; max-width:100%; }
   .wp-dt{ font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .wp-dash{ color:var(--n300); }
-  .wp-act{ display:inline-flex; align-items:center; gap:6px; }
   .wp-xb{ width:36px; height:36px; flex:0 0 auto; border:none; border-radius:9px; background:none; color:var(--n500); font-size:20px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:background .12s, color .12s; }
   .wp-xb:hover{ background:var(--n100); color:var(--n900); }
   .wp-xb i{ transition:transform .18s; }
   .wp-xb[aria-expanded="true"] i{ transform:rotate(180deg); }
+  .wp-go{ font-size:20px; color:var(--n400); transition:color .12s; }
+  .wp-row:hover .wp-go{ color:var(--b600); }
   .wp-idx{ display:inline-flex; align-items:center; height:26px; padding:0 9px; border-radius:7px; background:var(--b50); color:var(--b800); box-shadow:inset 0 0 0 1px var(--b100); font-size:13.5px; font-weight:600; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .wp-y{ display:block; margin-top:5px; font-size:13px; color:var(--n500); font-variant-numeric:tabular-nums; }
   .wp-nm{ display:block; margin-top:2px; font-size:13px; color:var(--n500); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .wp-ver{ font-variant-numeric:tabular-nums; white-space:nowrap; }
 
-  /* раскрытие МО: таблицы */
+  /* раскрытие МО: таблицы — строки-ссылки */
   .wp-sub td{ height:auto; padding-top:0; background:color-mix(in srgb, var(--b50) 55%, #fff); }
   .wp-sub td:last-child{ text-align:left; }
   .wp-in{ border:1px solid var(--n200); border-radius:12px; background:#fff; overflow:hidden; }
-  .wp-it{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:6px 16px; min-height:48px; padding:7px 8px 7px 14px; border-bottom:1px solid var(--n100); }
+  .wp-it{ display:grid; grid-template-columns:minmax(0,1fr) auto 20px; align-items:center; gap:6px 16px; min-height:48px; padding:7px 12px 7px 14px; border-bottom:1px solid var(--n100); color:inherit; text-decoration:none; }
   .wp-it:last-child{ border-bottom:none; }
+  a.wp-it{ cursor:pointer; transition:background .12s; }
+  a.wp-it:hover{ background:var(--n50); }
+  a.wp-it:hover .wp-it-m{ color:var(--b700); }
+  a.wp-it:focus-visible{ outline:none; box-shadow:inset 0 0 0 2px var(--b400); }
   .wp-it-m{ min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.35; font-weight:500; color:var(--n900); }
   .wp-it-m small{ margin-right:8px; font-size:13px; font-weight:600; color:var(--n500); }
-  .wp-it .rp-st{ height:24px; font-size:12.5px; padding:0 8px 0 6px; }
-  .wp-it-b{ display:inline-flex; align-items:center; gap:6px; }
+  .wp-it .rp-st{ height:24px; font-size:12.5px; padding:0 8px 0 6px; justify-self:end; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .wp-it-go{ font-size:18px; color:var(--n400); justify-self:end; }
+  a.wp-it:hover .wp-it-go{ color:var(--b600); }
 
-  /* карточка свода под таблицей */
-  .wp-sv{ display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; padding:16px clamp(16px,1.4vw,24px); border-top:1px solid var(--n200); background:var(--n50); }
-  .wp-sv-l{ flex:1 1 420px; min-width:0; display:flex; flex-direction:column; gap:6px; }
-  .wp-sv-h{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; }
-  .wp-sv-t{ display:inline-flex; align-items:center; gap:8px; font-size:15px; font-weight:600; color:var(--n900); }
+  /* сводка свода филиала — над таблицей организаций */
+  .wp-sv{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 20px; padding:12px clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n200); background:var(--n50); }
+  .wp-sv-h{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; min-width:0; }
+  .wp-sv-t{ display:inline-flex; align-items:center; gap:8px; font-size:14.5px; font-weight:600; color:var(--n900); }
   .wp-sv-t i{ font-size:19px; color:var(--b600); }
   .wp-sv-v{ font-size:13.5px; font-weight:500; color:var(--n500); font-variant-numeric:tabular-nums; }
   .wp-sv-no{ font-size:14px; font-weight:500; color:var(--n500); }
-  .wp-sv-m{ display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13.5px; line-height:1.45; color:var(--n500); }
+  .wp-sv-m{ display:flex; flex-wrap:wrap; gap:4px 16px; margin-left:auto; font-size:13.5px; line-height:1.45; color:var(--n500); }
   .wp-sv-m b{ font-weight:600; color:var(--n700); }
-  .wp-sv-m .ns{ color:var(--rp-y900); } .wp-sv-m .ns i{ margin-right:4px; color:var(--rp-y700); vertical-align:-2px; }
-  .wp-sv-r{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-left:auto; }
 
-  .wp-sk{ display:grid; grid-template-columns:minmax(0,1fr) 150px clamp(300px,30vw,520px) 136px 158px; align-items:center; gap:0 20px; height:60px; padding:0 clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n100); }
+  .wp-sk{ display:grid; grid-template-columns:minmax(0,1fr) 130px 220px 130px 52px; align-items:center; gap:0 20px; height:60px; padding:0 clamp(16px,1.4vw,24px); border-bottom:1px solid var(--n100); }
   .wp-sk:last-child{ border-bottom:none; }
 
   @media (max-width:1180px){
     .wp-tbl th{ position:static; }
-    .nb .c-dt, .sl .c-v{ display:none; }
-    .wp-sk{ grid-template-columns:minmax(0,1fr) 120px 240px 140px; } .wp-sk .c-dt{ display:none; }
+    .sl .c-v{ display:none; }
     .wp-sts .rp-st{ white-space:normal; }
+  }
+  @media (max-width:1024px){
+    .rf-lay{ grid-template-columns:minmax(0,1fr); gap:16px; }
+    .rf-side{ position:static; }
   }
   @media (max-width:900px){
     .wp-tbl, .wp-tbl tbody, .wp-tbl tr, .wp-tbl td{ display:block; width:auto !important; }
@@ -131,14 +164,17 @@
     .wp-y{ display:inline; margin:0 0 0 8px; }
     .wp-org, .wp-nm{ white-space:normal; overflow:visible; }
     .wp-sk{ grid-template-columns:minmax(0,1fr) 100px; } .wp-sk .c-st, .wp-sk .c-dt, .wp-sk .c-act{ display:none; }
+    .wp-sv-m{ margin-left:0; }
   }
   @media (max-width:640px){
-    .rf-fld{ flex-wrap:wrap; }
-    .wp-it{ grid-template-columns:minmax(0,1fr); }
-    .wp-it-b{ justify-self:start; }
-    .wp-sv-r{ margin-left:0; width:100%; }
-    .wp-sv-r .rp-btn{ flex:1; }
+    .rf-hero-r{ margin-left:0; width:100%; }
+    .rf-hero-r .rp-btn{ flex:1; }
+    .wp-it{ grid-template-columns:minmax(0,1fr) 20px; }
+    .wp-it .rp-st{ grid-column:1; grid-row:2; justify-self:start; }
+    .wp-it-go{ grid-column:2; grid-row:1 / span 2; }
+    .wp-fs b{ max-width:150px; }
   }
+  .wp-sr{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 </style>
 </helmet>
 
@@ -148,7 +184,6 @@
   <dc-import name="RepFormsData" hint-size="0px,0px"></dc-import>
   <dc-import name="RepFormsUi" hint-size="0px,0px"></dc-import>
   <div class="rf-top"><dc-import name="PortalHeader" look="light" section="reports" hint-size="100%,72px"></dc-import></div>
-  <dc-import name="RepTabs" active="work" hint-size="100%,49px"></dc-import>
 
   <main class="rf-main">
     <div class="hm-wrap">
@@ -179,33 +214,55 @@
         </div>
       </div>
 
+      <div class="rf-lay">
+      <aside class="rf-side"><dc-import name="RepNav" active="work" hint-size="300px,220px"></dc-import></aside>
+      <div class="rf-body">
       <div class="rf-hero">
         <span class="rf-hic" aria-hidden="true"><i class="ri-dashboard-line"></i></span>
         <h1 class="rf-h1">Рабочая страница</h1>
         <sc-if value="{{ showCnt }}" hint-placeholder-val="{{ false }}"><span class="rf-cnt" aria-label="{{ cntAria }}" data-tip="{{ cntAria }}">{{ total }}</span></sc-if>
-        <sc-if value="{{ hasOrg }}" hint-placeholder-val="{{ true }}"><span class="rf-ctx" data-tip="{{ orgTip }}"><i class="ri-building-2-line" aria-hidden="true"></i>{{ roleOrg }}</span></sc-if>
+        <sc-if value="{{ hasHeroAct }}" hint-placeholder-val="{{ false }}">
+          <div class="rf-hero-r">
+            <sc-if value="{{ sv.canRebuild }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" onClick="{{ sv.rebuild }}"><i class="ri-refresh-line"></i>Сформировать заново</button></sc-if>
+            <sc-if value="{{ sv.has }}" hint-placeholder-val="{{ false }}"><a class="{{ sv.openCls }}" href="{{ sv.href }}"><i class="ri-stack-line"></i>Открыть свод</a></sc-if>
+            <sc-if value="{{ sv.canCreate }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" aria-disabled="{{ sv.createOff }}" data-tip="{{ sv.createTip }}" onClick="{{ sv.create }}"><i class="ri-add-line"></i>Создать свод</button></sc-if>
+          </div>
+        </sc-if>
       </div>
 
       <section class="rf-reg" aria-label="{{ regAria }}">
-        <!-- ННЦРЗ: форма и год -->
-        <sc-if value="{{ nnBar }}" hint-placeholder-val="{{ false }}">
-          <div class="rf-bar">
-            <div class="rf-fld">
-              <span id="wp-f-lb">Форма</span>
-              <div class="rp-seg" role="radiogroup" aria-labelledby="wp-f-lb">
-                <sc-for list="{{ formOpts }}" as="o" hint-placeholder-count="3">
-                  <button type="button" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.onClick }}" data-tip="{{ o.name }}">{{ o.idx }}</button>
-                </sc-for>
+        <sc-if value="{{ showBar }}" hint-placeholder-val="{{ false }}">
+          <div class="rf-bar" role="group" aria-label="Фильтры">
+            <sc-for list="{{ fls }}" as="d" hint-placeholder-count="4">
+              <div class="rp-dd">
+                <button type="button" class="{{ d.cls }}" onClick="{{ d.toggle }}" aria-expanded="{{ d.exp }}" aria-haspopup="listbox" aria-label="{{ d.aria }}" data-tip="{{ d.tip }}"><small>{{ d.label }}:</small><b>{{ d.val }}</b><i class="ri-arrow-down-s-line"></i></button>
+                <sc-if value="{{ d.open }}" hint-placeholder-val="{{ false }}">
+                  <div class="rp-veil" onClick="{{ closeAll }}"></div>
+                  <div class="rp-menu" role="listbox" aria-label="{{ d.label }}">
+                    <sc-for list="{{ d.opts }}" as="o" hint-placeholder-count="4">
+                      <button type="button" class="rp-mi" role="option" aria-selected="{{ o.on }}" onClick="{{ o.onClick }}" data-tip="{{ o.tip }}"><sc-if value="{{ o.hasIx }}" hint-placeholder-val="{{ false }}"><span class="wp-mi-ix">{{ o.ix }}</span></sc-if><span>{{ o.label }}</span><i class="ri-check-line ck"></i></button>
+                    </sc-for>
+                  </div>
+                </sc-if>
               </div>
+            </sc-for>
+            <div class="rp-dd">
+              <button type="button" class="{{ dt.cls }}" onClick="{{ dt.toggle }}" aria-expanded="{{ dt.exp }}" aria-haspopup="dialog" aria-label="{{ dt.aria }}"><small>{{ dt.label }}:</small><b>{{ dt.val }}</b><i class="ri-arrow-down-s-line"></i></button>
+              <sc-if value="{{ dt.open }}" hint-placeholder-val="{{ false }}">
+                <div class="rp-veil" onClick="{{ closeAll }}"></div>
+                <div class="rp-menu wp-dp" role="dialog" aria-label="{{ dt.label }}">
+                  <div class="wp-dp-r">
+                    <label>С<input type="date" value="{{ dt.d1 }}" max="{{ dt.max1 }}" onChange="{{ dt.on1 }}" aria-label="Дата с"></label>
+                    <label>По<input type="date" value="{{ dt.d2 }}" min="{{ dt.min2 }}" onChange="{{ dt.on2 }}" aria-label="Дата по"></label>
+                  </div>
+                  <div class="wp-dp-f">
+                    <button type="button" class="rp-btn ghost sm" onClick="{{ dt.clear }}">Сбросить</button>
+                    <button type="button" class="rp-btn pri sm" onClick="{{ closeAll }}">Готово</button>
+                  </div>
+                </div>
+              </sc-if>
             </div>
-            <div class="rf-fld">
-              <span id="wp-y-lb">Год</span>
-              <div class="rp-seg" role="radiogroup" aria-labelledby="wp-y-lb">
-                <sc-for list="{{ yearOpts }}" as="o" hint-placeholder-count="2">
-                  <button type="button" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.onClick }}">{{ o.y }}</button>
-                </sc-for>
-              </div>
-            </div>
+            <sc-if value="{{ anyFlt }}" hint-placeholder-val="{{ false }}"><button type="button" class="wp-rst" onClick="{{ resetFilter }}"><i class="ri-filter-off-line"></i>Сбросить</button></sc-if>
           </div>
         </sc-if>
 
@@ -217,7 +274,7 @@
                 <span><span class="rp-ln" style="width:64px;"></span></span>
                 <span class="c-st"><span class="rp-ln" style="width:60%;height:24px;border-radius:999px;"></span></span>
                 <span class="c-dt"><span class="rp-ln" style="width:76px;"></span></span>
-                <span class="c-act"><span class="rp-ln" style="width:110px;height:36px;border-radius:9px;margin-left:auto;"></span></span>
+                <span class="c-act"><span class="rp-ln" style="width:32px;height:32px;border-radius:9px;margin-left:auto;"></span></span>
               </div>
             </sc-for>
           </div>
@@ -237,7 +294,30 @@
           </div>
         </sc-if>
 
-        <!-- ННЦРЗ: организации филиала -->
+        <!-- ННЦРЗ: сводка свода филиала и организации филиала -->
+        <sc-if value="{{ showNnSv }}" hint-placeholder-val="{{ false }}">
+          <div class="wp-sv" aria-label="Свод филиала">
+            <div class="wp-sv-h">
+              <span class="wp-sv-t"><i class="ri-stack-line" aria-hidden="true"></i>Свод филиала</span>
+              <sc-if value="{{ sv.has }}" hint-placeholder-val="{{ false }}">
+                <span class="{{ sv.stCls }}"><i class="{{ sv.icon }}"></i>{{ sv.label }}</span>
+                <span class="wp-sv-v">версия {{ sv.ver }}</span>
+                <sc-if value="{{ sv.old }}" hint-placeholder-val="{{ false }}"><span class="{{ sv.oldCls }}" data-tip="Состав свода изменился: сформируйте его заново"><i class="{{ sv.oldIc }}"></i>Устарел</span></sc-if>
+              </sc-if>
+              <sc-if value="{{ sv.no }}" hint-placeholder-val="{{ true }}"><span class="wp-sv-no">Свод не создан</span></sc-if>
+            </div>
+            <div class="wp-sv-m">
+              <span>Отправили <b>{{ sv.sentMos }} из {{ sv.allMos }}</b> МО</span>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ showNone }}" hint-placeholder-val="{{ false }}">
+          <div class="rp-state" role="status">
+            <span class="ic"><i class="ri-file-search-line"></i></span>
+            <h3>Ничего не найдено</h3>
+            <button type="button" class="rp-btn sec" onClick="{{ resetFilter }}"><i class="ri-filter-off-line"></i>Сбросить фильтр</button>
+          </div>
+        </sc-if>
         <sc-if value="{{ showNn }}" hint-placeholder-val="{{ false }}">
           <table class="wp-tbl nb">
             <thead><tr>
@@ -245,44 +325,49 @@
               <th class="c-sent" scope="col">Отправлено</th>
               <th class="c-st" scope="col">Статус</th>
               <th class="c-dt" scope="col">Дата отправки</th>
-              <th class="c-act" scope="col">Действие</th>
+              <th class="c-act" scope="col"><span class="wp-sr">Раскрыть</span></th>
             </tr></thead>
             <tbody>
               <sc-for list="{{ mos }}" as="m" hint-placeholder-count="4">
-                <tr class="{{ m.cls }}" onClick="{{ m.toggle }}">
-                  <td><span class="wp-org" title="{{ m.full }}">{{ m.name }}</span></td>
+                <tr class="{{ m.cls }}" onClick="{{ m.go }}" title="{{ m.rowTip }}">
+                  <td>
+                    <sc-if value="{{ m.has }}" hint-placeholder-val="{{ true }}"><a class="wp-lk" href="{{ m.href }}" aria-label="{{ m.openAria }}"><span class="wp-org" title="{{ m.full }}">{{ m.name }}</span></a></sc-if>
+                    <sc-if value="{{ m.hasNot }}" hint-placeholder-val="{{ false }}"><span class="wp-org" title="{{ m.full }}">{{ m.name }}</span></sc-if>
+                  </td>
                   <td class="c-sent"><span class="{{ m.sentCls }}">
                     <sc-if value="{{ m.any }}" hint-placeholder-val="{{ true }}"><b>{{ m.sent }}</b> из {{ m.total }}</sc-if>
                     <sc-if value="{{ m.none }}" hint-placeholder-val="{{ false }}">не отправляла</sc-if>
                   </span></td>
                   <td class="c-st">
                     <div class="wp-sts">
-                      <sc-for list="{{ m.sts }}" as="s" hint-placeholder-count="2">
-                        <span class="{{ s.cls }}" data-tip="{{ s.tip }}"><i class="{{ s.icon }}"></i>{{ s.label }}<sc-if value="{{ s.hasN }}" hint-placeholder-val="{{ true }}"><b>{{ s.n }}</b></sc-if></span>
+                      <sc-for list="{{ m.sts }}" as="s" hint-placeholder-count="1">
+                        <span class="{{ s.cls }}" data-tip="{{ s.tip }}"><sc-if value="{{ s.hasIc }}" hint-placeholder-val="{{ true }}"><i class="{{ s.icon }}"></i></sc-if>{{ s.label }}</span>
                       </sc-for>
                     </div>
                   </td>
                   <td class="c-dt"><span class="wp-dt">{{ m.date }}</span></td>
                   <td class="c-act">
-                    <span class="wp-act">
-                      <sc-if value="{{ m.has }}" hint-placeholder-val="{{ true }}"><a class="rp-btn sec sm" href="{{ m.href }}" onClick="{{ m.stop }}" aria-label="{{ m.openAria }}">Открыть</a></sc-if>
-                      <sc-if value="{{ m.hasNot }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm" aria-disabled="true" data-tip="Отчёт не создан" onClick="{{ m.stop }}">Открыть</button></sc-if>
-                      <button type="button" class="wp-xb" onClick="{{ m.toggle }}" aria-expanded="{{ m.exp }}" aria-label="{{ m.xpAria }}" data-tip="Таблицы отчёта"><i class="ri-arrow-down-s-line"></i></button>
-                    </span>
+                    <sc-if value="{{ m.has }}" hint-placeholder-val="{{ true }}"><button type="button" class="wp-xb" onClick="{{ m.toggle }}" aria-expanded="{{ m.exp }}" aria-label="{{ m.xpAria }}" data-tip="Таблицы отчёта"><i class="ri-arrow-down-s-line"></i></button></sc-if>
                   </td>
                 </tr>
                 <sc-if value="{{ m.isOpen }}" hint-placeholder-val="{{ false }}">
                   <tr class="wp-sub"><td colspan="5">
                     <div class="wp-in" role="region" aria-label="{{ m.subAria }}">
                       <sc-for list="{{ m.tables }}" as="t" hint-placeholder-count="3">
-                        <div class="wp-it">
-                          <span class="wp-it-m" title="{{ t.title }}"><small>Таблица {{ t.code }}</small>{{ t.title }}</span>
-                          <span class="{{ t.stCls }}"><i class="{{ t.icon }}"></i>{{ t.label }}</span>
-                          <span class="wp-it-b">
-                            <sc-if value="{{ t.hasRet }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn sec sm" aria-disabled="{{ t.retOff }}" data-tip="{{ t.retTip }}" onClick="{{ t.onRet }}"><i class="ri-arrow-go-back-line"></i>Вернуть</button></sc-if>
-                            <sc-if value="{{ t.hasHref }}" hint-placeholder-val="{{ true }}"><a class="rp-btn ghost sm" href="{{ t.href }}">Открыть<i class="ri-arrow-right-s-line"></i></a></sc-if>
-                          </span>
-                        </div>
+                        <sc-if value="{{ t.hasHref }}" hint-placeholder-val="{{ true }}">
+                          <a class="wp-it" href="{{ t.href }}" aria-label="{{ t.aria }}">
+                            <span class="wp-it-m" title="{{ t.title }}"><small>Таблица {{ t.code }}</small>{{ t.title }}</span>
+                            <span class="{{ t.stCls }}"><i class="{{ t.icon }}"></i>{{ t.label }}</span>
+                            <i class="ri-arrow-right-s-line wp-it-go" aria-hidden="true"></i>
+                          </a>
+                        </sc-if>
+                        <sc-if value="{{ t.noHref }}" hint-placeholder-val="{{ false }}">
+                          <div class="wp-it">
+                            <span class="wp-it-m" title="{{ t.title }}"><small>Таблица {{ t.code }}</small>{{ t.title }}</span>
+                            <span class="{{ t.stCls }}">{{ t.label }}</span>
+                            <span></span>
+                          </div>
+                        </sc-if>
                       </sc-for>
                     </div>
                   </td></tr>
@@ -290,28 +375,6 @@
               </sc-for>
             </tbody>
           </table>
-          <div class="wp-sv" aria-label="Свод филиала">
-            <div class="wp-sv-l">
-              <div class="wp-sv-h">
-                <span class="wp-sv-t"><i class="ri-stack-line" aria-hidden="true"></i>Свод филиала</span>
-                <sc-if value="{{ sv.has }}" hint-placeholder-val="{{ false }}">
-                  <span class="{{ sv.stCls }}"><i class="{{ sv.icon }}"></i>{{ sv.label }}</span>
-                  <span class="wp-sv-v">версия {{ sv.ver }}</span>
-                  <sc-if value="{{ sv.old }}" hint-placeholder-val="{{ false }}"><span class="{{ sv.oldCls }}" data-tip="Состав свода изменился: сформируйте его заново"><i class="{{ sv.oldIc }}"></i>Устарел</span></sc-if>
-                </sc-if>
-                <sc-if value="{{ sv.no }}" hint-placeholder-val="{{ true }}"><span class="wp-sv-no">Свод не создан</span></sc-if>
-              </div>
-              <div class="wp-sv-m">
-                <span>Отправили <b>{{ sv.sentMos }} из {{ sv.allMos }}</b> МО</span>
-                <sc-if value="{{ sv.hasNs }}" hint-placeholder-val="{{ false }}"><span class="ns"><i class="ri-error-warning-line" aria-hidden="true"></i>Не подали: {{ sv.ns }}</span></sc-if>
-              </div>
-            </div>
-            <div class="wp-sv-r">
-              <sc-if value="{{ sv.canRebuild }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" onClick="{{ sv.rebuild }}"><i class="ri-refresh-line"></i>Сформировать заново</button></sc-if>
-              <sc-if value="{{ sv.has }}" hint-placeholder-val="{{ false }}"><a class="rp-btn sec" href="{{ sv.href }}">Открыть свод<i class="ri-arrow-right-s-line"></i></a></sc-if>
-              <sc-if value="{{ sv.canCreate }}" hint-placeholder-val="{{ false }}"><button type="button" class="rp-btn pri" aria-disabled="{{ sv.createOff }}" data-tip="{{ sv.createTip }}" onClick="{{ sv.create }}"><i class="ri-add-line"></i>Создать свод</button></sc-if>
-            </div>
-          </div>
         </sc-if>
 
         <!-- УЗ, ЦА, МЗ: своды -->
@@ -323,12 +386,12 @@
               <th class="c-st" scope="col">Статус</th>
               <th class="c-v" scope="col">Версия</th>
               <th class="c-dt" scope="col">Дата</th>
-              <th class="c-act" scope="col">Действие</th>
+              <th class="c-act" scope="col"><span class="wp-sr">Открыть</span></th>
             </tr></thead>
             <tbody>
               <sc-for list="{{ svods }}" as="v" hint-placeholder-count="3">
-                <tr class="wp-row">
-                  <td class="c-f"><span class="wp-idx">{{ v.idx }}</span><span class="wp-y">{{ v.y }}</span></td>
+                <tr class="wp-row go" onClick="{{ v.go }}" title="Открыть свод">
+                  <td class="c-f"><a class="wp-lk" href="{{ v.href }}" aria-label="{{ v.openAria }}"><span class="wp-idx">{{ v.idx }}</span></a><span class="wp-y">{{ v.y }}</span></td>
                   <td><span class="wp-org" title="{{ v.title }}">{{ v.title }}</span><span class="wp-nm" title="{{ v.formName }}">{{ v.formName }}</span></td>
                   <td class="c-st">
                     <div class="wp-sts">
@@ -338,13 +401,15 @@
                   </td>
                   <td class="c-v"><span class="wp-ver">{{ v.ver }}</span></td>
                   <td class="c-dt"><span class="wp-dt">{{ v.date }}</span></td>
-                  <td class="c-act"><a class="rp-btn sec sm" href="{{ v.href }}" aria-label="{{ v.openAria }}">Открыть</a></td>
+                  <td class="c-act"><i class="ri-arrow-right-s-line wp-go" aria-hidden="true"></i></td>
                 </tr>
               </sc-for>
             </tbody>
           </table>
         </sc-if>
       </section>
+      </div>
+      </div>
     </div>
   </main>
 
@@ -355,19 +420,23 @@
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const STATES = [ { id:'ok', label:'Данные' }, { id:'loading', label:'Загрузка' }, { id:'error', label:'Ошибка получения данных' }, { id:'empty', label:'Пусто' } ];
 const JOURNAL = 'Журнал отчётных форм.dc.html';
+// дата фильтра: 'гггг-мм-дд' ↔ отметка времени (начало / конец дня)
+const isoOf = (ts) => { const d = new Date(ts), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const ruOf = (iso) => iso ? iso.split('-').reverse().join('.') : '';
+const inRange = (ts, d1, d2) => { if(!d1 && !d2) return true; if(!ts) return false; const x = isoOf(ts); return (!d1 || x >= d1) && (!d2 || x <= d2); };
 
 class Component extends DCLogic {
   constructor(props){
     super(props);
     if(!lsGet('mp-profile')){ try { location.replace('Вход.dc.html?return=' + encodeURIComponent('Отчётные формы.dc.html')); } catch(e){} }
-    this.state = { tick:0, f:'', y:0, open:{}, demoOpen:false, loading:true };
+    this.state = { tick:0, f:'', y:0, open:{}, demoOpen:false, loading:true, dd:'', st:'', org:'', d1:'', d2:'' };
   }
   componentDidMount(){
     this._ch = () => { if(this.toJournal()) return; this.setState(s => ({ tick:s.tick + 1 })); };
     this._rd = () => { this._ch(); this.boot(); };
     ['mp-rep-change', 'mp-rep-done'].forEach(n => window.addEventListener(n, this._ch));
     if(window.mpRep && window.mpRep.ready()){ if(!this.toJournal()) this.boot(); } else window.addEventListener('mp-rep-ready', this._rd, { once:true });
-    this._key = (e) => { if(e.key === 'Escape' && this.state.demoOpen) this.setState({ demoOpen:false }); };
+    this._key = (e) => { if(e.key === 'Escape' && (this.state.demoOpen || this.state.dd)) this.setState({ demoOpen:false, dd:'' }); };
     window.addEventListener('keydown', this._key);
   }
   componentWillUnmount(){
@@ -384,80 +453,121 @@ class Component extends DCLogic {
     const loading = !R || mo || s.loading || sc === 'loading', error = !!R && !mo && !s.loading && sc === 'error', emptyScn = sc === 'empty';
     const live = !!R && !loading && !error && !emptyScn;
     const tone = (t) => 'rp-st ' + (t || 'none');
-    let out = {};
+    const toast = (text, tn) => window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text, tone:tn || 'info' } }));
+    // выпадающий фильтр: { key, label, val, set, opts:[{ id, label, ix?, tip? }] }
+    const mk = (key, label, cur, opts, all, pick) => {
+      const o = opts.find(x => x.id === cur), on = s.dd === key, set = all !== undefined && cur !== '';
+      return { key, label, val: o ? o.label : all || '—', open:on, exp: on ? 'true' : 'false', cls:'wp-fs' + (set ? ' set' : ''), aria:`${label}: ${o ? o.label : all || ''}`, tip: o && o.tip ? o.tip : '',
+        toggle: () => this.setState(st => ({ dd: st.dd === key ? '' : key, demoOpen:false })),
+        opts: [...(all !== undefined ? [{ id:'', label:all }] : []), ...opts].map(x => ({ label:x.label, ix:x.ix || '', hasIx:!!x.ix, tip:x.tip || '', on: x.id === cur ? 'true' : 'false',
+          onClick: () => { pick(x.id); this.setState({ dd:'' }); } })) };
+    };
+    let out = {}, rowsN = 0, fls = [], dtLabel = 'Дата', anyRows = false;
     // ——— ННЦРЗ ———
     const forms = R && isNn ? R.nnForms() : [];
     const f = forms.some(x => x.id === s.f) ? s.f : (forms.find(x => x.id === '17') || forms[0] || {}).id || '';
     const years = R && f ? R.nnYears(f) : [], y = years.includes(s.y) ? s.y : (years[0] || 0);
     const B = live && isNn && f && y ? R.nnBoard(f, y) : null;
     if(isNn){
-      const toggle = (id) => this.setState(st => ({ open:{ ...st.open, [id]:!st.open[id] } }));
       const titles = {}; if(R && f) R.tables(f).forEach(t => { titles[t.code] = t.title || ''; });
-      const mos = B ? B.mos.map(m => {
-        const isOpen = !!s.open[m.id], key = `${f}:${y}:${m.id}`;
-        // один статус МО по форме (R.agg); число отправленных — в соседнем столбце «Отправлено N из M», в бейдже его не повторяем
-        const sts = m.statuses.length ? m.statuses.map(x => ({ cls:tone(x.tone), icon:x.icon, label:x.label, n:x.n, hasN:false, tip:x.tip || '' }))
-          : [{ cls:'rp-st none', icon:'', label:'Нет отчёта', n:0, hasN:false, tip:'' }];
+      const stKey = (m) => !m.statuses.length ? 'none' : m.statuses[0].key === 'sent' ? 'sent' : 'work';
+      const all = B ? B.mos : [];
+      const list = all.filter(m => (!s.st || stKey(m) === s.st) && (!s.org || m.id === s.org) && inRange(m.sentAt, s.d1, s.d2));
+      anyRows = all.length > 0; rowsN = list.length;
+      const mos = list.map(m => {
+        const key = `${f}:${y}:${m.id}`, isOpen = !!s.open[key];
+        // один статус МО по форме (R.agg); число отправленных — в соседнем столбце «Отправлено N из M»
+        const sts = m.statuses.length ? m.statuses.map(x => ({ cls:tone(x.tone), icon:x.icon, hasIc:true, label:x.label, tip:x.tip || '' }))
+          : [{ cls:'rp-st none', icon:'', hasIc:false, label:'Нет отчёта', tip:'' }];
         return {
           name:m.name, full:m.full, sent:m.sent, total:m.total, any:m.sent > 0, none:m.sent === 0,
           sentCls:'wp-sent' + (m.sent === 0 ? ' no' : m.sent === m.total ? ' all' : ''), sts,
           date: m.sentAt ? R.fmtDate(m.sentAt) : '—', has:!!m.href, hasNot:!m.href, href:m.href,
-          cls:'wp-row xp' + (s.open[key] ? ' open' : ''), isOpen:!!s.open[key], exp: s.open[key] ? 'true' : 'false',
-          xpAria:(s.open[key] ? 'Свернуть' : 'Раскрыть') + ` таблицы: ${m.name}`, subAria:`Таблицы отчёта: ${m.name}`, openAria:`Открыть отчёт: ${m.name}`,
-          toggle:(e) => { if(e && e.target && e.target.closest && e.target.closest('a, .rp-btn')) return; if(e) e.stopPropagation(); toggle(key); },
-          stop:(e) => e.stopPropagation(),
+          cls:'wp-row' + (m.href ? ' go' : '') + (isOpen ? ' open' : ''), isOpen, exp: isOpen ? 'true' : 'false', rowTip: m.href ? 'Открыть отчёт организации' : '',
+          xpAria:(isOpen ? 'Свернуть' : 'Раскрыть') + ` таблицы: ${m.name}`, subAria:`Таблицы отчёта: ${m.name}`, openAria:`Открыть отчёт: ${m.name}`,
+          toggle:(e) => { if(e) e.stopPropagation(); this.setState(st => ({ open:{ ...st.open, [key]:!st.open[key] } })); },
+          // строка целиком — отчёт организации (первая таблица); ссылки и кнопки внутри работают сами
+          go:(e) => { const t = e && e.target; if(!m.href || (t && t.closest && t.closest('a, button'))) return; try { if(String(window.getSelection() || '')) return; } catch(err){} location.href = m.href; },
           tables: m.tables.map(t => ({ code:t.code, title:titles[t.code] || '', stCls:tone(t.tone), icon:t.icon, label: t.key === 'none' ? 'Не создана' : t.label,
-            hasHref:!!t.href, href:t.href, hasRet:!!t.ret, retOff: t.ret && t.ret.off ? 'true' : 'false', retTip: t.ret ? (t.ret.off || 'Вернуть таблицу исполнителю на доработку') : '',
-            onRet:(e) => { e.stopPropagation(); if(t.ret && t.ret.off){ window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:t.ret.off, tone:'info' } })); return; }
-              window.dispatchEvent(new CustomEvent('mp-rep-act', { detail:{ kind:'table', ref:{ f, y, t:t.code, org:m.id }, key:'return' } })); } })),
+            hasHref:!!t.href, noHref:!t.href, href:t.href, aria:`Открыть таблицу ${t.code}: ${m.name}` })),
         };
-      }) : [];
+      });
       const V = B ? B.svod : null, ref = { f, y, fil:R ? R.OWN_FIL : 'akm' };
       const reb = V && R ? R.actions('svod', ref).find(a => a.key === 'rebuild') : null;
-      const ns = B ? B.mos.filter(m => !m.sent).map(m => m.name) : [];   // «Не подали» — МО без отправленных таблиц (как «Отправили N из M»)
-      const createOff = B ? B.createOff : null;
+      const createOff = B ? B.createOff : null, fo = forms.find(x => x.id === f);
+      const canRebuild = !!(V && V.old && reb && !reb.off), canCreate = !!B && !V && createOff !== null;
+      fls = [
+        mk('f', 'Форма', f, forms.map(x => ({ id:x.id, label:x.idx, tip:x.name })), undefined, (v) => this.setState({ f:v, y:0, open:{} })),
+        mk('y', 'Год', String(y), years.map(v => ({ id:String(v), label:String(v) })), undefined, (v) => this.setState({ y:Number(v), open:{} })),
+        mk('st', 'Статус', s.st, [{ id:'work', label:'В работе' }, { id:'sent', label:'Отправлена в ННЦРЗ' }, { id:'none', label:'Нет отчёта' }], 'Все', (v) => this.setState({ st:v, open:{} })),
+        mk('org', 'Организация', s.org, (B ? B.mos : (R ? R.MOS : [])).map(m => ({ id:m.id, label:m.name || m.short })), 'Все', (v) => this.setState({ org:v, open:{} })),
+      ];
+      dtLabel = 'Дата отправки';
       out = {
-        nnBar: !!R && !mo && forms.length > 0 && !emptyScn,
-        formOpts: forms.map(x => ({ idx:x.idx, name:x.name, on: x.id === f ? 'true' : 'false', onClick:() => this.setState({ f:x.id, y:0, open:{} }) })),
-        yearOpts: years.map(v => ({ y:v, on: v === y ? 'true' : 'false', onClick:() => this.setState({ y:v, open:{} }) })),
-        showNn: !!B, mos,
+        showNn: !!B && mos.length > 0, showNnSv: !!B, mos,
+        hasHeroAct: !!B && (!!V || canCreate),
         sv: {
           has:!!V, no:!V, stCls: V ? tone(V.tone) : '', icon: V ? V.icon : '', label: V ? V.label : '', ver: V ? V.ver : '',
-          old: !!(V && V.old), oldCls: R ? tone(R.OLD.tone) : '', oldIc: R ? R.OLD.icon : '', href: V ? V.href : '',
-          sentMos: B ? B.sentMos : 0, allMos: B ? B.mos.length : 0, hasNs: ns.length > 0, ns: ns.join(', '),
-          canRebuild: !!(V && V.old && reb && !reb.off),
-          rebuild: () => window.dispatchEvent(new CustomEvent('mp-rep-act', { detail:{ kind:'svod', ref, key:'rebuild' } })),
-          canCreate: !V && createOff !== null, createOff: createOff ? 'true' : 'false', createTip: createOff || 'Свод из таблиц, отправленных в ННЦРЗ',
-          create: () => { if(createOff){ window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:createOff, tone:'info' } })); return; }
-            const res = R.svodCreate(f, y); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text: res.ok ? res.toast : res.err, tone: res.ok ? 'ok' : 'err' } })); this._ch(); },
+          old: !!(V && V.old), oldCls: R ? tone(R.OLD.tone) : '', oldIc: R ? R.OLD.icon : '', href: V ? V.href : '', openCls: 'rp-btn ' + (canRebuild ? 'sec' : 'pri'),
+          sentMos: B ? B.sentMos : 0, allMos: B ? B.mos.length : 0,
+          canRebuild, rebuild: () => window.dispatchEvent(new CustomEvent('mp-rep-act', { detail:{ kind:'svod', ref, key:'rebuild' } })),
+          canCreate, createOff: createOff ? 'true' : 'false', createTip: createOff || (fo ? `Свод ${fo.idx} за ${y} год из таблиц, отправленных в ННЦРЗ` : ''),
+          create: () => { if(createOff){ toast(createOff); return; }
+            const res = R.svodCreate(f, y); toast(res.ok ? res.toast : res.err, res.ok ? 'ok' : 'err'); this._ch(); },
         },
       };
     }
     // ——— УЗ, ЦА, МЗ ———
-    const list = live && !isNn && !mo ? R.svodList() : [];
+    const all = live && !isNn && !mo ? R.svodList() : [];
+    if(!isNn && !mo){
+      const uniq = (arr) => { const m = new Map(); arr.forEach(x => { if(!m.has(x.id)) m.set(x.id, x); }); return [...m.values()]; };
+      const fOpts = uniq(all.map(v => ({ id:v.f, label:v.idx, tip:v.formName })));
+      const yOpts = uniq(all.map(v => ({ id:String(v.y), label:String(v.y) }))).sort((a, b) => b.id.localeCompare(a.id));
+      const stOpts = uniq(all.map(v => ({ id:v.st, label:v.label })));
+      const oOpts = uniq(all.map(v => ({ id:v.kind === 'rk' ? 'rk' : v.fil, label:v.kind === 'rk' ? 'Свод по Республике' : v.filName })));
+      fls = [
+        mk('f', 'Форма', s.f, fOpts, 'Все', (v) => this.setState({ f:v })),
+        mk('y', 'Год', s.y ? String(s.y) : '', yOpts, 'Все', (v) => this.setState({ y:Number(v) || 0 })),
+        mk('st', 'Статус', s.st, stOpts, 'Все', (v) => this.setState({ st:v })),
+        mk('org', 'Организация', s.org, oOpts, 'Все', (v) => this.setState({ org:v })),
+      ];
+      anyRows = all.length > 0;
+    }
+    const list = all.filter(v => (!s.f || v.f === s.f) && (!s.y || v.y === s.y) && (!s.st || v.st === s.st) && (!s.org || (v.kind === 'rk' ? 'rk' : v.fil) === s.org) && inRange(v.stAt, s.d1, s.d2));
+    if(!isNn) rowsN = list.length;
     const svods = list.map(v => ({ idx:v.idx, y:v.y, title:v.title, formName:v.formName, stCls:tone(v.tone), icon:v.icon, label:v.label,
-      old:!!v.old, oldCls: tone(R.OLD.tone), oldIc:R.OLD.icon, ver:v.ver, date: v.stAt ? R.fmtDate(v.stAt) : '—', href:v.href, openAria:`Открыть: ${v.title}, ${v.idx}, ${v.y}` }));
-    const total = isNn ? (B ? B.mos.length : 0) : svods.length;
-    const roleOrg = R && !mo ? (isNn && B ? B.fil : R.ORGS[L].name) : '';
+      old:!!v.old, oldCls: tone(R.OLD.tone), oldIc:R.OLD.icon, ver:v.ver, date: v.stAt ? R.fmtDate(v.stAt) : '—', href:v.href, openAria:`Открыть: ${v.title}, ${v.idx}, ${v.y}`,
+      go:(e) => { const t = e && e.target; if(t && t.closest && t.closest('a, button')) return; try { if(String(window.getSelection() || '')) return; } catch(err){} location.href = v.href; } }));
+    const total = isNn ? (B ? B.mos.length : 0) : all.length;
+    // фильтр «Статус / Организация / Дата» сужает список; «Форма / Год» ННЦРЗ — выбор свода, а не фильтр
+    const anyFlt = !!(s.st || s.org || s.d1 || s.d2 || (!isNn && (s.f || s.y)));
+    const dSet = !!(s.d1 || s.d2), dVal = !dSet ? 'Все' : s.d1 && s.d2 ? `${ruOf(s.d1)} – ${ruOf(s.d2)}` : s.d1 ? `с ${ruOf(s.d1)}` : `по ${ruOf(s.d2)}`;
     return {
       homeHref: lsGet('mp-home-page') || 'Главная J - Итоговый.dc.html',
-      nnBar:false, showNn:false, mos:[], formOpts:[], yearOpts:[], sv:{},
+      showNn:false, showNnSv:false, hasHeroAct:false, mos:[], sv:{},
       ...out,
+      showBar: !!R && !mo && !loading && !error && anyRows, fls, anyFlt,
+      dt: { label:dtLabel, val:dVal, open: s.dd === 'dt', exp: s.dd === 'dt' ? 'true' : 'false', cls:'wp-fs' + (dSet ? ' set' : ''), aria:`${dtLabel}: ${dVal}`,
+        d1:s.d1, d2:s.d2, max1:s.d2 || '', min2:s.d1 || '',
+        toggle: () => this.setState(st => ({ dd: st.dd === 'dt' ? '' : 'dt', demoOpen:false })),
+        on1: (e) => this.setState({ d1:e.target.value, open:{} }), on2: (e) => this.setState({ d2:e.target.value, open:{} }),
+        clear: () => this.setState({ d1:'', d2:'', dd:'' }) },
+      resetFilter: () => this.setState({ st:'', org:'', d1:'', d2:'', dd:'', ...(isNn ? {} : { f:'', y:0 }) }),
       showCnt: live && total > 0, total, cntAria: isNn ? `Медорганизаций: ${total}` : `Сводов: ${total}`,
-      hasOrg: !!roleOrg, roleOrg, orgTip: R ? `${R.ROLE[role].label} · ${R.LEVEL[L].name}` : '',
       regAria: isNn ? 'Отчёты медорганизаций филиала' : 'Своды',
       loading, showError: error,
-      showEmpty: !!R && !loading && !error && (isNn ? !B : svods.length === 0),
+      showEmpty: !!R && !loading && !error && !anyRows,
+      showNone: !!R && !loading && !error && anyRows && rowsN === 0,
       emptyText: isNn ? 'Медорганизации ещё не создали отчёты' : (R ? R.EMPTY[L] || '' : ''),
       showSl: !isNn && svods.length > 0, svods,
       skel: Array.from({ length:4 }, (_, i) => ({ w:`width:${[62, 48, 74, 55][i]}%;` })),
       retry: () => { R.setScn({ list:'ok' }); this.boot(); },
       demoOpen: s.demoOpen ? 'true' : 'false', demoOpenB: s.demoOpen,
-      toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen })),
-      closeAll: () => this.setState({ demoOpen:false }),
-      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, open:{} }); if(!this.toJournal()) this.boot(); }) : [],
+      toggleDemo: () => this.setState(st => ({ demoOpen:!st.demoOpen, dd:'' })),
+      closeAll: () => this.setState({ demoOpen:false, dd:'' }),
+      demoRoles: R ? R.demoRoles(role, (k) => { R.setRole(k); this.setState({ demoOpen:false, open:{}, f:'', y:0, st:'', org:'', d1:'', d2:'' }); if(!this.toJournal()) this.boot(); }) : [],
       demoStates: STATES.map(o => ({ ...o, on: sc === o.id ? 'true' : 'false', onClick:() => { R.setScn({ list:o.id }); this.setState({ demoOpen:false }); this.boot(); } })),
-      resetData: () => { R.reset(); this.setState({ demoOpen:false, f:'', y:0, open:{} }); this.boot(); window.dispatchEvent(new CustomEvent('mp-rep-toast', { detail:{ text:'Данные прототипа сброшены', tone:'info' } })); },
+      resetData: () => { R.reset(); this.setState({ demoOpen:false, f:'', y:0, open:{}, st:'', org:'', d1:'', d2:'' }); this.boot(); toast('Данные прототипа сброшены'); },
     };
   }
 }

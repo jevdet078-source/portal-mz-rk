@@ -39,6 +39,8 @@
 const KEY = 'mp-repforms-db', ROLE_KEY = 'mp-repforms-role', SCN_KEY = 'mp-repforms-scn', FLASH_KEY = 'mp-repforms-flash', V = 7;
 const YEAR = 2026;
 const YEARS = [2026, 2025, 2024];
+// Окно «Создать отчёт» (замечание 08.12.2026, п. 3): будущий, текущий и предыдущий год
+const NEW_YEARS = [YEAR + 1, YEAR, YEAR - 1];
 const ORDER_REF = 'приказу МЗ РК от 22.12.2020 № ҚР ДСМ-313/2020';
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch(e){ return null; } };
@@ -110,7 +112,7 @@ const MODE = { '12':'excel', '17':'input', '26':'list' };
 const ORG = { name:'ГКП на ПХВ «Центральная районная больница Аккольского района»', short:'ЦРБ Аккольского района', bin:'000140003818',
   district:'Аккольский район', region:'Акмолинская область',
   addr:'Акмолинская область, Аккольский район, г. Акколь, ул. Нурмагамбетова, 102', phone:'+7 716 382 05 14', email:'crb.akkol@zdrav.kz' };
-const EXEC = { fio:'Сарсенбаева Айжан Муратовна', short:'Сарсенбаева А. М.', post:'Медицинский статистик', phone:'+7 701 482 17 35' };
+const EXEC = { fio:'Сарсенбаева Айжан Муратовна', short:'Сарсенбаева А. М.', post:'Врач-статистик', phone:'+7 701 482 17 35' };
 const shortOf = (fio) => { const p = fio.split(/\s+/); return p[0] + (p[1] ? ' ' + p[1][0] + '.' : '') + (p[2] ? ' ' + p[2][0] + '.' : ''); };
 function headPerson(){
   let h = { fio:'Жакупова Гульмира Сапаровна', post:'Главный врач' };
@@ -626,8 +628,9 @@ const skey = (f, y) => `${f}:${y}`;
 function svodOf(fil, f, y){ const d = load(); return (d.svod[fil] || {})[skey(f, y)] || null; }
 function sentNow(f, y){ const out = []; MOS.forEach(m => tablesOf(f).forEach(t => { const i = instOf(f, y, t.code, m.id); if(i && i.st === 'sent') out.push({ org:m.id, t:t.code, sentAt:i.sentAt }); })); return out; }
 const compSig = (c) => c.map(x => `${x.org}|${x.t}|${x.sentAt}`).sort().join(',');
-// «Устарел» (5.4): после формирования изменился состав отправленных таблиц — пока свод в ННЦРЗ
-function isOld(fil, f, y, s){ s = s || svodOf(fil, f, y); if(!s || fil !== OWN_FIL || !SV_NN.includes(s.st)) return false; return compSig(s.comp) !== compSig(sentNow(f, y)); }
+// «Устарел» (5.4): после формирования изменился состав отправленных таблиц — пока свод не подписан.
+// После подписания свод не меняется ни на одном уровне (замечание 08.12.2026, п. 17): подписанный свод не «устаревает»
+function isOld(fil, f, y, s){ s = s || svodOf(fil, f, y); if(!s || fil !== OWN_FIL || !['work', 'rework'].includes(s.st)) return false; return compSig(s.comp) !== compSig(sentNow(f, y)); }
 function buildFil(fil, f, y){
   if(fil === OWN_FIL){
     const comp = sentNow(f, y), vals = {};
@@ -681,7 +684,8 @@ function rkSync(f, y, at){
   }
   return r;
 }
-function rkOld(f, y){ const r = DB.rk[skey(f, y)]; return !!r && r.st !== 'formed' && rkSig(r.comp) !== rkSig(rkIn(f, y)); }
+// Свод РК «Сформирован» пересобирается сам (R-08); подписанный — неизменен (п. 17 замечаний 08.12.2026), «Устарел» не бывает
+function rkOld(){ return false; }
 function rkVals(f, y){ const r = DB.rk[skey(f, y)]; if(!r) return {}; const out = {}; tablesOf(f).forEach(t => { out[t.code] = sumVals(r.comp.map(c => { const s = svodOf(c.fil, f, y); return s ? s.vals[t.code] : {}; })); }); return out; }
 function stepRk(r, act, role, at){
   const p = person(role); r.st = { caExp:'head', caHead:'first', caFirst:'ok' }[role] || r.st; r.stAt = at;
@@ -952,7 +956,7 @@ function actions(kind, ref, r){
     if(r === 'nnExp' && fil === OWN_FIL){
       if(st === 'ok') A('send', 'Отправить в УЗ', 'ri-send-plane-line', 'pri', old ? OLDW : '', { title:'Отправить в УЗ', text:'Действие нельзя отменить', to:FIL[fil].uz, ok:'Отправить', tone:'pri' });
       else A('sign', 'Подписать и направить', 'ri-quill-pen-line', 'pri', !['work', 'rework'].includes(st) ? W : old ? OLDW : '', { title:'Подписать и направить', text:'Свод будет подписан и направлен руководителю отдела', ok:'Подписать', tone:'pri' });
-      A('rebuild', 'Сформировать заново', 'ri-refresh-line', old ? 'pri' : 'sec', SV_NN.includes(st) && (old || st === 'work' || st === 'rework') ? '' : SV_NN.includes(st) ? 'Свод на подписи: сформировать заново можно, когда он устарел' : 'Свод уже отправлен в УЗ', null);
+      A('rebuild', 'Сформировать заново', 'ri-refresh-line', old ? 'pri' : 'sec', st === 'work' || st === 'rework' ? '' : 'Свод подписан: изменить его нельзя', null);
       A('delete', 'Удалить свод', 'ri-delete-bin-line', 'danger', st === 'work' || st === 'rework' ? '' : 'Удалить можно только свод в статусе «В работе» или «На доработке»', { title:'Удалить свод', text:`Свод версии ${s.ver} будет удалён. Таблицы МО останутся отправленными в ННЦРЗ`, ok:'Удалить', tone:'danger' });
     }
     if(r === 'nnHead' && fil === OWN_FIL){
@@ -1061,25 +1065,27 @@ function rkInfo(f, y){
   return { kind:'rk', f, y, ...stInfo(RKS, k.st), st:k.st, ver:k.ver, old:rkOld(f, y), at:k.at, stAt:k.stAt, now:nowOf('rk', { f, y }), stage:stageRk(k), href:rkHref(f, y),
     comp:k.comp.map(c => ({ fil:c.fil, name:FIL[c.fil].name, short:FIL[c.fil].short, ver:c.ver, href:svodHref(f, y, c.fil) })), hist:k.hist };
 }
+// Дата создания (замечание 08.12.2026, п. 7): первое событие истории — «создан»
+const createdOf = (hist, dflt) => { const h = (hist || []).find(e => e.ev === 'create') || (hist || [])[0]; return h ? h.at : (dflt || 0); };
 // Строка журнала (8.1)
 function rowMo(org, f, y){
   const ts = tablesOf(f).map(t => ({ t, i:instOf(f, y, t.code, org) })).filter(x => x.i); if(!ts.length) return null;
-  const st = ts.map(x => ({ code:x.t.code, title:x.t.title, ...stInfo(STATUS, x.i.st), stage:stageT(f, y, x.t.code, org), at:x.i.stAt || x.i.savedAt, href:tableHref(f, y, x.t.code, org) }));
+  const st = ts.map(x => ({ code:x.t.code, title:x.t.title, ...stInfo(STATUS, x.i.st), stage:stageT(f, y, x.t.code, org), at:x.i.stAt || x.i.savedAt, created:createdOf(x.i.hist, x.i.savedAt), href:tableHref(f, y, x.t.code, org) }));
   const first = st.reduce((a, b) => b.stage < a.stage ? b : a, st[0]), back = st.some(x => x.key === 'rework');
   return { id:`mo:${org}:${f}:${y}`, kind:'mo', f, y, org, idx:fIdx(f), formName:FORM[f].name, orgName:MO[org].short, type:'Отчёт МО',
     statuses:[aggOf(f, y, org)], old:false, stage:first.stage, back, backText: back ? 'Возвращено исполнителю' : '',
-    now:nowOf('table', { f, y, t:first.code, org }), at:Math.max(...st.map(x => x.at || 0)), href:passHref(f, y), children:st };
+    now:nowOf('table', { f, y, t:first.code, org }), at:Math.max(...st.map(x => x.at || 0)), created:Math.min(...st.map(x => x.created || Infinity)), href:passHref(f, y), children:st };
 }
 function rowSv(fil, f, y){
   const x = svodInfo(fil, f, y); if(!x) return null;
   return { id:`svod:${fil}:${f}:${y}`, ...x, kind:'svod', idx:fIdx(f), formName:FORM[f].name, orgName:x.filName, type:'Свод филиала',
     statuses:[{ key:x.st, label:x.label, tone:x.tone, icon:x.icon, n:0 }], back:x.st === 'rework', backText: x.st === 'rework' ? 'Возвращён на доработку' : '',
-    at:x.stAt, children:x.comp.map(c => ({ name:c.name, n:c.tables.length, tables:c.tables, sentAt:c.sentAt, href: MO[c.org] ? tableHref(f, y, c.tables[0], c.org) : '' })) };
+    at:x.stAt, created:createdOf(x.hist, x.at), children:x.comp.map(c => ({ name:c.name, n:c.tables.length, tables:c.tables, sentAt:c.sentAt, href: MO[c.org] ? tableHref(f, y, c.tables[0], c.org) : '' })) };
 }
 function rowRk(f, y){
   const x = rkInfo(f, y); if(!x) return null;
   return { id:`rk:${f}:${y}`, ...x, kind:'rk', idx:fIdx(f), formName:FORM[f].name, orgName:'Республика Казахстан', type:'Свод РК',
-    statuses:[{ key:x.st, label:x.label, tone:x.tone, icon:x.icon, n:0 }], back:false, backText:'', at:x.stAt,
+    statuses:[{ key:x.st, label:x.label, tone:x.tone, icon:x.icon, n:0 }], back:false, backText:'', at:x.stAt, created:createdOf(x.hist, x.at),
     children:x.comp.map(c => ({ name:c.name, ver:c.ver, href:c.href })) };
 }
 const fyOf = (items) => { const s = new Set(); Object.keys(items || {}).forEach(k => { const [f, y] = k.split(':'); s.add(f + ':' + y); }); return [...s].map(k => k.split(':')).map(([f, y]) => [f, Number(y)]); };
@@ -1090,7 +1096,7 @@ function journal(L){
   if(L === 'nn'){ MOS.forEach(m => fyOf(itemsOf(m.id)).forEach(([f, y]) => rows.push(rowMo(m.id, f, y)))); Object.keys(DB.svod[OWN_FIL]).forEach(k => { const [f, y] = k.split(':'); rows.push(rowSv(OWN_FIL, f, Number(y))); }); }
   if(L === 'uz') Object.entries(DB.svod[OWN_FIL]).forEach(([k, s]) => { if(s.uzAt){ const [f, y] = k.split(':'); rows.push(rowSv(OWN_FIL, f, Number(y))); } });
   if(L === 'ca'){ FILS.forEach(F => Object.entries(DB.svod[F.id] || {}).forEach(([k, s]) => { if(s.caAt){ const [f, y] = k.split(':'); rows.push(rowSv(F.id, f, Number(y))); } })); Object.keys(DB.rk).forEach(k => { const [f, y] = k.split(':'); rows.push(rowRk(f, Number(y))); }); }
-  return rows.filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return rows.filter(Boolean).sort((a, b) => (b.created || 0) - (a.created || 0) || (b.at || 0) - (a.at || 0));
 }
 // Рабочая страница ННЦРЗ (8.2): формы с отчётами МО, по форме и году — таблица организаций и карточка свода
 function nnForms(){ load(); const s = new Set(); MOS.forEach(m => fyOf(itemsOf(m.id)).forEach(([f]) => s.add(f))); return CATALOG.filter(c => s.has(c.id)).map(c => ({ id:c.id, idx:c.idx, name:c.name })); }
@@ -1117,12 +1123,28 @@ function svodList(L){
 }
 const EMPTY = { uz:'Своды ещё не поступили', ca:'Своды ещё не отправлены в ЦА', mz:'Свод по Республике не утверждён' };
 // Вкладки раздела (7.2) для роли: [{ key, label, icon, href }]
+// Руководители и первые руководители всех уровней — раздел «На согласовании» (замечания 08.12.2026, п. 9, 16)
+const SIGNERS = ['head', 'first', 'nnHead', 'nnFirst', 'uzHead', 'caHead', 'caFirst'];
 function tabs(r){
   r = r || role(); const L = ROLE[r].org, out = [];
   if(L !== 'mo') out.push({ key:'work', label:'Рабочая страница', icon:'ri-dashboard-line', href:'Отчётные формы.dc.html' });
   if(L !== 'mz') out.push({ key:'journal', label:'Журнал отчётных форм', icon:'ri-file-list-3-line', href:'Журнал отчётных форм.dc.html' });
+  if(SIGNERS.includes(r)) out.push({ key:'approve', label:'На согласовании', icon:'ri-quill-pen-line', href:'Отчёты на согласовании.dc.html', n:approvals(r).length });
   if(r === 'first') out.push({ key:'admin', label:'Администрирование', icon:'ri-settings-4-line', href:'Администрирование отчётности.dc.html' });
   return out;
+}
+// «На согласовании»: всё, что ждёт подписи роли — таблицы своей МО, свод филиала, свод по Республике.
+// [{ id, kind: table | svod | rk, f, y, idx, formName, code, title, org, st, label, tone, icon, at, from, href }]
+function approvals(r){
+  load(); r = r || role(); const out = [];
+  const lastBy = (h) => { const x = (h || []).filter(e => e.ev !== 'check' && e.ev !== 'save').slice(-1)[0]; return x ? x.who : ''; };
+  if(ROLE[r].org === 'mo') Object.entries(DB.items).forEach(([k, i]) => { const [f, y, t] = k.split(':'); if(holder(i) !== r || !FORM[f]) return; const tb = tableOf(f, t) || {};
+    out.push({ id:'t:' + k, kind:'table', f, y:Number(y), idx:fIdx(f), formName:FORM[f].name, code:t, title:tb.title || '', org:MO[OWN].short, ...stInfo(STATUS, i.st), at:i.stAt || i.savedAt, from:lastBy(i.hist), href:tableHref(f, y, t) }); });
+  Object.entries(DB.svod[OWN_FIL] || {}).forEach(([k, s]) => { const [f, y] = k.split(':'); if(holderSv(s) !== r || !FORM[f] || ['nnExp', 'caExp'].includes(r)) return;
+    out.push({ id:'s:' + k, kind:'svod', f, y:Number(y), idx:fIdx(f), formName:FORM[f].name, code:'', title:'Свод филиала · ' + FIL[OWN_FIL].short, org:FIL[OWN_FIL].name, ver:s.ver, ...stInfo(SV, s.st), at:s.stAt, from:lastBy(s.hist), href:svodHref(f, y, OWN_FIL) }); });
+  Object.entries(DB.rk).forEach(([k, x]) => { const [f, y] = k.split(':'); if(holderRk(x) !== r || !FORM[f] || r === 'caExp') return;
+    out.push({ id:'r:' + k, kind:'rk', f, y:Number(y), idx:fIdx(f), formName:FORM[f].name, code:'', title:'Свод по Республике', org:ORGS.ca.name, ver:x.ver, ...stInfo(RKS, x.st), at:x.stAt, from:lastBy(x.hist), href:rkHref(f, y) }); });
+  return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 // Ожидают решения роли (счётчик «Требуют решения»)
 function waiting(f, y){
@@ -1190,7 +1212,7 @@ const API = {
   tables: tablesOf, table: tableOf, grid,
   head: headPerson, person, holder, holderSv, holderRk, nowAt, nowOf, role, level: (r) => lvl(r),
   setRole: (r) => { lsSet(ROLE_KEY, r); emit(); },
-  demoRoles, tabs,
+  demoRoles, tabs, approvals, SIGNERS, NEW_YEARS,
   scn, setScn,
   fmtNum, fmtDate, fmtDT, plural, num, hasV,
   // таблицы МО (org — id МО, по умолчанию своя)
