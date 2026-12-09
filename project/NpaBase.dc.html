@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  «Нормативная база» — ссылки на НПА, приказы и другие документы (постановка «Инструкции и нормативная база», 09.12.2026, задача 2).
+  Название раздела — «Нормативная база»: покрывает кодекс, закон, приказы и НТД. Документ открывается на adilet.zan.kz в новой вкладке.
+  Один компонент, два режима (проп mode):
+    panel — вкладка «Нормативная база» панели пункта «Материалы» шапки PortalHeader (вторая вкладка — «Инструкции», HelpCenter):
+            категории слева, документы справа, поиск; вкладки, высота и поведение — как у HelpCenter, панель при переключении не дёргается;
+    page  — страница «Нормативная база» (Нормативная база.dc.html): категории слева, документы разделами; ?g=<категория>.
+  События window: mp-help-tab { tab:'help' } — вернуться на вкладку «Инструкции»; mp-help-panel { open:false, focus } — закрыть панель (телефон).
+  Перечень и категории («Раздел / этап проекта») — из таблицы аналитика, ссылки — один в один; в системе документы отдаёт CMS.
+-->
+<x-dc>
+<helmet>
+<style>
+  .nb-root, .nb-root *, .nb-root *::before, .nb-root *::after{ box-sizing:border-box; }
+  .nb-root{ font-family:'Inter',system-ui,sans-serif; color:var(--n900); -webkit-font-smoothing:antialiased; }
+  .nb-root button{ font-family:inherit; }
+  .nb-root :focus-visible{ outline:2px solid var(--b500); outline-offset:2px; }
+  .nb-scroll{ overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--n300) transparent; }
+  .nb-lbl{ margin:0 0 8px; padding:0 10px; font-size:12px; line-height:16px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--n500); }
+
+  /* ——— строка документа: вся строка — ссылка на adilet.zan.kz ——— */
+  .nb-list{ display:flex; flex-direction:column; gap:2px; }
+  .nb-row{ display:flex; align-items:flex-start; gap:12px; min-width:0; padding:10px 8px 10px 10px; border-radius:12px; color:var(--n900); text-decoration:none; transition:background .15s; }
+  .nb-row:hover{ background:var(--n100); }
+  .nb-ic{ flex:0 0 auto; width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--b50); color:var(--b600); font-size:20px; }
+  .nb-tx{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .nb-tx b{ display:block; font-size:14px; line-height:20px; font-weight:500; letter-spacing:-.006em; transition:color .15s; }
+  .nb-tx em{ font-style:normal; font-size:12.5px; line-height:18px; color:var(--n500); font-variant-numeric:tabular-nums; }
+  .nb-row:hover .nb-tx b{ color:var(--b700); }
+  .nb-ext{ flex:0 0 auto; width:32px; height:32px; margin-top:4px; display:flex; align-items:center; justify-content:center; border-radius:8px; color:var(--n400); font-size:18px; transition:color .15s, background .15s, box-shadow .15s; }
+  .nb-row:hover .nb-ext{ color:var(--b700); background:#fff; box-shadow:inset 0 0 0 1px var(--n200); }
+
+  /* ——— поиск ——— */
+  .nb-search{ position:relative; display:flex; align-items:center; height:40px; min-width:0; border-radius:10px; background:var(--n100); box-shadow:inset 0 0 0 1px transparent; transition:background .15s, box-shadow .15s; }
+  .nb-search:hover{ background:#fff; box-shadow:inset 0 0 0 1px var(--n300); }
+  .nb-search:focus-within{ background:#fff; box-shadow:inset 0 0 0 1px var(--b500), 0 0 0 3px color-mix(in srgb, var(--b500) 16%, transparent); }
+  .nb-search > i{ position:absolute; left:12px; font-size:18px; color:var(--n400); pointer-events:none; }
+  .nb-search input{ width:100%; height:100%; padding:0 36px 0 38px; border:none; background:none; outline:none; font:400 14px/20px 'Inter',sans-serif; color:var(--n900); }
+  .nb-search input::placeholder{ color:var(--n400); }
+  .nb-search input::-webkit-search-cancel-button{ display:none; }
+  .nb-root :focus-visible.nb-in{ outline:none; }
+  .nb-clr{ position:absolute; right:6px; width:28px; height:28px; border:none; border-radius:8px; background:none; color:var(--n400); font-size:18px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .nb-clr:hover{ color:var(--n700); background:var(--n100); }
+
+  /* ——— пусто ——— */
+  .nb-empty{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; min-height:240px; height:100%; text-align:center; }
+  .nb-empty .ei{ width:52px; height:52px; border-radius:50%; background:var(--n100); color:var(--n400); font-size:24px; display:flex; align-items:center; justify-content:center; }
+  .nb-empty b{ font-size:15px; font-weight:600; }
+  .nb-btn2{ height:36px; padding:0 14px; border:none; border-radius:10px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); color:var(--n700); font-size:14px; font-weight:500; cursor:pointer; transition:background .15s; }
+  .nb-btn2:hover{ background:var(--n100); }
+
+  /* ——— категории ——— */
+  .nb-gi{ width:100%; min-height:34px; display:flex; align-items:center; gap:10px; padding:7px 10px; border:none; border-radius:10px; background:none; text-align:left; cursor:pointer;
+    font-size:14px; line-height:19px; font-weight:500; color:var(--n600); transition:background .15s, color .15s; }
+  .nb-gi i{ flex:0 0 auto; font-size:18px; color:var(--n400); transition:color .15s; }
+  .nb-gi:hover{ background:var(--n100); color:var(--n900); }
+  .nb-gi[aria-current="true"]{ background:var(--b50); color:var(--b800); font-weight:600; }
+  .nb-gi[aria-current="true"] i{ color:var(--b600); }
+  .nb-sep{ height:1px; margin:6px 10px; background:var(--n100); }
+
+  /* ——— ПАНЕЛЬ (рамка, шапка и вкладки — один в один с HelpCenter) ——— */
+  .nb-panel{ display:flex; flex-direction:column; background:#fff; border-radius:20px; overflow:hidden; box-shadow:0 0 0 1px rgba(10,13,20,.07), 0 32px 64px -28px rgba(10,13,20,.42), 0 12px 24px -16px rgba(10,13,20,.16); }
+  .nb-head{ flex:0 0 auto; display:flex; align-items:center; gap:16px; height:64px; padding:0 20px 0 14px; border-bottom:1px solid var(--n100); }
+  .nb-tabs{ flex:0 0 auto; display:inline-flex; gap:2px; padding:3px; border-radius:12px; background:var(--n100); }
+  .nb-tab{ height:34px; padding:0 14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border:none; border-radius:9px; background:none; color:var(--n500); font-size:14px; line-height:20px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background .15s, color .15s, box-shadow .15s; }
+  .nb-tab i{ font-size:18px; color:var(--n400); transition:color .15s; }
+  .nb-tab:hover{ color:var(--n900); }
+  .nb-tab:hover i{ color:var(--n600); }
+  .nb-tab[aria-selected="true"]{ background:#fff; color:var(--n900); font-weight:600; box-shadow:0 1px 2px rgba(10,13,20,.08), 0 0 0 1px rgba(10,13,20,.05); cursor:default; }
+  .nb-tab[aria-selected="true"] i{ color:var(--b600); }
+  .nb-head .nb-search{ flex:0 1 360px; margin-left:auto; }
+  .nb-all{ flex:0 0 auto; height:36px; padding:0 10px; display:inline-flex; align-items:center; gap:6px; border-radius:10px; color:var(--b700); font-size:14px; font-weight:600; text-decoration:none; white-space:nowrap; min-width:150px; justify-content:flex-end; transition:background .15s; }
+  .nb-all:hover{ background:var(--b50); }
+  .nb-all i{ font-size:18px; transition:transform .15s; }
+  .nb-all:hover i{ transform:translateX(2px); }
+  .nb-x{ display:none; flex:0 0 auto; width:40px; height:40px; border:none; border-radius:10px; background:none; color:var(--n500); font-size:22px; align-items:center; justify-content:center; cursor:pointer; }
+  .nb-x:hover{ background:var(--n100); color:var(--n900); }
+  .nb-body{ display:grid; grid-template-columns:clamp(280px,21vw,340px) minmax(0,1fr); height:min(clamp(480px,30vw,600px), calc(var(--hc-avail,700px) - 65px)); min-height:0; }
+  .nb-nav{ padding:12px; border-right:1px solid var(--n100); }
+  .nb-main{ padding:16px 16px 24px; }
+  .nb-grp + .nb-grp{ margin-top:18px; }
+  .nb-main .nb-empty{ min-height:100%; }
+  @media (max-width:1180px){ .nb-body{ grid-template-columns:clamp(240px,24vw,280px) minmax(0,1fr); } }
+  /* планшет и телефон: панель — лист под шапкой, категории — лентой */
+  @media (max-width:1080px){
+    .nb-panel{ height:100%; border-radius:0; box-shadow:0 1px 0 var(--n200) inset; }
+    .nb-head{ height:auto; min-height:64px; padding:12px 12px 12px var(--gut,16px); flex-wrap:wrap; row-gap:10px; }
+    .nb-x{ display:inline-flex; order:3; }
+    .nb-all{ order:2; margin-left:auto; }
+    .nb-head .nb-search{ order:4; flex:1 0 100%; margin:0 calc(var(--gut,16px) - 12px) 0 0; }
+    .nb-body{ display:flex; flex-direction:column; flex:1 1 auto; height:auto; }
+    .nb-nav{ flex:0 0 auto; display:flex; gap:6px; padding:10px var(--gut,16px); border-right:none; border-bottom:1px solid var(--n100); overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+    .nb-nav::-webkit-scrollbar{ display:none; }
+    .nb-nav .nb-sep{ display:none; }
+    .nb-nav .nb-gi{ width:auto; flex:0 0 auto; min-height:36px; padding:0 12px; white-space:nowrap; box-shadow:inset 0 0 0 1px var(--n200); }
+    .nb-nav .nb-gi[aria-current="true"]{ box-shadow:inset 0 0 0 1px var(--b300); }
+    .nb-main{ flex:1 1 auto; min-height:0; padding:14px calc(var(--gut,16px) - 8px) 28px; }
+  }
+  @media (max-width:560px){
+    .nb-tabs{ order:1; flex:1 1 calc(100% - 56px); min-width:0; }
+    .nb-tab{ flex:1 1 0; min-width:0; padding:0 8px; }
+    .nb-tab i{ display:none; }
+    .nb-x{ order:2; }
+    .nb-head .nb-search{ order:3; flex:1 1 calc(100% - 56px); margin:0; }
+    .nb-all{ order:4; margin-left:0; width:40px; min-width:0; padding:0; justify-content:center; }
+    .nb-all span{ display:none; }
+  }
+
+  /* ——— СТРАНИЦА ——— */
+  .nb-phero{ display:flex; align-items:center; flex-wrap:wrap; gap:12px 24px; padding:clamp(10px,.9vw,16px) 0 clamp(18px,1.4vw,28px); }
+  .nb-h1{ margin:0; font-size:clamp(26px,1vw + 15px,38px); line-height:1.15; font-weight:600; letter-spacing:-.028em; }
+  .nb-phero .nb-search{ flex:0 1 420px; margin-left:auto; height:44px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); }
+  .nb-phero .nb-search:hover{ box-shadow:inset 0 0 0 1px var(--n300); }
+  .nb-phero .nb-search:focus-within{ box-shadow:inset 0 0 0 1px var(--b500), 0 0 0 3px color-mix(in srgb, var(--b500) 16%, transparent); }
+  .nb-pg{ display:grid; grid-template-columns:clamp(260px,18vw,340px) minmax(0,1fr); gap:clamp(20px,2vw,44px); align-items:start; }
+  .nb-pnav{ position:sticky; top:calc(var(--hc-sticky,72px) + 16px); max-height:calc(100svh - var(--hc-sticky,72px) - 32px); padding:12px; border-radius:18px; background:#fff; box-shadow:inset 0 0 0 1px var(--n200); }
+  /* разделы — сеткой: на ноутбуке в одну колонку, на мониторах в две-три, без пустого поля справа */
+  .nb-pmain{ min-width:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(clamp(520px,30vw,680px),1fr)); gap:0 clamp(32px,2.6vw,56px); align-items:start; }
+  .nb-pmain.one{ display:block; }
+  .nb-psec{ min-width:0; padding:clamp(18px,1.4vw,24px) 0 clamp(20px,1.6vw,28px); border-top:1px solid var(--n100); scroll-margin-top:calc(var(--hc-sticky,72px) + 16px); }
+  .nb-pmain.one .nb-psec{ border-top:none; padding-top:0; }
+  .nb-psec h2{ display:flex; align-items:center; gap:10px; margin:0 0 10px; font-size:clamp(17px,.3vw + 13px,20px); line-height:1.3; font-weight:600; letter-spacing:-.016em; }
+  .nb-psec h2 i{ flex:0 0 auto; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--b50); color:var(--b600); font-size:20px; }
+  .nb-pg .nb-empty{ min-height:360px; border-radius:18px; box-shadow:inset 0 0 0 1px var(--n200); }
+  @media (max-width:1180px){ .nb-pg{ grid-template-columns:clamp(240px,24vw,280px) minmax(0,1fr); } .nb-pmain{ grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:960px){
+    .nb-pg{ grid-template-columns:minmax(0,1fr); }
+    .nb-pnav{ position:sticky; top:var(--hc-sticky,110px); z-index:5; max-height:none; display:flex; gap:6px; margin:0 calc(-1 * var(--gut,16px)); padding:10px var(--gut,16px); border-radius:0; background:rgba(255,255,255,.96); box-shadow:0 1px 0 var(--n200); overflow-x:auto; scrollbar-width:none; }
+    .nb-pnav::-webkit-scrollbar{ display:none; }
+    .nb-pnav .nb-sep{ display:none; }
+    .nb-pnav .nb-gi{ width:auto; flex:0 0 auto; min-height:36px; padding:0 12px; white-space:nowrap; box-shadow:inset 0 0 0 1px var(--n200); }
+    .nb-pnav .nb-gi[aria-current="true"]{ box-shadow:inset 0 0 0 1px var(--b300); }
+    .nb-phero .nb-search{ flex:1 0 100%; }
+    .nb-psec:first-child, .nb-pmain.one .nb-psec{ border-top:none; }
+  }
+  @media (prefers-reduced-motion:reduce){ .nb-root *{ transition:none !important; } }
+</style>
+</helmet>
+<div class="nb-root">
+  <!-- ═══════════ ПАНЕЛЬ ═══════════ -->
+  <sc-if value="{{ isPanel }}" hint-placeholder-val="{{ true }}">
+    <div class="nb-panel" role="region" aria-label="Материалы" onKeyDown="{{ onPanelKey }}">
+      <div class="nb-head">
+        <div class="nb-tabs" role="tablist" aria-label="Материалы" onKeyDown="{{ onTabsKey }}">
+          <button type="button" class="nb-tab" role="tab" aria-selected="false" tabIndex="-1" onClick="{{ toHelp }}"><i class="ri-play-circle-line" aria-hidden="true"></i>Инструкции</button>
+          <button type="button" class="nb-tab" role="tab" id="nb-tab-npa" aria-selected="true" aria-controls="nb-tp" ref="{{ tabRef }}"><i class="ri-scales-3-line" aria-hidden="true"></i>Нормативная база</button>
+        </div>
+        <label class="nb-search">
+          <i class="ri-search-line" aria-hidden="true"></i>
+          <input class="nb-in" ref="{{ searchRef }}" type="search" value="{{ q }}" onChange="{{ onQ }}" placeholder="Найти документ" aria-label="Поиск по названию, номеру или дате документа" autocomplete="off">
+          <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="nb-clr" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-circle-fill"></i></button></sc-if>
+        </label>
+        <a class="nb-all" href="Нормативная база.dc.html" aria-label="Все документы"><span>Все документы</span><i class="ri-arrow-right-line"></i></a>
+        <button type="button" class="nb-x" onClick="{{ closePanel }}" aria-label="Закрыть"><i class="ri-close-line"></i></button>
+      </div>
+      <div class="nb-body" id="nb-tp" role="tabpanel" aria-labelledby="nb-tab-npa">
+        <nav class="nb-nav nb-scroll" aria-label="Категории документов">
+          <sc-for list="{{ navRows }}" as="r" hint-placeholder-count="8">
+            <sc-if value="{{ r.isSep }}" hint-placeholder-val="{{ false }}"><div class="nb-sep" aria-hidden="true"></div></sc-if>
+            <sc-if value="{{ r.isCat }}" hint-placeholder-val="{{ true }}"><button type="button" class="nb-gi" aria-current="{{ r.on }}" onClick="{{ r.onClick }}"><i class="{{ r.icon }}"></i><span>{{ r.label }}</span></button></sc-if>
+          </sc-for>
+        </nav>
+        <div class="nb-main nb-scroll" ref="{{ mainRef }}">
+          <sc-for list="{{ groups }}" as="gr" hint-placeholder-count="3">
+            <section class="nb-grp" aria-label="{{ gr.label }}">
+              <sc-if value="{{ gr.showHead }}" hint-placeholder-val="{{ true }}"><div class="nb-lbl">{{ gr.label }}</div></sc-if>
+              <div class="nb-list">
+                <sc-for list="{{ gr.docs }}" as="d" hint-placeholder-count="2">
+                  <a class="nb-row" href="{{ d.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ d.aria }}">
+                    <span class="nb-ic" aria-hidden="true"><i class="{{ d.icon }}"></i></span>
+                    <span class="nb-tx"><b>{{ d.title }}</b><em>{{ d.meta }}</em></span>
+                    <span class="nb-ext" aria-hidden="true" data-tip="Открыть на adilet.zan.kz"><i class="ri-external-link-line"></i></span>
+                  </a>
+                </sc-for>
+              </div>
+            </section>
+          </sc-for>
+          <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+            <div class="nb-empty"><span class="ei"><i class="ri-search-line"></i></span><b>Ничего не нашлось</b><button type="button" class="nb-btn2" onClick="{{ clearQ }}">Сбросить поиск</button></div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ═══════════ СТРАНИЦА ═══════════ -->
+  <sc-if value="{{ isPage }}" hint-placeholder-val="{{ false }}">
+    <div class="nb-phero">
+      <h1 class="nb-h1">Нормативная база</h1>
+      <label class="nb-search">
+        <i class="ri-search-line" aria-hidden="true"></i>
+        <input class="nb-in" ref="{{ searchRef }}" type="search" value="{{ q }}" onChange="{{ onQ }}" onKeyDown="{{ onPageKey }}" placeholder="Найти документ по названию, номеру или дате" aria-label="Поиск по названию, номеру или дате документа" autocomplete="off">
+        <sc-if value="{{ hasQ }}" hint-placeholder-val="{{ false }}"><button type="button" class="nb-clr" onClick="{{ clearQ }}" aria-label="Очистить поиск"><i class="ri-close-circle-fill"></i></button></sc-if>
+      </label>
+    </div>
+    <div class="nb-pg">
+      <nav class="nb-pnav nb-scroll" aria-label="Категории документов">
+        <sc-for list="{{ navRows }}" as="r" hint-placeholder-count="8">
+          <sc-if value="{{ r.isSep }}" hint-placeholder-val="{{ false }}"><div class="nb-sep" aria-hidden="true"></div></sc-if>
+          <sc-if value="{{ r.isCat }}" hint-placeholder-val="{{ true }}"><button type="button" class="nb-gi" aria-current="{{ r.on }}" onClick="{{ r.onClick }}"><i class="{{ r.icon }}"></i><span>{{ r.label }}</span></button></sc-if>
+        </sc-for>
+      </nav>
+      <div class="{{ pmainCls }}">
+        <sc-for list="{{ groups }}" as="gr" hint-placeholder-count="3">
+          <section class="nb-psec" aria-label="{{ gr.label }}">
+            <sc-if value="{{ gr.showHead }}" hint-placeholder-val="{{ true }}"><h2><i class="{{ gr.icon }}" aria-hidden="true"></i>{{ gr.label }}</h2></sc-if>
+            <div class="nb-list">
+              <sc-for list="{{ gr.docs }}" as="d" hint-placeholder-count="2">
+                <a class="nb-row" href="{{ d.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ d.aria }}">
+                  <span class="nb-ic" aria-hidden="true"><i class="{{ d.icon }}"></i></span>
+                  <span class="nb-tx"><b>{{ d.title }}</b><em>{{ d.meta }}</em></span>
+                  <span class="nb-ext" aria-hidden="true" data-tip="Открыть на adilet.zan.kz"><i class="ri-external-link-line"></i></span>
+                </a>
+              </sc-for>
+            </div>
+          </section>
+        </sc-for>
+        <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+          <div class="nb-empty"><span class="ei"><i class="ri-search-line"></i></span><b>Ничего не нашлось</b><button type="button" class="nb-btn2" onClick="{{ clearQ }}">Сбросить поиск</button></div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;mode&quot;:&quot;panel&quot;,&quot;$preview&quot;:{&quot;width&quot;:1360,&quot;height&quot;:620}}">
+// Категории — колонка «Раздел / этап проекта» таблицы аналитика, в её порядке
+const CATS = [
+  { id:'law',   label:'Законодательная база', icon:'ri-scales-3-line' },
+  { id:'rad',   label:'Радиационная безопасность', icon:'ri-shield-flash-line' },
+  { id:'szz',   label:'Проектирование и санитарно-защитные зоны', icon:'ri-ruler-2-line' },
+  { id:'build', label:'Строительство и объекты здравоохранения', icon:'ri-hospital-line' },
+  { id:'water', label:'Водоснабжение и водные объекты', icon:'ri-drop-line' },
+  { id:'work',  label:'Условия труда при строительстве', icon:'ri-hammer-line' },
+  { id:'hyg',   label:'Гигиена труда и производственные факторы', icon:'ri-volume-vibrate-line' },
+  { id:'air',   label:'Охрана атмосферного воздуха', icon:'ri-windy-line' },
+  { id:'staff', label:'Кадры и обязательные медицинские осмотры', icon:'ri-user-heart-line' },
+  { id:'exp',   label:'Экспертиза и согласование проекта', icon:'ri-file-search-line' },
+  { id:'emer',  label:'Аварийная готовность и чрезвычайные ситуации', icon:'ri-alarm-warning-line' },
+];
+// Вид акта: полное наименование — для озвучки и поиска, короткое — в строке
+const KINDS = {
+  code:  { full:'Кодекс Республики Казахстан', short:'Кодекс РК', icon:'ri-scales-3-line' },
+  law:   { full:'Закон Республики Казахстан', short:'Закон РК', icon:'ri-scales-3-line' },
+  order: { full:'Приказ Министра здравоохранения Республики Казахстан', short:'Приказ Министра здравоохранения РК', icon:'ri-file-text-line' },
+  orderIo: { full:'Приказ исполняющего обязанности Министра здравоохранения Республики Казахстан', short:'Приказ и. о. Министра здравоохранения РК', icon:'ri-file-text-line' },
+};
+const ADILET = 'https://adilet.zan.kz/rus/docs/';
+const DOCS = [
+  { cat:'law',   kind:'code',    date:'07.07.2020', no:'№ 360-VI ЗРК', doc:'K2000000360', title:'О здоровье народа и системе здравоохранения' },
+  { cat:'law',   kind:'law',     date:'23.04.1998', no:'№ 219', doc:'Z980000219_', title:'О радиационной безопасности населения' },
+  { cat:'rad',   kind:'order',   date:'02.08.2022', no:'№ ҚР ДСМ-71', doc:'V2200029012', title:'Об утверждении гигиенических нормативов к обеспечению радиационной безопасности' },
+  { cat:'rad',   kind:'order',   date:'15.12.2020', no:'№ ҚР ДСМ-275/2020', doc:'V2000021822', title:'Об утверждении Санитарных правил «Санитарно-эпидемиологические требования к обеспечению радиационной безопасности»' },
+  { cat:'szz',   kind:'orderIo', date:'11.01.2022', no:'№ ҚР ДСМ-2', doc:'V2200026447', title:'Об утверждении Санитарных правил «Санитарно-эпидемиологические требования к санитарно-защитным зонам объектов, являющихся объектами воздействия на среду обитания и здоровье человека»' },
+  { cat:'build', kind:'order',   date:'11.08.2020', no:'№ ҚР ДСМ-96/2020', doc:'V2000021080', title:'Об утверждении Санитарных правил «Санитарно-эпидемиологические требования к объектам здравоохранения»' },
+  { cat:'water', kind:'order',   date:'20.02.2023', no:'№ 26', doc:'V2300031934', title:'Об утверждении Санитарных правил «Санитарно-эпидемиологические требования к водоисточникам, местам водозабора для хозяйственно-питьевых целей, хозяйственно-питьевому водоснабжению и местам культурно-бытового водопользования и безопасности водных объектов»' },
+  { cat:'work',  kind:'order',   date:'16.06.2021', no:'№ ҚР ДСМ-49', doc:'V2100023075', title:'Об утверждении Санитарных правил «Санитарно-эпидемиологические требования к условиям труда и бытового обслуживания при строительстве, реконструкции, ремонте и вводе, эксплуатации объектов строительства»' },
+  { cat:'hyg',   kind:'order',   date:'16.02.2022', no:'№ ҚР ДСМ-15', doc:'V2200026831', title:'Об утверждении Гигиенических нормативов к физическим факторам, оказывающим воздействие на человека' },
+  { cat:'air',   kind:'order',   date:'02.08.2022', no:'№ ҚР ДСМ-70', doc:'V2200029011', title:'Об утверждении Гигиенических нормативов к атмосферному воздуху в городских и сельских населенных пунктах, на территориях промышленных организаций' },
+  { cat:'staff', kind:'orderIo', date:'15.10.2020', no:'№ ҚР ДСМ-131/2020', doc:'V2000021443', title:'Об утверждении целевых групп лиц, подлежащих обязательным медицинским осмотрам, а также правил и периодичности их проведения, объема лабораторных и функциональных исследований, медицинских противопоказаний, перечня вредных и (или) опасных производственных факторов, профессий и работ, при выполнении которых проводятся предварительные обязательные медицинские осмотры при поступлении на работу и периодические обязательные медицинские осмотры и правил оказания государственной услуги «Прохождение предварительных обязательных медицинских осмотров»' },
+  { cat:'exp',   kind:'order',   date:'30.12.2020', no:'№ ҚР ДСМ-334/2020', doc:'V2000022007', title:'Об утверждении правил проведения санитарно-эпидемиологической экспертизы' },
+  { cat:'emer',  kind:'order',   date:'31.07.2023', no:'№ 139', doc:'V2300033217', title:'Об утверждении порядка, видов и объема медицинской помощи населению при чрезвычайных ситуациях, введении режима чрезвычайного положения' },
+];
+const C_BY = {}; CATS.forEach(c => { C_BY[c.id] = c; });
+const norm = (x) => String(x || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"“”]/g, '');
+const fire = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch(e){} };
+const touch = () => { try { return window.matchMedia('(hover:none)').matches; } catch(e){ return false; } };
+
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.searchRef = React.createRef(); this.mainRef = React.createRef(); this.tabRef = React.createRef();
+    let g = 'all';
+    if(props.mode === 'page'){ try { const p = new URLSearchParams(location.search).get('g') || ''; if(C_BY[p]) g = p; } catch(e){} }
+    this.state = { g, q:'' };
+  }
+  get mode(){ return this.props.mode === 'page' ? 'page' : 'panel'; }
+  componentDidMount(){
+    if(this.mode === 'panel'){
+      // открыли вкладку с клавиатуры — фокус на вкладке; иначе — в поиске (на сенсорных экранах клавиатуру не поднимаем)
+      const fromTab = window.__mpHelpTabFocus; window.__mpHelpTabFocus = false;
+      setTimeout(() => {
+        const el = fromTab ? this.tabRef.current : !touch() ? this.searchRef.current : null;
+        if(el) el.focus({ preventScroll:true });
+      }, 30);
+    } else {
+      // открыта категория по ссылке ?g= — её кнопка видна в ленте категорий (планшет, телефон)
+      setTimeout(() => {
+        const nav = document.querySelector('.nb-pnav'), on = nav && nav.querySelector('[aria-current="true"]');
+        if(nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - 16;
+      }, 0);
+    }
+  }
+  pick(g){
+    this.setState({ g, q:'' });
+    if(this.mode === 'panel'){ const m = this.mainRef.current; if(m) m.scrollTop = 0; return; }
+    try { const u = new URL(location.href); if(g === 'all') u.searchParams.delete('g'); else u.searchParams.set('g', g); history.replaceState(null, '', u); } catch(e){}
+    try { window.scrollTo({ top:0, behavior:'smooth' }); } catch(e){ window.scrollTo(0, 0); }
+  }
+  // поиск по названию, виду акта, номеру, дате (и году) и категории
+  matches(){
+    const q = norm(this.state.q).trim(); if(!q) return null;
+    const words = q.split(/\s+/);
+    return DOCS.filter(d => { const k = KINDS[d.kind], hay = norm([d.title, k.full, k.short, d.no, d.date, C_BY[d.cat].label].join(' ')); return words.every(w => hay.includes(w)); });
+  }
+  row(d){
+    const k = KINDS[d.kind];
+    return { url: ADILET + d.doc, icon:k.icon, title:d.title, meta:`${k.short} · ${d.date} · ${d.no.replace(/ /g, ' ')}`,
+      aria:`${k.full} от ${d.date} ${d.no} «${d.title}» — открыть на adilet.zan.kz в новой вкладке` };
+  }
+  renderVals(){
+    const s = this.state, found = this.matches(), q = s.q.trim();
+    const pool = found || DOCS;
+    const cats = found ? CATS : s.g === 'all' ? CATS : [C_BY[s.g]];
+    const groups = cats.map(c => ({ label:c.label, icon:c.icon, showHead: !!found || s.g === 'all', docs: pool.filter(d => d.cat === c.id).map(d => this.row(d)) }))
+      .filter(gr => gr.docs.length);
+    const navRows = [{ isCat:true, label:'Все категории', icon:'ri-apps-2-line', on: s.g === 'all' && !q ? 'true' : 'false', onClick:() => this.pick('all') }, { isSep:true }]
+      .concat(CATS.map(c => ({ isCat:true, label:c.label, icon:c.icon, on: s.g === c.id && !q ? 'true' : 'false', onClick:() => this.pick(c.id) })));
+    return {
+      isPanel: this.mode === 'panel', isPage: this.mode === 'page',
+      searchRef:this.searchRef, mainRef:this.mainRef, tabRef:this.tabRef,
+      q:s.q, hasQ: !!s.q, navRows, groups, isEmpty: !!found && !found.length,
+      pmainCls: 'nb-pmain' + (groups.length < 2 ? ' one' : ''),
+      onQ:(e) => { this.setState({ q:e.target.value }); const m = this.mainRef.current; if(m) m.scrollTop = 0; },
+      clearQ:() => { this.setState({ q:'' }); const el = this.searchRef.current; if(el) el.focus(); },
+      onPanelKey:(e) => { if(e.key === 'Escape' && s.q){ e.preventDefault(); e.stopPropagation(); this.setState({ q:'' }); } },
+      onPageKey:(e) => { if(e.key === 'Escape' && s.q){ e.preventDefault(); this.setState({ q:'' }); } },
+      closePanel:() => fire('mp-help-panel', { open:false, focus:true }),
+      toHelp:(e) => { window.__mpHelpTabFocus = !!(e && e.detail === 0); fire('mp-help-tab', { tab:'help' }); },
+      onTabsKey:(e) => { if(['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)){ e.preventDefault(); window.__mpHelpTabFocus = true; fire('mp-help-tab', { tab:'help' }); } },
+    };
+  }
+}
+</script>
+</body>
+</html>
