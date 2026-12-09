@@ -155,7 +155,7 @@ const tabs = data.map(t => ({
 | `mp-orgrep-scn` (sessionStorage) | состояние для показа: `ok` / `loading` / `error` / `noEmp` / `saveErr` / `empty` | «Показ прототипа» на страницах отчётности руководителя |
 | `mp-epz-child-scn` (sessionStorage) | ответ сервиса ЭПЗ ребёнка в прототипе: `data` / `partial` / `empty` / `slow` / `error` / `denied` | `ЭПЗ ребёнка` (панель «Прототип») |
 | `mp-epz-child-flt` (sessionStorage) | `{ "<ИИН>:<подраздел>": { q, dd, page } }` — поиск, фильтры и страница реестров ЭПЗ ребёнка | `ЭПЗ ребёнка` |
-| `mp-help-g` (sessionStorage) | `{ role, g }` — раздел, выбранный в панели «Инструкции»; при смене роли панель открывается на первом разделе роли | `HelpCenter` (mode="panel") |
+| `mp-help-tab` (sessionStorage) | `help` / `npa` — последняя открытая вкладка панели «Материалы»; на страницах «Инструкции» и «Нормативная база» панель открывается на своей вкладке | `PortalHeader`, событие `mp-help-tab` от `HelpCenter` / `NpaBase` |
 
 Синхронно смена роли рассылается событием:
 `window.dispatchEvent(new CustomEvent('mp-role-change', { detail: id }))`.

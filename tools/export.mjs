@@ -180,7 +180,7 @@ const GROUPS = [
   { title: 'Главная · итоговый вариант и варианты', desc: 'J «Итоговый» — актуальная главная (как на тестовом стенде); A–I — варианты, палитры бренда и заставки в витрине', icon: 'ri-layout-masonry-line', pages: [
     'Главная J - Итоговый', 'Главная - варианты', 'Главная A - Ясный', 'Главная B - Стекло', 'Главная C - Жизненные ситуации', 'Главная D - Официальный', 'Главная E - AI-помощник', 'Главная F - Портал услуг', 'Главная G - Строгий', 'Главная H - Витрина', 'Главная I - Премиум' ] },
   { title: 'Портал', desc: 'Публичная часть для граждан, бизнеса и медперсонала', icon: 'ri-government-line', pages: [
-    'Портал Минздрава - Главная', 'Здоровье на каждом этапе жизни', 'Инструкции', 'Вход', 'Регистрация', 'Паспорт услуги', 'Каталог услуг', 'Медорганизации', 'ОСМС', 'Лекарства',
+    'Портал Минздрава - Главная', 'Здоровье на каждом этапе жизни', 'Инструкции', 'Нормативная база', 'Вход', 'Регистрация', 'Паспорт услуги', 'Каталог услуг', 'Медорганизации', 'ОСМС', 'Лекарства',
     'Заболевания', 'Вакцинация', 'Беременность', 'Здоровье детей', 'Экстренная помощь', 'Новости',
     'Клинические протоколы', 'Присвоение категории', 'Государственные услуги' ] },
   { title: 'Государственный реестр ЛС и МИ', desc: 'Открытый реестр на портале (без входа) и «Управление реестром» в АРМ Комитета фармации: роли переключаются в АРМ', icon: 'ri-capsule-line', pages: [
@@ -197,7 +197,7 @@ const GROUPS = [
   { title: 'Компоненты', desc: 'Общие блоки и витрины компонентов дизайн-системы', icon: 'ri-shapes-line', pages: [
     'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'TileGrid', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'HcData', 'ChildEpzData', 'AttachData', 'CitizenBell',
     'HomeData', 'PortalHeader', 'PortalFooter', 'SearchBox', 'AiPanel', 'HomeFaq', 'HomeNews', 'Splash', 'ThemeKit', 'HomeArt', 'HomeBanners', 'HomeAssist',
-    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile' ] },
+    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'NpaBase', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile' ] },
 ];
 
 // «Что нового» на стартовой странице выгрузки — обновлять при каждой сборке для коллег
