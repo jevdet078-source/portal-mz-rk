@@ -42,7 +42,7 @@ async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|XlsxKit|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData)\.dc\.html$/;
 let ok = 0;
 for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   const { page, errors, online } = await open(f);

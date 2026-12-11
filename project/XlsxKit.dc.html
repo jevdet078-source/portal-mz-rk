@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<!--
+  XlsxKit — невизуальный компонент: настоящий файл .xlsx без библиотек (ZIP без сжатия + SpreadsheetML).
+  Подключение: <dc-import name="XlsxKit" hint-size="0px,0px"></dc-import> → window.mpXlsx.
+  Генератор тот же, что в RepFormsData (отчётные формы), но для табличных реестров:
+    mpXlsx.book([{ name, title, sub, head:[…], rows:[[…]], widths:[…], filter:true }]) → Blob
+      • title / sub — заголовок листа и строка «кто и когда сформировал»;
+      • head — шапка таблицы (жирная, с заливкой, закреплена, с автофильтром при filter:true);
+      • ячейка — строка, число, { date:ts } (дд.мм.гггг) или { dt:ts } (дд.мм.гггг чч:мм) — даты настоящие,
+        Excel сортирует и фильтрует их как даты;
+      • строка { kv:[ключ, значение] } — пара «параметр: значение» (лист «Параметры»).
+    mpXlsx.download(blob, name) — скачать; mpXlsx.sizeText(bytes) — «18 КБ».
+  Первым его использует выгрузка реестра заявок АРМ ННЦРЗ (11.12.2026).
+-->
+<x-dc>
+<div style="display:none;"></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:320,&quot;height&quot;:40}}">
+const XLSX = (() => {
+  const CRC = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  function zip(files){
+    const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+    files.forEach(f => {
+      const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    const cl = central.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cl, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type:MIME });
+  }
+  const xesc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colL = (i) => { let s = ''; i++; while(i > 0){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // дата → серийное число Excel по местному времени (как видит пользователь)
+  const serial = (ts) => { const d = new Date(ts); return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 864e5; };
+
+  // стили: 0 обычный, 1 заголовок листа, 2 подзаголовок, 3 шапка таблицы, 4 текст, 5 дата, 6 дата и время, 7 число, 8 ключ параметра, 9 значение параметра
+  const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="dd.mm.yyyy hh:mm"/></numFmts>'
+    + '<fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="13"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF525866"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>'
+    + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6F8FA"/></patternFill></fill></fills>'
+    + '<borders count="2"><border/><border><left style="thin"><color rgb="FFCDD0D5"/></left><right style="thin"><color rgb="FFCDD0D5"/></right><top style="thin"><color rgb="FFCDD0D5"/></top><bottom style="thin"><color rgb="FFCDD0D5"/></bottom></border></borders>'
+    + '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="10">'
+    + '<xf/>'
+    + '<xf fontId="1" applyFont="1"><alignment vertical="center"/></xf>'
+    + '<xf fontId="2" applyFont="1"><alignment vertical="center"/></xf>'
+    + '<xf fontId="3" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>'
+    + '<xf borderId="1" applyBorder="1"><alignment vertical="top" wrapText="1"/></xf>'
+    + '<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="left" vertical="top"/></xf>'
+    + '<xf numFmtId="165" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="left" vertical="top"/></xf>'
+    + '<xf borderId="1" applyBorder="1"><alignment horizontal="right" vertical="top"/></xf>'
+    + '<xf fontId="3" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="top" wrapText="1"/></xf>'
+    + '<xf borderId="1" applyBorder="1"><alignment vertical="top" wrapText="1"/></xf>'
+    + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+  const cell = (ci, r, v, s) => {
+    const ref = colL(ci) + r;
+    if(v === null || v === undefined || v === '') return `<c r="${ref}" s="${s}"/>`;
+    if(typeof v === 'object' && v.date != null) return `<c r="${ref}" s="5"><v>${Math.floor(serial(v.date))}</v></c>`;
+    if(typeof v === 'object' && v.dt != null) return `<c r="${ref}" s="6"><v>${serial(v.dt)}</v></c>`;
+    if(typeof v === 'number') return `<c r="${ref}" s="${s === 4 ? 7 : s}"><v>${v}</v></c>`;
+    return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+  };
+
+  function sheetXml(sh){
+    const head = sh.head || [], n = Math.max(head.length, 2), rows = [], merges = []; let R = 1;
+    if(sh.title){ rows.push(`<row r="${R}" ht="24" customHeight="1">${cell(0, R, sh.title, 1)}</row>`); merges.push(`A${R}:${colL(n - 1)}${R}`); R++; }
+    if(sh.sub){ rows.push(`<row r="${R}" ht="18" customHeight="1">${cell(0, R, sh.sub, 2)}</row>`); merges.push(`A${R}:${colL(n - 1)}${R}`); R++; }
+    if(sh.title || sh.sub) R++;
+    let headRow = 0;
+    if(head.length){ headRow = R; rows.push(`<row r="${R}" ht="30" customHeight="1">${head.map((h, i) => cell(i, R, h, 3)).join('')}</row>`); R++; }
+    (sh.rows || []).forEach(row => {
+      if(row && row.kv){ rows.push(`<row r="${R}">${cell(0, R, row.kv[0], 8)}${cell(1, R, row.kv[1], 9)}</row>`); R++; return; }
+      rows.push(`<row r="${R}">${row.map((v, i) => cell(i, R, v, 4)).join('')}</row>`); R++;
+    });
+    const last = R - 1;
+    const widths = sh.widths || head.map(() => 16);
+    const colsXml = widths.length ? '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
+    const freeze = headRow ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+    const filterRef = headRow && sh.filter ? `A${headRow}:${colL(head.length - 1)}${Math.max(last, headRow)}` : '';
+    return { filterRef, xml: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      + freeze + colsXml + `<sheetData>${rows.join('')}</sheetData>`
+      + (filterRef ? `<autoFilter ref="${filterRef}"/>` : '')
+      + (merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9"/></worksheet>' };
+  }
+
+  function book(sheets){
+    const built = sheets.map(s => ({ name: String(s.name || 'Лист').slice(0, 31), ...sheetXml(s) }));
+    const defined = built.map((s, i) => s.filterRef ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xesc(s.name)}'!${s.filterRef.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}</definedName>` : '').join('');
+    const files = [
+      { name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + built.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
+      { name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + built.map((s, i) => `<sheet name="${xesc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>'
+        + (defined ? `<definedNames>${defined}</definedNames>` : '') + '</workbook>' },
+      { name:'xl/_rels/workbook.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + built.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+        + `<Relationship Id="rId${built.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+      { name:'xl/styles.xml', data:STYLES },
+      ...built.map((s, i) => ({ name:`xl/worksheets/sheet${i + 1}.xml`, data:s.xml })),
+    ];
+    return zip(files);
+  }
+  function download(blob, name){
+    try {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      return true;
+    } catch(e){ return false; }
+  }
+  const sizeText = (b) => b < 1024 ? b + ' Б' : b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' КБ' : (b / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+  return { book, download, sizeText, MIME };
+})();
+
+class Component extends DCLogic {
+  constructor(props){ super(props); window.mpXlsx = XLSX; }
+  componentDidMount(){ window.mpXlsx = XLSX; }
+  renderVals(){ return {}; }
+}
+</script>
+</body>
+</html>
