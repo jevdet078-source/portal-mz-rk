@@ -169,7 +169,7 @@
   .nnx-ring{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:22px;}
   .nnx-popbg{position:fixed;inset:0;z-index:105;}
   .nnx-pop{position:fixed;z-index:110;display:flex;flex-direction:column;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.16);padding:6px;animation:mp-drop .12s ease;}
-  .nnx-pl{overflow-y:auto;min-height:0;}
+  .nnx-pl{overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--n300) transparent;}
   .nnx-ps{position:relative;margin-bottom:4px;flex:0 0 auto;}
   .nnx-ps i{position:absolute;left:10px;top:8px;font-size:18px;color:var(--n400);pointer-events:none;}
   .nnx-ps .inp{height:34px;padding-left:34px;box-shadow:none;}
@@ -366,7 +366,7 @@
         <div class="nnx-h">
           <span class="nnx-ico" aria-hidden="true"><i class="ri-file-excel-2-line"></i></span>
           <h2 id="nnx-t" class="nnx-t">{{ xTitle }}</h2>
-          <button type="button" class="nnx-close" onClick="{{ xClose }}" aria-label="{{ xCloseAria }}" title="{{ xCloseAria }}"><i class="{{ xCloseIcon }}"></i></button>
+          <sc-if value="{{ xShowClose }}" hint-placeholder-val="{{ true }}"><button type="button" class="nnx-close" onClick="{{ xClose }}" aria-label="Закрыть" title="Закрыть"><i class="ri-close-line"></i></button></sc-if>
         </div>
 
         <div class="nnx-b" onScroll="{{ xPopClose }}">
@@ -468,9 +468,9 @@
             </div>
           </sc-if>
           <sc-if value="{{ xIsErr }}" hint-placeholder-val="{{ false }}">
-            <div class="nnx-file bad" role="alert">
+            <div class="nnx-file bad" role="alert" style="align-items:center;">
               <span class="nnx-ring" style="background:#fff;color:var(--red);" aria-hidden="true"><i class="ri-error-warning-fill"></i></span>
-              <div class="nnx-fi"><span class="nnx-fn" style="white-space:normal;">Не удалось сформировать файл</span><span class="nnx-fm">{{ xErrText }}</span></div>
+              <div class="nnx-fi" style="align-self:center;"><span style="font-size:14px;line-height:20px;color:var(--red-d);">{{ xErrText }}</span></div>
             </div>
           </sc-if>
         </div>
@@ -496,7 +496,6 @@
             <button type="button" class="btn btn-p" onClick="{{ xClose }}">Готово</button>
           </sc-if>
           <sc-if value="{{ xIsErr }}" hint-placeholder-val="{{ false }}">
-            <button type="button" class="btn btn-g" onClick="{{ xBack }}"><i class="ri-arrow-left-line" style="font-size:18px;" aria-hidden="true"></i>Изменить параметры</button>
             <span style="flex:1;"></span>
             <button type="button" class="btn btn-g" onClick="{{ xClose }}">Закрыть</button>
             <button type="button" class="btn btn-p" onClick="{{ xRun }}"><i class="ri-refresh-line" style="font-size:18px;" aria-hidden="true"></i>Повторить</button>
@@ -563,6 +562,7 @@ const XCOLS = 'mp-arm-nn-xcols', XSCN = 'mp-arm-nn-xscn';
 const XEMPTY = { svc:[], cat:[], stage:[], status:[], who:'', from:'', to:'', maker:'', trade:'', mine:false };
 const xPl = (n, a, b, c) => { const x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : x >= 2 && x <= 4 && (y < 12 || y > 14) ? b : c; };
 const xApps = (n) => n + ' ' + xPl(n, 'заявка', 'заявки', 'заявок');
+const xAppsGen = (n) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'заявки' : 'заявок');
 
 class Component extends DCLogic {
   constructor(props){
@@ -886,11 +886,11 @@ class Component extends DCLogic {
     ].map(([label, from, to]) => { const on = p.from === from && p.to === to; return { label, on, tip:from + ' – ' + to, pick: () => this.xSetP(on ? { from:'', to:'' } : { from, to }) }; });
 
     const summary = this.xSummaryRows(run && S ? S.p : this.xEffective(), run && S ? S.cols : x.cols);
-    const titles = { params:'Выгрузка в Excel', confirm:'Подтверждение выгрузки', run:'Формирование файла', done:'Файл скачан', err:'Формирование файла' };
+    const titles = { params:'Выгрузка в Excel', confirm:'Подтверждение выгрузки', run:'Формирование файла', done:'Файл скачан', err:'Не удалось сформировать файл' };
     const kRun = run && S ? defs.filter(c => S.cols[c.id]).length : k;
     const dockIcon = { run:['ri-loader-4-line nnx-spin', '#4D42E9'], done:['ri-checkbox-circle-fill', '#38C793'], err:['ri-error-warning-fill', '#DF1C41'] }[step] || ['', ''];
     return {
-      xOpen: !x.min, xDock: x.min && run, xTitle: titles[step], xCloseAria: 'Закрыть', xCloseIcon:'ri-close-line',
+      xOpen: !x.min, xDock: x.min && run, xTitle: titles[step], xShowClose: step !== 'run',
       xBackdrop: () => this.xDismiss(), xClose: () => this.xClose(),
       xIsParams: isP, xIsConfirm: step === 'confirm', xIsRun: step === 'run', xIsDone: step === 'done', xIsErr: step === 'err',
       xModes: [ ['page', 'По фильтрам реестра', 'ri-filter-3-line'], ['custom', 'Задать параметры', 'ri-equalizer-2-line'] ]
@@ -905,14 +905,14 @@ class Component extends DCLogic {
       xNextOff: !n || (custom && !!this.xPerErr(p, false)), xNext: () => this.xNext(),
       xFile: fileName, xFileMeta: xApps(total) + ' · ' + kRun + ' ' + xPl(kRun, 'столбец', 'столбца', 'столбцов'), xSummary: summary,
       xBack: () => { clearInterval(this._xt); this.xPatch({ step:'params', pop:null }); this.xFocus(); },
-      xRun: () => this.xRun(), xRunBtn: 'Выгрузить ' + xApps(n),
-      xRunText: doneN + ' из ' + xApps(total), xPct: pct + ' %', xPctN: String(pct), xBarStyle: 'width:' + pct + '%;',
+      xRun: () => this.xRun(), xRunBtn: 'Выгрузить',
+      xRunText: doneN + ' из ' + xAppsGen(total), xPct: pct + '\u00A0%', xPctN: String(pct), xBarStyle: 'width:' + pct + '%;',
       xCancel: () => this.xCancel(), xMin: () => this.xMin(), xExpand: () => this.xExpand(), xAgain: () => this.xAgain(),
       xDoneMeta: xApps(total) + ' · ' + kRun + ' ' + xPl(kRun, 'столбец', 'столбца', 'столбцов') + (x.size && window.mpXlsx ? ' · ' + window.mpXlsx.sizeText(x.size) : ''),
-      xErrText: 'Сервис формирования отчётов не отвечает. Повторите попытку через минуту.',
+      xErrText: 'Сервис формирования отчётов не отвечает. Повторите попытку.',
       xDockIcon: dockIcon[0], xDockIconStyle: 'font-size:20px;line-height:20px;flex:0 0 auto;color:' + dockIcon[1] + ';',
       xDockTitle: step === 'run' ? 'Формируется файл' : step === 'done' ? 'Файл скачан' : 'Не удалось сформировать файл',
-      xDockMeta: step === 'run' ? doneN + ' из ' + xApps(total) + ' · ' + pct + ' %'
+      xDockMeta: step === 'run' ? doneN + ' из ' + xAppsGen(total) + ' · ' + pct + '\u00A0%'
         : step === 'done' ? xApps(total) + (x.size && window.mpXlsx ? ' · ' + window.mpXlsx.sizeText(x.size) : '') : 'Сервис формирования отчётов не отвечает',
       xDockClosable: step !== 'run',
       xPopOpen: !!pd, xPopClose: () => { if(this.state.x && this.state.x.pop) this.xPatch({ pop:null }); },
