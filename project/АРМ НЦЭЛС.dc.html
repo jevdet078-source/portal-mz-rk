@@ -134,6 +134,10 @@
   .pp-b:hover{background:var(--n50);border-color:var(--n300);}
   .pp-t:hover{background:var(--n100) !important;}
   .pp-t:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--primary-light);}
+  .pp-b[aria-pressed="true"],.pp-b[aria-pressed="true"]:hover{background:var(--primary-lighter);border-color:#C6D0FF;color:var(--primary-dark);}
+  /* вкладки карточки закреплены под строкой «Назначено на»: эксперт переключается между «Шаги / Данные / Документы» с любого места */
+  .nc-tabs-stk{position:sticky;top:var(--nc-stk, 169px);z-index:19;margin:-8px 0;padding:8px 0;background:var(--n50);}
+  @media (max-width:1023px){ .nc-tabs-stk{position:static;} }
   /* окно «Маршрут согласования»: согласующие (по порядку выбора) и подписывающий — как окно выбора сотрудника в ННЦРЗ */
   .nc-mbg{position:fixed;inset:0;z-index:100;background:rgba(10,13,20,.32);display:flex;align-items:center;justify-content:center;padding:16px;}
   .nc-modal{width:720px;max-width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border-radius:20px;box-shadow:0 24px 48px -12px rgba(14,18,27,.24);overflow:hidden;animation:nc-in .18s ease;}
@@ -387,7 +391,7 @@
           <div style="display:flex;flex-direction:column;gap:20px;animation:nc-in .2s ease;">
             <dc-import name="AppCard" part="head" hint-size="100%,92px"></dc-import>
             <div class="acx-sticky"><dc-import name="AppCard" part="status" top="73" hint-size="100%,132px"></dc-import></div>
-            <dc-import name="AppCard" part="tabs" hint-size="100%,50px"></dc-import>
+            <div class="nc-tabs-stk" id="nc-tabs-stk"><dc-import name="AppCard" part="tabs" hint-size="100%,50px"></dc-import></div>
 
             <div id="nc-panel" role="tabpanel" aria-labelledby="{{ cPanelBy }}" style="display:flex;flex-direction:column;gap:16px;min-width:0;">
               <!-- Шаги: этапы рассмотрения, новые сверху; у шага — только итог «Решение: …» (маршрут — в окне «Хронология заявки») -->
@@ -454,7 +458,8 @@
                   </ol>
                 </section>
               </sc-if>
-              <sc-if value="{{ cIsData }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="data" hint-size="100%,480px"></dc-import></sc-if>
+              <!-- «Данные заявки» карточки цены — PriceCardData: варианты показа без долгой прокрутки (docs/tz/2026-12-15-ncels-card-variants.md) -->
+              <sc-if value="{{ cIsData }}" hint-placeholder-val="{{ false }}"><dc-import name="PriceCardData" hint-size="100%,640px"></dc-import></sc-if>
               <sc-if value="{{ cIsDocs }}" hint-placeholder-val="{{ false }}"><dc-import name="AppCard" part="docs" hint-size="100%,480px"></dc-import></sc-if>
             </div>
           </div>
@@ -557,6 +562,12 @@
               <sc-for list="{{ ppActs }}" as="p" hint-placeholder-count="2"><button type="button" class="pp-b" onClick="{{ p.go }}"><i class="{{ p.icon }}" style="font-size:14px;"></i>{{ p.label }}</button></sc-for>
             </div>
           </sc-if>
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--stroke);">
+            <span id="nc-pp-dv" style="font-size:12px;line-height:16px;color:var(--n500);">Вкладка «Данные заявки»</span>
+            <div role="group" aria-labelledby="nc-pp-dv" style="display:flex;gap:6px;flex-wrap:wrap;">
+              <sc-for list="{{ ppDv }}" as="v" hint-placeholder-count="5"><button type="button" class="pp-b" aria-pressed="{{ v.on }}" onClick="{{ v.go }}" data-tip="{{ v.tip }}">{{ v.label }}</button></sc-for>
+            </div>
+          </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--stroke);">
             <button type="button" class="pp-b" onClick="{{ ppReset }}"><i class="ri-refresh-line" style="font-size:14px;"></i>Сбросить данные</button>
           </div>
@@ -666,6 +677,58 @@ const CONTACTS = ['Рзаев Фарух Раджиевич', 'Абенова М
 const ADDR = ['г. Астана, пр. Мангилик Ел, 55/20', 'г. Алматы, ул. Тимирязева, 42', 'г. Шымкент, пр. Республики, 18', 'г. Караганда, ул. Ерубаева, 33', 'г. Астана, ул. Сыганак, 10', 'г. Алматы, пр. Аль-Фараби, 77/8', 'г. Актобе, пр. Абилкайыр хана, 61', 'г. Павлодар, ул. Торайгырова, 64'];
 const TRADES = { ls:['Хилак форте', 'Амоксиклав', 'Нурофен', 'Кардиомагнил', 'Эналаприл', 'Цефтриаксон', 'Омепразол'],
   mi:['Шприц инъекционный 10 мл', 'Катетер внутривенный 20G', 'Система для вливания инфузионных растворов', 'Перчатки смотровые нитриловые', 'Маска медицинская трёхслойная', 'Бинт марлевый стерильный'] };
+// ── «Данные заявки» (PriceCardData, 15.12.2026): варианты показа без долгой прокрутки, выбор — в панели «Прототип» ──
+const DVKEY = 'mp-nc-dv';
+const DV = [ ['now', 'Сейчас', 'Как на стенде: аккордеоны, поля плашками, все 21 статья затрат'],
+  ['a', 'Оглавление', 'Слева список разделов с главным, справа — один раздел; J / K — следующий и предыдущий'],
+  ['b', 'Сводка', 'Сверху то, что сверяет эксперт: цена, итого затрат, контракты, документы; разделы свёрнуты'],
+  ['c', 'Лента', 'Всё на одной странице, плотно; закреплённая строка разделов, нулевые статьи свёрнуты'],
+  ['d', 'С документом', 'Данные слева, документ заявки справа — сверка без скачивания'] ];
+const readDv = () => { try { const v = localStorage.getItem(DVKEY); return DV.some(d => d[0] === v) ? v : 'c'; } catch(e){ return 'c'; } };
+// наименования заявителя на трёх языках и домен почты — демо
+const ORG_X = { 'ТОО «Астана Групп»':['«Астана Групп» ЖШС', 'Astana Group LLP', 'astana'], 'ТОО «Фарм Лайн»':['«Фарм Лайн» ЖШС', 'Pharm Line LLP', 'farmline'],
+  'АО «Дала Фарм»':['«Дала Фарм» АҚ', 'Dala Pharm JSC', 'dalapharm'], 'ТОО «Медика Трейд»':['«Медика Трейд» ЖШС', 'Medica Trade LLP', 'medtrade'],
+  'ТОО «Сункар Мед»':['«Сұңқар Мед» ЖШС', 'Sunkar Med LLP', 'sunkar'], 'ТОО «Евразия Медикал»':['«Еуразия Медикал» ЖШС', 'Eurasia Medical LLP', 'eurasia'],
+  'ТОО «Нур Диагностикс»':['«Нұр Диагностикс» ЖШС', 'Nur Diagnostics LLP', 'nurdx'], 'ТОО «Altyn Pharma»':['«Altyn Pharma» ЖШС', 'Altyn Pharma LLP', 'altyn'] };
+// данные о ЛС (поля мастера «Данные о ЛС»): МНН рус / англ, АТХ, форма, способ введения, состав, дозировка, концентрация, объём,
+// единица, количество в упаковке, форма выпуска рус / гос, цена за упаковку (₸) — демо
+const DRUG = {
+  'Хилак форте':  { mnn:['', ''], atc:'A07FA51', form:'Капли для приема внутрь', route:'Внутрь', comp:'Метаболиты Escherichia coli, Streptococcus faecalis, Lactobacillus acidophilus, Lactobacillus helveticus', dose:'', conc:'', vol:'100 мл', unit:'Флакон', qty:'1',
+    rel:['По 100 мл во флаконе с капельницей, по 1 флакону в картонной пачке', 'Тамызғышы бар құтыда 100 мл-ден, картон қорапта 1 құтыдан'], price:3452.6 },
+  'Амоксиклав':   { mnn:['Амоксициллин + клавулановая кислота', 'Amoxicillin + clavulanic acid'], atc:'J01CR02', form:'Таблетки, покрытые пленочной оболочкой', route:'Внутрь', comp:'Амоксициллин, калия клавуланат', dose:'875 мг + 125 мг', conc:'', vol:'', unit:'Таблетка', qty:'14',
+    rel:['По 7 таблеток в блистере, по 2 блистера в картонной пачке', 'Блистерде 7 таблеткадан, картон қорапта 2 блистерден'], price:4218.35 },
+  'Нурофен':      { mnn:['Ибупрофен', 'Ibuprofen'], atc:'M01AE01', form:'Таблетки, покрытые оболочкой', route:'Внутрь', comp:'Ибупрофен', dose:'200 мг', conc:'', vol:'', unit:'Таблетка', qty:'20',
+    rel:['По 10 таблеток в блистере, по 2 блистера в картонной пачке', 'Блистерде 10 таблеткадан, картон қорапта 2 блистерден'], price:1296.4 },
+  'Кардиомагнил': { mnn:['Ацетилсалициловая кислота + магния гидроксид', 'Acetylsalicylic acid + magnesium hydroxide'], atc:'B01AC30', form:'Таблетки, покрытые пленочной оболочкой', route:'Внутрь', comp:'Ацетилсалициловая кислота, магния гидроксид', dose:'75 мг + 15,2 мг', conc:'', vol:'', unit:'Таблетка', qty:'100',
+    rel:['По 100 таблеток во флаконе, по 1 флакону в картонной пачке', 'Құтыда 100 таблеткадан, картон қорапта 1 құтыдан'], price:2641.9 },
+  'Эналаприл':    { mnn:['Эналаприл', 'Enalapril'], atc:'C09AA02', form:'Таблетки', route:'Внутрь', comp:'Эналаприла малеат', dose:'10 мг', conc:'', vol:'', unit:'Таблетка', qty:'20',
+    rel:['По 10 таблеток в блистере, по 2 блистера в картонной пачке', 'Блистерде 10 таблеткадан, картон қорапта 2 блистерден'], price:642.15 },
+  'Цефтриаксон':  { mnn:['Цефтриаксон', 'Ceftriaxone'], atc:'J01DD04', form:'Порошок для приготовления раствора для инъекций', route:'Внутривенно, внутримышечно', comp:'Цефтриаксон натрия', dose:'1 г', conc:'', vol:'', unit:'Флакон', qty:'1',
+    rel:['По 1 г во флаконе, по 1 флакону в картонной пачке', 'Құтыда 1 г-нан, картон қорапта 1 құтыдан'], price:912.8 },
+  'Омепразол':    { mnn:['Омепразол', 'Omeprazole'], atc:'A02BC01', form:'Капсулы кишечнорастворимые', route:'Внутрь', comp:'Омепразол', dose:'20 мг', conc:'', vol:'', unit:'Капсула', qty:'30',
+    rel:['По 10 капсул в блистере, по 3 блистера в картонной пачке', 'Блистерде 10 капсуладан, картон қорапта 3 блистерден'], price:1843.7 },
+};
+// данные о МИ (поля мастера «Данные о МИ»): вид, модель, класс безопасности, единица, количество, цена за единицу (евро) — демо
+const DEVICE = {
+  'Шприц инъекционный 10 мл':                     { kind:'Шприцы инъекционные однократного применения', model:'Трёхкомпонентный, с иглой 21G × 1½″', cls:'2а', unit:'Штука', qty:'100', eur:0.11 },
+  'Катетер внутривенный 20G':                     { kind:'Катетеры периферические внутривенные', model:'С инъекционным портом, 20G × 32 мм', cls:'2б', unit:'Штука', qty:'50', eur:0.42 },
+  'Система для вливания инфузионных растворов':   { kind:'Системы для инфузии однократного применения', model:'С пластиковой иглой, длина магистрали 150 см', cls:'2б', unit:'Штука', qty:'100', eur:0.24 },
+  'Перчатки смотровые нитриловые':                { kind:'Перчатки медицинские смотровые', model:'Неопудренные, размер M', cls:'1', unit:'Пара', qty:'50', eur:0.07 },
+  'Маска медицинская трёхслойная':                { kind:'Маски медицинские', model:'На резинках, с носовым фиксатором', cls:'1', unit:'Штука', qty:'50', eur:0.03 },
+  'Бинт марлевый стерильный':                     { kind:'Перевязочные средства', model:'7 м × 14 см, в индивидуальной упаковке', cls:'1', unit:'Штука', qty:'1', eur:0.19 },
+};
+// статьи фактически понесённых затрат (ЛС отечественного производителя) — состав и суммы заявки с видео аналитика (итого 26 377,68 ₸)
+const COSTS = [ ['Закупка сырья и (или) комплектующих', 13095.04], ['Логистика сырья и (или) комплектующих', 3309.02],
+  ['Страхование, таможенные платежи и таможенное оформление сырья и (или) комплектующих', 159.6], ['Проектировка', 37.71], ['Разработка', 0], ['Дизайн', 0],
+  ['Трансфер технологий', 0], ['Контрактное производство', 0], ['Патентирование', 0], ['Покупка производственного оборудования', 2380.16],
+  ['Обучение персонала на производственных площадках зарубежом', 60.66], ['Внедрение международных стандартов качества', 61.03],
+  ['Получение сертификата о происхождении товара', 19.7], ['Получение индустриального сертификата Национальная палата предпринимателей Республики Казахстан', 0],
+  ['Лабораторные испытания', 12.31], ['Клинические испытания', 0], ['Лабораторно-клинические испытания', 0], ['Экспертиза в целях государственной регистрации', 41.92],
+  ['Оценка качества', 0.33], ['Система мониторинга безопасности, качества и эффективности лекарственных средств', 24.42], ['Содержание персонала', 7175.78] ];
+const COST0 = 26377.68;
+const r2 = (v) => Math.round(v * 100) / 100;
+const nfmt = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1]; };
+const mny = (v) => nfmt(v) + ' ₸';
 // задачи эксперта: в этих статусах ход у эксперта; в DECIDE — форма решения
 const EXP_CODES = ['NEW','ASSIGNED','REASSIGNED','IN_WORK','RETURNED_EXPERT_APPROVAL','RETURNED_EXPERT_SIGNATURE','RETURNED_TO_WORK_BY_EXPERT','CANCELLATION_INITIATED','WITHDRAWAL_INITIATED'];
 const DECIDE = ['IN_WORK','RETURNED_EXPERT_APPROVAL','RETURNED_EXPERT_SIGNATURE','RETURNED_TO_WORK_BY_EXPERT'];
@@ -759,7 +822,7 @@ class Component extends DCLogic {
     this.state = { reg:'ls', block: ui && ui.block || 'work', dl:null, status:null, q:'', page:1, sort:null, pop:null,
       navOpen: typeof window !== 'undefined' ? window.innerWidth >= 1360 : true,
       view: 'reg', meOpen:false, mePhoto: readMePhoto(),
-      num:null, tab:'steps', fDec:null, fText:'', fErr:'', fDecErr:'', toast:null, ppOpen:false, tick:0, confirm:null, rt:null };
+      num:null, tab:'steps', fDec:null, fText:'', fErr:'', fDecErr:'', toast:null, ppOpen:false, tick:0, confirm:null, rt:null, dv: readDv() };
     this.meBtnRef = React.createRef();
   }
   componentDidMount(){
@@ -767,6 +830,9 @@ class Component extends DCLogic {
       // #profile — профиль эксперта; #ls / #mi — реестр; #ls/<№> / #mi/<№> — карточка заявки
       const h = location.hash.replace(/^#/, ''), s = this.state;
       if(h === 'profile'){ if(s.view !== 'profile') this.setState({ view:'profile', meOpen:false }); window.scrollTo(0, 0); return; }
+      // демо-ссылки #var-now | #var-a … #var-d: вариант «Данных заявки» → карточка показательной заявки ЛС на этой вкладке
+      const vm = h.match(/^var-(now|a|b|c|d)$/);
+      if(vm){ this.setDv(vm[1]); this._wantData = true; location.replace('#ls/' + this.showcase('ls')); return; }
       const m = h.match(/^(ls|mi)(?:\/(\d+))?$/), r = m ? m[1] : 'ls', num = m && m[2] ? m[2] : null, view = num ? 'card' : 'reg';
       const patch = { view, meOpen:false };
       if(r !== s.reg) Object.assign(patch, { reg:r, dl:null, status:null, page:1, pop:null });
@@ -778,6 +844,8 @@ class Component extends DCLogic {
         Object.assign(patch, { num, tab:'steps', fDec: d ? d.dec : null, fText: d ? d.text : '', fErr:'', fDecErr:'' });
         if(s.rt) this.closeRoute(true);   // окно маршрута относится к одной заявке
       }
+      if(this._wantData && num) patch.tab = 'data';
+      this._wantData = false;
       if(s.view === 'reg' && view === 'card') this._regY = window.scrollY;
       this.setState(patch);
       if(view === 'reg' && s.view === 'card' && r === s.reg){ const y = this._regY || 0; setTimeout(() => window.scrollTo(0, y), 0); }
@@ -796,8 +864,30 @@ class Component extends DCLogic {
     };
     window.addEventListener('keydown', this._esc);
     this.installTips();
+    // низ закреплённых блоков карточки («Назначено на» + вкладки) → CSS-переменные --nc-stk / --nc-dtop:
+    // по ним закрепляются вкладки и оглавление / строка разделов / документ в «Данных заявки»
+    this._stk = () => {
+      const w = document.querySelector('.acx-sticky'), t = document.getElementById('nc-tabs-stk'), de = document.documentElement;
+      if(!w || !t) return;
+      // стили AppCard подгружаются после первого кадра — пересчёт при смене размеров закреплённых блоков
+      if(window.ResizeObserver && this._stkEl !== w){ if(this._stkRo) this._stkRo.disconnect(); this._stkEl = w; this._stkRo = new ResizeObserver(() => this._stk()); this._stkRo.observe(w); this._stkRo.observe(t); }
+      const sticky = getComputedStyle(w).position === 'sticky';
+      const stk = sticky ? (parseFloat(w.style.top) || 0) + w.offsetHeight : 73;
+      const dtop = (getComputedStyle(t).position === 'sticky' ? stk + t.offsetHeight - 8 : stk) + 12;
+      if(de.style.getPropertyValue('--nc-stk') !== stk + 'px') de.style.setProperty('--nc-stk', stk + 'px');
+      if(de.style.getPropertyValue('--nc-dtop') !== dtop + 'px') de.style.setProperty('--nc-dtop', dtop + 'px');
+    };
+    window.addEventListener('resize', this._stk);
+    window.addEventListener('scroll', this._stk, { passive:true });
+    setTimeout(this._stk, 0);
   }
-  componentWillUnmount(){ clearTimeout(this._tt); window.mpCard = null; if(this.state.rt){ document.body.style.overflow = ''; document.body.removeAttribute('data-mp-modal'); } window.removeEventListener('hashchange', this._hash); window.removeEventListener('keydown', this._esc); window.removeEventListener('mp-user-photo-change', this._photo); window.removeEventListener('storage', this._photo); }
+  componentDidUpdate(){ if(this._stk) setTimeout(this._stk, 0); }
+  // вариант показа «Данных заявки» (панель «Прототип», #var-*): localStorage mp-nc-dv, событие для PriceCardData
+  setDv(v){ try { localStorage.setItem(DVKEY, v); } catch(e){} this.setState({ dv:v }); window.dispatchEvent(new CustomEvent('mp-nc-dv-change')); }
+  // показательная заявка для демо-ссылок: своя заявка на изменение цены, где ход у эксперта (видно «было → стало»), иначе первая своя в работе
+  showcase(reg){ const own = this.base[reg].filter(x => x.expert === ME && DECIDE.indexOf(x.code) !== -1);
+    const a = own.find(x => x.svc[0].indexOf('AMEND') !== -1) || own[0] || this.base[reg][0]; return a.num; }
+  componentWillUnmount(){ if(this._stkRo) this._stkRo.disconnect(); window.removeEventListener('resize', this._stk); window.removeEventListener('scroll', this._stk); clearTimeout(this._tt); window.mpCard = null; window.mpPrice = null; if(this.state.rt){ document.body.style.overflow = ''; document.body.removeAttribute('data-mp-modal'); } window.removeEventListener('hashchange', this._hash); window.removeEventListener('keydown', this._esc); window.removeEventListener('mp-user-photo-change', this._photo); window.removeEventListener('storage', this._photo); }
 
   ava(px, r, photo){
     if(photo) return { width:px, height:px, borderRadius:'50%', flex:'0 0 auto', background:'#EEF2FF url("' + photo + '") center/cover no-repeat' };
@@ -998,6 +1088,158 @@ class Component extends DCLogic {
       rtClose: () => this.closeRoute(), rtSend: () => this.sendRoute() };
   }
 
+  // ── модель «Данных заявки» для PriceCardData: разделы и поля мастера подачи (Заявка на регистрацию цены),
+  // значения — демо по номеру заявки (пропорции статей затрат — заявка с видео аналитика); у показательной заявки (showcase) — два контракта ──
+  priceModel(a, reg, n, trade, amend, sentAt, show){
+    const mi = reg === 'mi', X = ORG_X[a.org] || [a.org, a.org, 'org'], tail = String(n).slice(-3);
+    const fio = (i) => CONTACTS[i % CONTACTS.length];
+    const adr = ADDR[n % ADDR.length], city = (adr.match(/г\. ([^,]+),/) || [])[1];
+    const code = { 'Астана':'7172', 'Алматы':'727', 'Шымкент':'7252', 'Караганда':'7212', 'Актобе':'7132', 'Павлодар':'7182' }[city] || '727';
+    const p2 = (v) => String(v).padStart(2, '0');
+    const tel = (k) => '+7 (' + code + ') ' + (20 + (n * k) % 70) + '-' + p2((n * k * 3) % 100) + '-' + p2((n * k * 7) % 100);
+    const mob = (k) => '+7 (70' + (1 + k % 8) + ') ' + (200 + (n * k) % 700) + '-' + p2((n * k * 3) % 100) + '-' + p2((n * k * 7) % 100);
+    const dt = (d, m, y) => p2(d) + '.' + p2(m) + '.' + y;
+    const r = (label, value, w) => ({ label, value: value == null ? '' : String(value), w: w || '' });
+    const fl = (label, ids, w) => ({ label, doc:ids, w: w || '' });
+    const kv = (head, rows) => ({ kind:'kv', head, rows });
+    const D = (id, title, name, kb, pages) => ({ id, title, name, kb, pages });
+    const payNum = 'DG-1-03-' + (mi ? 'МИ' : 'ЛС') + '(К)-2026/0' + tail + '-00' + (10 + n % 90);
+    const ctrNum = 'DG-1-03-' + (mi ? 'МИ' : 'ЛС') + '(К)-2026/0' + tail;
+    const ctrDate = dt(1 + n % 27, 1 + n % 9, 2026);
+    const poaNum = String(100 + n % 400), poaFrom = dt(1 + n % 28, 1 + n % 11, 2025), poaTo = '31.12.2027';
+    const trusted = fio(n + 3);
+    const docs = [], missing = [];
+    let secs, summary, doc0;
+    const svcRows = [ r('Тип процедуры', amend ? 'Внесение изменений' : 'Регистрация'), r('Номер заявки на платеж', payNum), r('Номер договора', ctrNum),
+      r('Дата заключения договора', ctrDate), r('Наличие регистрационного удостоверения', 'Да') ];
+    const trustRows = (contacts) => [ r('Наименование', a.org), r('ФИО доверенного лица', trusted) ].concat(contacts,
+      [ r('№ доверенности', poaNum), r('Дата выдачи', poaFrom), r('Срок действия', poaTo), fl('Доверенность', ['poa']), fl('Сопроводительное письмо', ['cover']) ]);
+    docs.push(D('poa', 'Доверенность', 'Доверенность №' + poaNum + ' от ' + poaFrom + '.pdf', 90, 1), D('cover', 'Сопроводительное письмо', 'Сопроводительное письмо №' + (600 + n % 300) + '.pdf', 113, 1));
+
+    if(!mi){
+      const G = DRUG[trade] || DRUG['Амоксиклав'];
+      const EN = { 'Хилак форте':'Hylak forte', 'Амоксиклав':'Amoksiklav', 'Нурофен':'Nurofen', 'Кардиомагнил':'Cardiomagnyl', 'Эналаприл':'Enalapril', 'Цефтриаксон':'Ceftriaxone', 'Омепразол':'Omeprazole' };
+      const ruNum = 'ЛП-№000' + tail + '-РГ-KZ';
+      // статьи затрат: суммы видео, пересчитанные на цену заявки; у каждой четвёртой демо-заявки итого не равно цене
+      const price = r2(G.price + (n % 40) * 1.37);
+      const items = COSTS.map(([label, v], i) => ({ n:i + 1, label, v: r2(v * price / COST0) }));
+      items[20].v = r2(items[20].v + price - items.reduce((s, x) => s + x.v, 0));
+      if(!show && n % 4 === 2) items[0].v = r2(items[0].v + r2(price * 0.04));
+      const total = r2(items.reduce((s, x) => s + x.v, 0)), diff = r2(total - price), ok = diff === 0;
+      const prev = amend ? r2(price / (1 + (4 + n % 9) / 100)) : 0;
+      // контракты, подтверждающие цену: у показательной заявки — две страны, у остальных — «не реализуется в других странах» (как на видео)
+      const rows = show
+        ? [ { num:'KG-0412/26', country:'Кыргызская Республика', ns:false, date:'12.05.2026', pc:nfmt(r2(price * 1.018 / 5.93)), cur:'KGS', pt:mny(r2(price * 1.018)), doc:'ct1' },
+            { num:'UZ-118/26', country:'Республика Узбекистан', ns:false, date:'03.02.2026', pc:nfmt(r2(price * 0.986 / 518.4)), cur:'USD', pt:mny(r2(price * 0.986)), doc:'ct2' } ]
+        : [ { num:'', country:'', ns:true, date:'', pc:nfmt(0), cur:'', pt:mny(0), doc:'ct1' } ];
+      docs.unshift(D('ru', 'Копия регистрационного удостоверения ЕАЭС', trade + '__ЕАЭС РУ.pdf', 1340, 3));
+      if(show) docs.push(D('ct1', 'Контракт · Кыргызская Республика', 'Контракт KG-0412-26.pdf', 512, 6), D('ct2', 'Контракт · Республика Узбекистан', 'Контракт UZ-118-26.pdf', 468, 5));
+      else docs.push(D('ct1', 'Письмо об отсутствии реализации в других странах', 'Письмо об отсутствии реализации №' + (600 + n % 300) + '-3.pdf', 86, 1));
+      docs.push(D('contract', 'Копия заключения договора', 'Договор ' + ctrNum.replace(/\//g, '-') + '.pdf', 1434, 12),
+        D('pay', 'Копия заявки на платеж', 'Заявка на платеж ' + payNum.replace(/\//g, '-') + '.pdf', 432, 2), D('order', 'Платёжный ордер', 'Платёжный ордер №' + (30 + n % 60) + '.pdf', 73, 1));
+      missing.push({ title:'Сертификат о соответствии', tip:'Копия документов, подтверждающих производство / ввоз ЛС (копия сертификата о соответствии продукции), — файлы не прикреплены' });
+      const sold = n % 3 === 0;
+      const ctN = rows.length;
+      secs = [
+        { id:'svc', title:'Данные услуги', short:'Услуга', brief:{ text:a.svc[1] + ' · ' + ruNum }, facts:[ amend ? 'Внесение изменений' : 'Регистрация', 'Цена отечественного производителя', 'РУ ' + ruNum ],
+          groups:[ kv('', svcRows.concat([ r('Номер регистрационного удостоверения ЕАЭС', ruNum), r('Категория', 'Лекарственные средства (ЛС)'), r('Тип цены', 'Цена отечественного производителя'),
+            r('Тип услуги', a.svc[2], '2'), fl('Копия регистрационного удостоверения ЕАЭС', ['ru']) ])) ] },
+        { id:'org', title:'Сведения о заявителе', short:'Заявитель', brief:{ text:a.org }, facts:[ a.org, 'доверенность № ' + poaNum + ' до ' + poaTo ],
+          groups:[
+            kv('Производитель лекарственного средства', [ r('Наименование, рус.', a.org), r('Наименование, гос.', X[0]), r('Наименование, англ.', X[1]),
+              r('Страна', 'Республика Казахстан'), r('Юридический и фактический адрес', adr), r('Телефон', tel(1)), r('Факс', tel(2)), r('Email', 'info@' + X[2] + '.kz') ]),
+            kv('Контактное лицо производителя', [ r('ФИО', fio(n), '2'), r('Должность', 'Ведущий специалист по регистрации'), r('Телефон', mob(3)), r('Факс', tel(5)), r('Email', 'reg@' + X[2] + '.kz') ]),
+            kv('Доверенное лицо / компания', trustRows([ r('Контакты', 'Как у производителя') ])) ] },
+        { id:'prod', title:'Данные о ЛС', short:'ЛС', brief:{ text:trade + (G.dose ? ' · ' + G.dose : G.vol ? ' · ' + G.vol : '') },
+          facts:[ trade, G.dose || G.vol, G.form, G.qty + ' в упаковке' ].filter(Boolean),
+          groups:[ kv('', [ r('Торговое наименование, рус.', trade), r('Торговое наименование, гос.', trade), r('Торговое наименование, англ.', EN[trade] || trade),
+            r('АТХ код', G.atc), r('МНН, рус.', G.mnn[0], '2'), r('МНН, англ.', G.mnn[1], '2'), r('Лекарственная форма', G.form, '2'), r('Способы введения', G.route), r('Состав', G.comp, '2'),
+            r('Другие способы ввода', ''), r('Дозировка', G.dose), r('Концентрация', G.conc), r('Объем', G.vol), r('Единица измерения', G.unit), r('Количество во вторичной (потребительской) упаковке', G.qty),
+            r('Лекарственное средство является', n % 4 === 0 ? 'Оригинальным' : 'Генерическим'),
+            r('Форма выпуска, рус.', G.rel[0], '2'), r('Форма выпуска, гос.', G.rel[1], '2') ]) ] },
+        { id:'price', title:'Сведения о цене и контрактах', short:'Цена', brief: ok ? { text:'Итого затрат = цене', tone:'ok' } : { text:'Итого ≠ цене · ' + mny(Math.abs(diff)), tone:'bad' },
+          facts:[ mny(price) + ' за упаковку', ok ? 'итого затрат = цене' : 'итого затрат ≠ цене', show ? ctN + ' контракта' : 'не реализуется в других странах' ],
+          groups:[
+            kv('', [ r('Цена за потребительскую упаковку', mny(price)), r('Зарегистрированная цена производителя', mny(price)),
+              r('Ранее зарегистрированная цена', amend ? mny(prev) : ''), r('Дата её регистрации', amend ? dt(1 + n % 27, 1 + n % 11, 2025) : '') ]),
+            // статьи затрат с итогом и сверкой — сразу под ценой, контракты — ниже
+            { kind:'costs', head:'Фактически понесённые затраты на производство в Республике Казахстан', items, total, price, priceLabel:'Цена, в тенге (за потребительскую упаковку)' },
+            // не реализуется в других странах — одна строка с письмом вместо пустой строки таблицы
+            show ? { kind:'table', head:'Контракты, договоры и др., подтверждающие цену ЛС (за потребительскую упаковку)', rows,
+              cols:[ { key:'num', label:'№ контракта', full:'Номер контракта', nw:true }, { key:'country', label:'Страна' },
+                { key:'ns', label:'Не реализуется', full:'Не реализуется в других странах', c:true }, { key:'date', label:'Дата', full:'Дата контракта', nw:true },
+                { key:'pc', label:'Цена в валюте', full:'Цена в валюте фактического контракта, договора или др. на поставку ЛС за потребительскую упаковку', r:true },
+                { key:'cur', label:'Валюта' },
+                { key:'pt', label:'Цена в тенге', full:'Цена фактического контракта, договора или др. на поставку ЛС за потребительскую упаковку в тенге', r:true },
+                { key:'doc', label:'Контракт', file:true } ] }
+            : kv('Контракты, договоры и др., подтверждающие цену ЛС (за потребительскую упаковку)', [ r('Реализация в других странах', 'Не реализуется'), fl('Письмо об отсутствии реализации', ['ct1']) ]) ] },
+        { id:'supply', title:'Данные о поставке и реализации', short:'Поставка', brief:{ text:'Реализовывалось: ' + (sold ? 'да' : 'нет') + ' · 3 из 4 документов' },
+          facts:[ 'ранее реализовывалось: ' + (sold ? 'да' : 'нет'), '3 из 4 документов' ],
+          groups:[ kv('', [ r('Ранее реализовывалось в Республике Казахстан', sold ? 'Да' : 'Нет'),
+            r('Сертификат о соответствии продукции', ''),
+            fl('Копия заключения договора', ['contract']), fl('Копия заявки на платеж с портала экспертизы', ['pay']), fl('Документ, подтверждающий оплату (платёжный ордер)', ['order']) ]) ] },
+      ];
+      secs[4].groups[0].rows[1].empty = 'Файлы не прикреплены';
+      summary = [
+        { label:'Лекарственное средство', value:trade, sub:[ G.dose || G.vol, G.qty + ' в упаковке' ].filter(Boolean).join(' · ') },
+        { label:'Цена за упаковку', value:mny(price), sub: amend ? 'Ранее ' + mny(prev) + ' · +' + String(r2((price / prev - 1) * 100)).replace('.', ',') + ' %' : 'Первичная регистрация' },
+        { label:'Итого затрат', value:mny(total), check:{ ok, text: ok ? 'Равно цене за упаковку' : 'Разница с ценой ' + mny(Math.abs(diff)) } },
+        show ? { label:'Контракты', value:ctN + ' контракта', sub:'Кыргызстан, Узбекистан' }
+             : { label:'Контракты', value:'Не реализуется', sub:'в других странах' } ];
+      doc0 = 'ct1';
+    } else {
+      const V = DEVICE[trade] || DEVICE['Шприц инъекционный 10 мл'];
+      const EN = { 'Шприц инъекционный 10 мл':'Injection syringe 10 ml', 'Катетер внутривенный 20G':'IV catheter 20G', 'Система для вливания инфузионных растворов':'Infusion set',
+        'Перчатки смотровые нитриловые':'Nitrile examination gloves', 'Маска медицинская трёхслойная':'Three-ply medical face mask', 'Бинт марлевый стерильный':'Sterile gauze bandage' };
+      const PROD = [ ['Хуасинь Медикал Девайсиз Ко., Лтд', 'Huaxin Medical Devices Co., Ltd', 'Китайская Народная Республика', 'Цзянсу, г. Чанчжоу, ул. Хуашань, 88', 'huaxinmed.cn', '+86 (519) 8563-21-40'],
+        ['Медикор Санайи А.Ш.', 'Medikor Sanayi A.S.', 'Турецкая Республика', 'Стамбул, Эсеньюрт, ул. Озгюрлюк, 14', 'medikor.com.tr', '+90 (212) 604-18-22'] ][n % 2];
+      const ruNum = 'РК-МИ-5-№0' + String(n).slice(-5);
+      const rate = 548.12, unitKzt = r2(V.eur * rate);
+      const sup = [0, 1].map(i => ({ has:'Да', date:dt(4 + (n + i * 11) % 24, 2 + i * 5, 2026), pc:nfmt(r2(V.eur * (0.97 + i * 0.04))), cur:'Евро',
+        pt:mny(r2(V.eur * (0.97 + i * 0.04) * rate * 1000)), link:'goszakup.gov.kz/ru/announce/index/' + (11540000 + n * 7 + i), sc:'sc' + (i + 1), sp:'sp' + (i + 1), blank:null }));
+      docs.push(D('sc1', 'Договор поставки · ' + sup[0].date, 'Договор поставки №' + (40 + n % 50) + '.pdf', 640, 8), D('sp1', 'Протокол закупа · ' + sup[0].date, 'Протокол закупа №' + (1200 + n % 300) + '.pdf', 214, 3),
+        D('sc2', 'Договор поставки · ' + sup[1].date, 'Договор поставки №' + (41 + n % 50) + '.pdf', 702, 8), D('sp2', 'Протокол закупа · ' + sup[1].date, 'Протокол закупа №' + (1201 + n % 300) + '.pdf', 198, 3));
+      const LIST = [ ['d1', 'Доверенность от завода-производителя', 'Доверенность завода-производителя (апостиль).pdf', 260, 2],
+        ['d2', 'Копия контракта с заводом-производителем', 'Контракт с заводом-производителем.pdf', 980, 9], ['d3', 'Копия таможенной декларации', 'Таможенная декларация.pdf', 344, 2],
+        ['d4', 'Копии инвойсов (накладных), счетов-фактур', 'Инвойсы.pdf', 512, 4], ['d5', 'Договор на оказание услуг', 'Договор ' + ctrNum.replace(/\//g, '-') + '.pdf', 1434, 12],
+        ['d6', 'Заявка на платеж', 'Заявка на платеж ' + payNum.replace(/\//g, '-') + '.pdf', 432, 2], ['d7', 'Платежное поручение', 'Платежное поручение №' + (30 + n % 60) + '.pdf', 73, 1] ];
+      LIST.forEach(x => docs.push(D(...x)));
+      secs = [
+        { id:'svc', title:'Данные услуги', short:'Услуга', brief:{ text:a.svc[1] + ' · ' + ruNum }, facts:[ amend ? 'Внесение изменений' : 'Регистрация', 'МИ ввозимое', 'РУ ' + ruNum ],
+          groups:[ kv('', svcRows.concat([ r('Номер регистрационного удостоверения', ruNum), r('Категория', 'Медицинские изделия (МИ)'),
+            r('Тип заявления', 'МИ (ИМН) ввозимого на территорию Республики Казахстан', '2'), r('Тип услуги', a.svc[2], '2') ])) ] },
+        { id:'org', title:'Сведения о заявителе', short:'Заявитель', brief:{ text:PROD[1] }, facts:[ PROD[1], 'доверенное лицо ' + a.org ],
+          groups:[
+            kv('Производитель медицинского изделия', [ r('Наименование, рус.', PROD[0]), r('Наименование, гос.', PROD[0]), r('Наименование, англ.', PROD[1]),
+              r('Страна', PROD[2]), r('Юридический и фактический адрес', PROD[3]), r('Телефон', PROD[5]), r('Факс', ''), r('Email', 'export@' + PROD[4]) ]),
+            kv('Доверенное лицо / компания', trustRows([ r('Юридический и фактический адрес', adr), r('Телефон', tel(1)), r('Email', 'info@' + X[2] + '.kz') ])) ] },
+        { id:'prod', title:'Данные о МИ', short:'МИ', brief:{ text:'Класс ' + V.cls + ' · ' + V.qty + ' в упаковке' }, facts:[ trade, 'класс ' + V.cls, V.qty + ' в упаковке' ],
+          groups:[ kv('', [ r('Торговое наименование, рус.', trade), r('Торговое наименование, гос.', trade), r('Торговое наименование, англ.', EN[trade] || trade),
+            r('Вид медицинского изделия', V.kind), r('Модель (модификации)', V.model, '2'), r('Класс безопасности', V.cls), r('Единица измерения', V.unit),
+            r('Количество в потребительской упаковке', V.qty), r('Медицинское изделие является', 'Импортным') ]) ] },
+        { id:'price', title:'Данные о расходах', short:'Расходы', brief:{ text:mny(unitKzt) + ' за единицу' }, facts:[ nfmt(V.eur) + ' EUR за единицу', mny(unitKzt) ],
+          groups:[ kv('', [ r('Заявленная цена производителя МИ за единицу измерения', nfmt(V.eur)), r('Валюта', 'Евро'),
+            r('Средний курс НБ РК за месяц, предшествующий подаче заявления', nfmt(rate)), r('Общая стоимость в тенге', mny(unitKzt)) ]) ] },
+        { id:'supply', title:'Данные о поставке и реализации', short:'Поставка', brief:{ text:'2 поставки · 7 документов' }, facts:[ '2 поставки за 12 месяцев', '7 документов' ],
+          groups:[
+            { kind:'table', head:'Документы, подтверждающие цену ИМН за последние 12 месяцев', rows:sup,
+              cols:[ { key:'has', label:'Поставки', full:'Наличие поставок за 12 месяцев' }, { key:'date', label:'Дата', full:'Дата поставки', nw:true },
+                { key:'pc', label:'Цена', full:'Цена поставки', r:true }, { key:'cur', label:'Валюта' }, { key:'pt', label:'Стоимость в тенге', full:'Общая стоимость, в тенге', r:true },
+                { key:'link', label:'Портал закупок', url:true, nw:true, full:'Ссылка на Портал закупок ТОО «СК-Фармация» / веб-портал государственных закупок' },
+                { key:'sc', label:'Договор', full:'Договор закупа и (или) договор поставки', file:true }, { key:'sp', label:'Протокол закупа', file:true },
+                { key:'blank', label:'Бланк', full:'Фирменный бланк', file:true } ] },
+            kv('Перечень документов', LIST.map(x => fl(x[1], [x[0]]))) ] },
+      ];
+      summary = [
+        { label:'Медицинское изделие', value:trade, sub:'Класс ' + V.cls + ' · ' + V.qty + ' в упаковке' },
+        { label:'Цена за единицу', value:nfmt(V.eur) + ' €', sub:'Курс НБ РК ' + nfmt(rate) },
+        { label:'Общая стоимость в тенге', value:mny(unitKzt), sub: amend ? 'Внесение изменений' : 'Регистрация цены' },
+        { label:'Поставки за 12 месяцев', value:'2 поставки', sub:sup.map(x => x.date).join(', ') } ];
+      doc0 = 'sc1';
+    }
+    return { secs, summary, docs, missing, doc0 };
+  }
+
   cardVals(today){
     const s = this.state, reg = s.reg, R = REG[reg];
     const a = s.view === 'card' ? this.data[reg].find(x => x.num === s.num) : null;
@@ -1064,8 +1306,9 @@ class Component extends DCLogic {
     // ── файлы заявки ──
     const sentAt = log[0].at;
     const F = (title, name, kb, at) => ({ title, name, kb, at });
-    const filed = [ F('Заявление', 'Заявление_' + a.num + '.pdf', 312, sentAt), F('Копия договора', 'Договор_поставки.pdf', 820, sentAt),
-      F('Заявка на платеж', 'Заявка_на_платеж.pdf', 96, sentAt), F('Платёжный ордер', 'Платёжный_ордер.pdf', 104, sentAt), F('Доверенность', 'Доверенность_45.pdf', 210, sentAt) ];
+    // те же документы, что в «Данных заявки» (PriceCardData), плюс заявление
+    const PM = this.priceModel(a, reg, n, trade, amend, sentAt, a.num === this.showcase(reg));
+    const filed = [ F('Заявление', 'Заявление_' + a.num + '.pdf', 312, sentAt) ].concat(PM.docs.map(d => F(d.title, d.name, d.kb, sentAt)));
     const result = code === 'RECOMMENDED' || code === 'REJECTED' ? [ F('Решение', 'Решение_' + a.num + '.pdf', 148, last.at) ] : [];
     const chip = (f) => { const b = this.extBadge(f.name, 24); return { title:f.title, ext:b.ext, badge:b.badge, dlAria:'Скачать: ' + f.title, onDl: () => this.dl(f.name) }; };
 
@@ -1117,35 +1360,12 @@ class Component extends DCLogic {
       }).reverse();
     }
 
-    // ── вкладка «Данные заявки»: разделы аккордеонами (вместо вложенных вкладок, рис. 4) ──
-    let data = [];
+    // ── вкладка «Данные заявки»: PriceCardData, модель window.mpPrice (вариант показа — панель «Прототип») ──
     if(s.tab === 'data'){
-      const r = (label, value, w) => ({ label, value, w: w || '' });
-      const f = (label, x) => ({ label, files:[ { name:x.name, size:this.kb(x.kb), ...this.extBadge(x.name, 24), onDl: () => this.dl(x.name) } ], w:'full' });
-      const card = (title, rows) => ({ title, groups:[ { rows } ] });
-      const ct = CONTACTS[n % CONTACTS.length].split(' ');
-      const bin = String(100000000000 + (n * 7919) % 899999999999);
-      const adr = ADDR[n % ADDR.length];
-      data = [
-        { id:'svc', title:'Данные услуги', open:true, cards:[
-          card('', [ r('Тип процедуры', amend ? 'Внесение изменений' : 'Регистрация'), r('Номер заявки на платеж', (mi ? 'ЗП-МИ-2026-0' : 'ЗП-ЛС-2026-0') + String(n).slice(-4)),
-            r('Номер договора', (mi ? 'Договор_МИ_' : 'Договор_ЛС_') + '01012025_' + (n % 9 + 1)), r('Дата заключения договора', '01.01.2025'),
-            r('Наличие регистрационного удостоверения', 'Да'), r('Номер регистрационного удостоверения', mi ? 'РК-МИ-5-№0' + String(n).slice(-5) : 'ЛП-№00' + String(n).slice(-4) + '-РГ-КЗ'),
-            r('Категория', mi ? 'Медицинские изделия (МИ)' : 'Лекарственные средства (ЛС)'),
-            r(mi ? 'Тип заявления' : 'Тип цены', mi ? 'МИ (ИМН) ввозимого на территорию Республики Казахстан' : 'Иностранного производителя', '2'), r('Тип услуги', a.svc[2], 'full') ]) ] },
-        { id:'org', title:'Сведения о заявителе', cards:[
-          card('', [ r('Наименование организации', a.org, '2'), r('БИН', bin), r('Юридический адрес', adr, '2'), r('Фактический адрес', adr, '2') ]),
-          card('Контактное лицо', [ r('Фамилия', ct[0]), r('Имя', ct[1]), r('Отчество', ct[2]), r('Должность', 'Директор'), r('Телефон', '+7 701 ' + String(n).slice(-3) + ' ' + String(n * 7).slice(-2) + ' ' + String(n * 3).slice(-2)), r('Email', 'info@' + ['astana', 'farmline', 'dalapharm', 'medtrade', 'sunkar', 'eurasia', 'nurdx', 'altyn'][ORGS.indexOf(a.org) % 8] + '.kz') ]),
-          card('Данные о доверенности', [ r('№ доверенности', '45'), r('Дата выдачи', '10.01.2026'), r('Срок действия', '10.01.2028'), f('Доверенность', filed[4]) ]) ] },
-        mi ? { id:'prod', title:'Данные о МИ', cards:[ card('', [ r('Торговое наименование', trade, '2'), r('Вид медицинского изделия', 'Изделия медицинские однократного применения'), r('Модель (модификации)', 'Стандартная', '2'),
-            r('Класс безопасности', '2а'), r('Единица измерения', 'Штука'), r('Количество в потребительской упаковке', '100'), r('Медицинское изделие является', 'Импортным') ]) ] }
-          : { id:'prod', title:'Данные о ЛС', cards:[ card('', [ r('Торговое наименование', trade), r('МНН', 'Амоксициллин + клавулановая кислота', '2'), r('АТХ код', 'J01CR02'),
-            r('Лекарственная форма', 'Таблетки, покрытые плёночной оболочкой', '2'), r('Способ введения', 'Внутрь'), r('Дозировка', '875 мг + 125 мг'), r('Количество во вторичной (потребительской) упаковке', '14'), r('Лекарственное средство является', 'Оригинальным') ]) ] },
-        { id:'price', title: mi ? 'Данные о расходах' : 'Сведения о цене и контрактах', cards:[ card('', [ r('Валюта', 'Евро'), r(mi ? 'Заявленная цена за единицу измерения' : 'Цена за потребительскую упаковку', mi ? '0,18' : '6,40'),
-          r('Средний курс НБ РК за месяц', '548,12'), r('Общая стоимость в тенге', mi ? '98,66' : '3 507,97') ]) ] },
-        { id:'supply', title:'Данные о поставке и реализации', cards:[ card('', [ r('Ранее поставлялось на территорию РК', 'Да'), r('Зарегистрированная цена производителя, в тенге', mi ? '' : '3 379,12'),
-          f('Копия договора', filed[1]), f('Заявка на платеж', filed[2]), f('Платёжный ордер', filed[3]) ]) ] },
-      ];
+      window.mpPrice = { id:reg + '/' + a.num, secs:PM.secs, summary:PM.summary, missing:PM.missing, doc0:PM.doc0,
+        docs:PM.docs.map(d => ({ ...d, size:this.kb(d.kb), ext:String(d.name).split('.').pop().toUpperCase() })),
+        onDl: (name) => this.dl(name), onView: (name) => this.toast('Документ открыт для просмотра', name) };
+      Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-price')));
     }
 
     // ── вкладка «Документы» ──
@@ -1163,7 +1383,7 @@ class Component extends DCLogic {
       chrono:{ title:'Хронология заявки № ' + a.num, rows: () => this.chronoRows(a, log) },
       stages, now:nowM, timers:[], due, final,
       tabs: CTABS.map(([id, label, icon]) => ({ id, label, icon, count: id === 'docs' ? filed.length + result.length : 0 })), tab:s.tab, onTab: (id) => this.setState({ tab:id }), panelId:'nc-panel',
-      data, docs,
+      data:[], docs,
     };
     Promise.resolve().then(() => window.dispatchEvent(new CustomEvent('mp-card')));
 
@@ -1321,6 +1541,8 @@ class Component extends DCLogic {
       hasConfirm: !!s.confirm, cfTitle: s.confirm ? s.confirm.title : '', cfText: s.confirm ? s.confirm.text : '', cfOk: s.confirm ? s.confirm.ok : '',
       cfNo: () => this.closeAsk(), cfRun: () => { const m = this.state.confirm; this.closeAsk(); if(m) m.run(); }, cfStop: (e) => e.stopPropagation(),
       hasToast: !!s.toast, toastTitle: s.toast ? s.toast.title : '', hasToastText: !!(s.toast && s.toast.text), toastText: s.toast ? s.toast.text : '', closeToast: () => this.setState({ toast:null }),
+      ppDv: DV.map(([id, label, tip]) => ({ label, tip, on: s.dv === id ? 'true' : 'false',
+        go: () => { this.setDv(id); if(s.tab !== 'data') this.setState({ tab:'data' }); } })),
       ppOpen: s.ppOpen, ppToggle: () => this.setState({ ppOpen:!s.ppOpen }), ppChev: s.ppOpen ? 'ri-arrow-down-s-line' : 'ri-arrow-up-s-line',
       ppBox:`position:fixed;left:${navOpen ? 296 : 104}px;bottom:20px;z-index:50;width:${s.ppOpen ? '300px' : 'max-content'};background:#fff;border:1px solid #E2E4E9;border-radius:14px;box-shadow:0 16px 32px -12px rgba(10,13,20,.12);overflow:hidden;`,
       ppReset: () => { try { localStorage.removeItem(DECKEY); } catch(e){} this.applyDec(); this.setState({ tick:Date.now(), fDec:null, fText:'', fErr:'', fDecErr:'' }); this.toast('Данные прототипа сброшены', ''); },
