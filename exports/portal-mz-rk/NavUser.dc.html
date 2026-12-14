@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  Блок «кто вошёл» в меню кабинета — общий для всех кабинетов: фото, ФИО, ИИН.
+  Постановка «Унифицировать профили у всех кабинетов» (14.12.2026, docs/tz/2026-12-14-unify-profiles.md), задача 1:
+  образец — карточка в меню кабинета гражданина; тот же блок — в кабинетах медперсонала, госоргана и бизнеса.
+    • клик по фото (значок камеры) — окно «Изменение фото профиля»: выбор области в круге, JPG / JPEG / PNG до 5 МБ;
+    • ФИО ведёт в профиль кабинета; под ФИО — ИИН;
+    • без фото — инициалы (Фамилия + Имя).
+  Подключение — в меню кабинета:
+    <dc-import name="NavUser" cab="citizen | doc | biz | nn | fk | ncels | kf" hint-size="100%,78px"></dc-import>
+  Пропсы:
+    cab  — кабинет (кто вошёл и где хранится фото);
+    uid  — id сотрудника АРМ (nn / fk / kf), если меню его уже знает (переключатель «Работать от имени»);
+    tone — "фон,цвет" инициалов, если в шапке АРМ у сотрудника свой цвет (АРМ КФ — по роли); nn / fk берут его из mpArm;
+    href — адрес профиля (по умолчанию — профиль кабинета);
+    rail — "1": свёрнутое меню — только фото, ведёт в профиль; "md": так же, но только на ≤1024px;
+    hide — "1": карточку не показывать (страница профиля: те же фото и ФИО стоят крупно), окно фото работает;
+    sm   — "hide": на ≤640px не показывать (меню кабинета врача становится нижней панелью).
+  Хранение (вместо сервера) и события:
+    гражданин — localStorage mp-avatar, событие mp-avatar-change, сценарий сохранения sessionStorage mp-avatar-scn;
+                окно открывается и со страницы профиля — событие window mp-avatar-edit;
+    остальные — localStorage mp-user-photo:<кабинет>[:<id>], событие mp-user-photo-change, сценарий mp-user-save-scn
+                (то же, что в общем профиле UserProfile; шапки кабинетов слушают это событие).
+-->
+<x-dc>
+<helmet>
+<style>
+  .nu{
+    --primary:#4D42E9;--primary-dark:#362DA6;--primary-darker:#312D86;--primary-light:#C6D0FF;--primary-lighter:#EEF2FF;
+    --n0:#fff;--n50:#FBFCFD;--n100:#F6F8FA;--n200:#E2E4E9;--n300:#CDD0D5;--n400:#868C98;--n500:#525866;--n600:#31353F;--n900:#0A0D14;
+    --green:#38C793;--green-l:#EFFAF6;--red:#DF1C41;--red-l:#FDEDF0;--red-d:#710E21;--stroke:#E2E4E9;
+    font-family:'Inter',sans-serif;color:var(--n900);
+  }
+  .nu *,.nu *::before,.nu *::after{box-sizing:border-box;}
+  @keyframes nu-fade{from{opacity:0}to{opacity:1}}
+  @keyframes nu-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes nu-spin{to{transform:rotate(360deg)}}
+  @keyframes nu-flash{0%{box-shadow:0 0 0 3px var(--green-l),0 0 0 6px rgba(56,199,147,.55)}100%{box-shadow:0 0 0 3px var(--primary-lighter),0 0 0 6px rgba(56,199,147,0)}}
+  @keyframes nu-toast{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* Карточка: фото · ФИО · ИИН (как в меню кабинета гражданина) */
+  .nu-card{display:flex;align-items:center;gap:12px;background:var(--n0);border:1px solid var(--stroke);border-radius:16px;padding:14px 16px;text-align:left;box-shadow:0 1px 2px rgba(10,13,20,.03);}
+  .nu[data-dense="true"] .nu-card{padding:12px 14px;border-radius:14px;}
+  .nu-ava{position:relative;display:block;width:48px;height:48px;margin:0;padding:0;border:none;border-radius:50%;background:none;cursor:pointer;flex:0 0 auto;font-family:inherit;}
+  .nu-ava-in{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--n100);box-shadow:0 0 0 2px var(--primary-lighter);display:flex;align-items:center;justify-content:center;transition:box-shadow .15s;}
+  .nu-ava-in img{width:100%;height:100%;object-fit:cover;display:block;}
+  .nu-ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--primary-lighter);color:var(--primary);font-size:16px;font-weight:600;letter-spacing:-.01em;}
+  .nu-ava-ov{position:absolute;inset:0;border-radius:50%;background:rgba(10,13,20,0);transition:background .15s;}
+  .nu-cam{position:absolute;right:-4px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--n0);color:var(--primary);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px var(--stroke),0 2px 6px rgba(10,13,20,.10);transition:background .15s,color .15s,transform .15s,box-shadow .15s;}
+  .nu-cam i{font-size:12px;}
+  .nu-ava:hover .nu-ava-in{box-shadow:0 0 0 3px var(--primary-light);}
+  .nu-ava:hover .nu-ava-ov{background:rgba(10,13,20,.22);}
+  .nu-ava:hover .nu-cam,.nu-ava:focus-visible .nu-cam{background:var(--primary);color:#fff;transform:scale(1.08);box-shadow:0 0 0 2px #fff,0 4px 10px rgba(77,66,233,.35);}
+  .nu-ava:focus-visible{outline:none;}
+  .nu-ava:focus-visible .nu-ava-in{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--primary-light);}
+  .nu-ava[data-flash="true"] .nu-ava-in{animation:nu-flash 1.6s ease-out;}
+  .nu-tip{position:absolute;top:50%;left:calc(100% + 10px);transform:translate(4px,-50%);padding:6px 10px;border-radius:8px;background:var(--n900);color:#fff;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s;z-index:2;}
+  .nu-ava:hover .nu-tip,.nu-ava:focus-visible .nu-tip{opacity:1;transform:translate(0,-50%);transition-delay:.25s;}
+  .nu-who{min-width:0;flex:1;}
+  .nu-name{display:inline;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em;color:var(--n900);text-decoration:none;border-radius:6px;overflow-wrap:anywhere;transition:color .12s;}
+  .nu-name span{display:inline-block;max-width:100%;}   /* перенос между частями ФИО, не на дефисе */
+  .nu-name:hover{color:var(--primary);}
+  .nu-name:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .nu-iin{font-size:12.5px;line-height:18px;color:var(--n500);margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .nu-sk{display:block;height:12px;border-radius:6px;background:var(--n100);}
+
+  /* Свёрнутое меню: только фото — ведёт в профиль */
+  .nu-rail{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 auto;border-radius:50%;text-decoration:none;transition:background .15s;}
+  .nu-rail:hover{background:var(--n100);}
+  .nu-rail:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .nu-rail-ava{position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;letter-spacing:-.01em;box-shadow:0 0 0 2px var(--primary-lighter);}
+  .nu-rail-ava img{width:100%;height:100%;object-fit:cover;display:block;}
+  .nu[data-rail="1"] .nu-card,.nu[data-rail="0"] .nu-rail,.nu[data-rail="md"] .nu-rail{display:none;}
+
+  /* ===== Окно «Изменение фото профиля» ===== */
+  .nu-ov{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:'Inter',sans-serif;color:var(--n900);text-align:left;}
+  .nu-ov-bg{position:absolute;inset:0;background:rgba(10,13,20,.48);animation:nu-fade .15s ease;}
+  .nu-dlg{position:relative;width:100%;max-width:480px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;border-radius:20px;box-shadow:0 24px 48px -12px rgba(14,18,27,.24);animation:nu-pop .18s ease;overflow:hidden;}
+  .nu-dlg:focus{outline:none;}
+  .nu-dlg-h{display:flex;align-items:center;gap:12px;padding:18px 16px 16px 24px;border-bottom:1px solid var(--stroke);}
+  .nu-dlg-t{flex:1;min-width:0;margin:0;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em;}
+  .nu-x{width:36px;height:36px;border:none;border-radius:10px;background:transparent;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;transition:background .12s,color .12s;}
+  .nu-x:hover{background:var(--n100);color:var(--n600);}
+  .nu-dlg-b{overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:16px;}
+  .nu-pv-box{display:flex;flex-direction:column;align-items:center;gap:14px;}
+  .nu-pv{position:relative;width:176px;height:176px;border-radius:50%;overflow:hidden;background:var(--n100);box-shadow:0 0 0 4px var(--primary-lighter);display:flex;align-items:flex-end;justify-content:center;flex:0 0 auto;touch-action:none;user-select:none;-webkit-user-select:none;transition:box-shadow .15s;}
+  .nu-pv img{display:block;pointer-events:none;user-select:none;-webkit-user-drag:none;}
+  .nu-pv-cur{width:100%;height:100%;object-fit:cover;}
+  .nu-pv-ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--primary-lighter);color:var(--primary);font-size:56px;font-weight:600;letter-spacing:-.01em;}
+  .nu-pv[data-edit="true"]{cursor:grab;box-shadow:0 0 0 4px var(--primary-light);}
+  .nu-pv[data-edit="true"]:active{cursor:grabbing;}
+  .nu-pv[data-edit="true"]:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 6px var(--primary);}
+  .nu-pv-move{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;background:rgba(10,13,20,.55);color:#fff;font-size:11.5px;font-weight:500;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;}
+  .nu-pv[data-edit="true"]:hover .nu-pv-move,.nu-pv[data-edit="true"]:focus-visible .nu-pv-move{opacity:1;}
+  .nu-pv-busy{position:absolute;inset:0;background:rgba(10,13,20,.5);display:flex;align-items:center;justify-content:center;animation:nu-fade .15s ease;}
+  .nu-zoom{display:flex;align-items:center;gap:10px;width:220px;}
+  .nu-zoom i{font-size:18px;color:var(--n400);flex:0 0 auto;}
+  .nu-zoom input{flex:1;min-width:0;margin:0;accent-color:var(--primary);cursor:pointer;height:20px;}
+  .nu-zoom input:disabled{cursor:default;opacity:.5;}
+  .nu-dz{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 16px;border:1.5px dashed var(--n300);border-radius:14px;background:var(--n50);text-align:center;cursor:pointer;transition:background .12s,border-color .12s;}
+  .nu-dz:hover{border-color:var(--primary-light);background:#FAFAFF;}
+  .nu-dz[data-drag="true"]{border-color:var(--primary);background:var(--primary-lighter);border-style:solid;}
+  .nu-dz[data-err="true"]{border-color:#F8C9D2;}
+  .nu-dz-ico{width:44px;height:44px;border-radius:50%;background:var(--n0);box-shadow:0 0 0 1px var(--stroke);display:flex;align-items:center;justify-content:center;color:var(--primary);}
+  .nu-dz-or{font-size:13px;line-height:18px;color:var(--n500);}
+  .nu-file{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;border:1px solid var(--stroke);border-radius:14px;background:var(--n0);transition:background .12s,border-color .12s;}
+  .nu-file[data-drag="true"]{border-color:var(--primary);background:var(--primary-lighter);}
+  .nu-file-ico{width:36px;height:36px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .nu-file-n{display:block;font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .nu-file-s{display:block;font-size:12px;line-height:16px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .nu-hint{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:18px;color:var(--n500);}
+  .nu-btn2{height:36px;padding:0 14px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n600);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;box-shadow:0 1px 2px rgba(82,88,102,.06);transition:background .12s,border-color .12s,color .12s;}
+  .nu-btn2:hover{background:var(--n100);border-color:var(--n300);color:var(--n900);}
+  .nu-btn2:disabled{opacity:.5;cursor:default;}
+  .nu-err{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--red-l);color:var(--red-d);animation:nu-fade .15s ease;}
+  .nu-err i{font-size:18px;line-height:20px;color:var(--red);flex:0 0 auto;}
+  .nu-dlg-f{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px 24px 24px;}
+  .nu-bt{height:44px;border-radius:12px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .12s,border-color .12s,color .12s,box-shadow .12s;}
+  .nu-bt-sec{border:1px solid var(--stroke);background:var(--n0);color:var(--n600);font-weight:500;}
+  .nu-bt-sec:hover{background:var(--n100);border-color:var(--n300);}
+  .nu-bt-pri{border:none;background:var(--primary);color:#fff;box-shadow:0 1px 2px rgba(77,66,233,.24);}
+  .nu-bt-pri:hover:not(:disabled){background:var(--primary-dark);}
+  .nu-bt-pri:disabled{background:var(--n200);color:var(--n400);box-shadow:none;cursor:not-allowed;}
+  .nu-bt-pri[data-busy="true"]:disabled{background:var(--primary);color:#fff;opacity:.85;cursor:progress;}
+  .nu-spin{display:inline-block;animation:nu-spin .8s linear infinite;}
+  .nu-x:focus-visible,.nu-btn2:focus-visible,.nu-bt:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
+  .nu-zoom input:focus-visible{outline:2px solid var(--primary-light);outline-offset:2px;border-radius:4px;}
+  .nu-toast{position:fixed;right:28px;bottom:96px;z-index:1000;display:flex;align-items:center;gap:10px;max-width:360px;padding:12px 16px 12px 14px;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.16);font-family:'Inter',sans-serif;font-size:14px;line-height:20px;font-weight:500;color:var(--n900);animation:nu-toast .2s ease;}
+  .nu-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+
+  /* ≤1024px */
+  @media (max-width:1024px){
+    .nu[data-rail="md"] .nu-card{display:none;}
+    .nu[data-rail="md"] .nu-rail{display:flex;}
+    /* кабинет гражданина: меню складывается в строку над страницей — карточка крупнее */
+    .nu[data-cab="citizen"] .nu-ava{width:52px;height:52px;}
+    .nu[data-cab="citizen"] .nu-ini{font-size:18px;}
+    .nu[data-cab="citizen"] .nu-name{font-size:16px;line-height:22px;}
+  }
+  @media (max-width:640px){ .nu[data-sm="hide"]{display:none;} }
+  @media (max-width:520px){
+    .nu-ov{align-items:flex-end;padding:0;}
+    .nu-dlg{max-width:none;max-height:calc(100vh - 24px);border-radius:20px 20px 0 0;}
+    .nu-dlg-h{padding:16px 12px 14px 20px;}
+    .nu-dlg-b{padding:20px;}
+    .nu-dlg-f{padding:12px 20px 20px;}
+    .nu-pv{width:152px;height:152px;}
+    .nu-pv-ini{font-size:48px;}
+    .nu-toast{left:16px;right:16px;bottom:88px;max-width:none;}
+  }
+  @media (hover:none){ .nu-tip,.nu-dz-or{display:none;} }
+  @media (prefers-reduced-motion:reduce){
+    .nu-ov-bg,.nu-dlg,.nu-err,.nu-toast,.nu-pv-busy{animation:none;}
+    .nu-ava[data-flash="true"] .nu-ava-in{animation:none;}
+  }
+</style>
+</helmet>
+<div class="nu" ref="{{ rootRef }}" data-rail="{{ rail }}" data-cab="{{ cab }}" data-sm="{{ sm }}" data-dense="{{ dense }}">
+  <sc-if value="{{ showCard }}" hint-placeholder-val="{{ true }}">
+    <div class="nu-card">
+      <button type="button" class="nu-ava" ref="{{ avaRef }}" onClick="{{ openDlg }}" aria-label="{{ avaTip }}" aria-haspopup="dialog" data-flash="{{ flash }}">
+        <span class="nu-ava-in">
+          <sc-if value="{{ hasPhoto }}" hint-placeholder-val="{{ false }}"><img src="{{ photo }}" alt=""></sc-if>
+          <sc-if value="{{ noPhoto }}" hint-placeholder-val="{{ true }}"><span class="nu-ini" aria-hidden="true" style="{{ iniStyle }}">{{ initials }}</span></sc-if>
+          <span class="nu-ava-ov" aria-hidden="true"></span>
+        </span>
+        <span class="nu-cam" aria-hidden="true"><i class="ri-camera-line"></i></span>
+        <span class="nu-tip" aria-hidden="true">{{ avaTip }}</span>
+      </button>
+      <div class="nu-who">
+        <sc-if value="{{ ready }}" hint-placeholder-val="{{ true }}">
+          <a href="{{ href }}" onClick="{{ onNav }}" class="nu-name" title="Перейти в профиль"><span>{{ fioLast }}</span> <span>{{ fioFirst }}</span> <span>{{ fioMiddle }}</span></a>
+          <sc-if value="{{ hasIin }}" hint-placeholder-val="{{ true }}"><div class="nu-iin">ИИН {{ iin }}</div></sc-if>
+        </sc-if>
+        <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+          <span class="nu-sk" style="width:80%;height:14px;margin-bottom:8px;" aria-hidden="true"></span><span class="nu-sk" style="width:60%;" aria-hidden="true"></span>
+        </sc-if>
+      </div>
+    </div>
+    <a class="nu-rail" href="{{ href }}" onClick="{{ onNav }}" aria-label="{{ railAria }}" title="{{ fioFull }}">
+      <span class="nu-rail-ava" aria-hidden="true" style="{{ iniStyle }}">
+        <sc-if value="{{ hasPhoto }}" hint-placeholder-val="{{ false }}"><img src="{{ photo }}" alt=""></sc-if>
+        <sc-if value="{{ noPhoto }}" hint-placeholder-val="{{ true }}">{{ initials }}</sc-if>
+      </span>
+    </a>
+  </sc-if>
+
+  <!-- Изменение фото профиля -->
+  <sc-if value="{{ dlg }}" hint-placeholder-val="{{ false }}">
+    <div class="nu-ov" onDragOver="{{ onDragOver }}" onDragLeave="{{ onDragLeave }}" onDrop="{{ onDrop }}">
+      <div class="nu-ov-bg" onClick="{{ onBackdrop }}"></div>
+      <div class="nu-dlg" ref="{{ dlgRef }}" role="dialog" aria-modal="true" aria-labelledby="{{ dlgTitleId }}" tabIndex="-1" onKeyDown="{{ onDlgKey }}">
+        <div class="nu-dlg-h">
+          <h2 id="{{ dlgTitleId }}" class="nu-dlg-t">Изменение фото профиля</h2>
+          <button type="button" class="nu-x" onClick="{{ close }}" aria-label="Закрыть"><i class="ri-close-line" style="font-size:22px;"></i></button>
+        </div>
+        <div class="nu-dlg-b">
+          <div class="nu-pv-box">
+            <div class="nu-pv" ref="{{ pvRef }}" data-edit="{{ pvEdit }}" tabIndex="{{ pvTab }}" role="{{ pvRole }}" aria-label="{{ pvAria }}"
+                 onPointerDown="{{ onPvDown }}" onKeyDown="{{ onPvKey }}">
+              <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}"><img src="{{ selSrc }}" alt="" style="{{ selStyle }}" draggable="false"></sc-if>
+              <sc-if value="{{ showCur }}" hint-placeholder-val="{{ false }}"><img class="nu-pv-cur" src="{{ photo }}" alt="Текущее фото профиля" draggable="false"></sc-if>
+              <sc-if value="{{ showDef }}" hint-placeholder-val="{{ true }}"><span class="nu-pv-ini" aria-hidden="true">{{ initials }}</span></sc-if>
+              <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><span class="nu-pv-move" aria-hidden="true"><i class="ri-drag-move-2-line" style="font-size:13px;"></i>Перетащите</span></sc-if>
+              <sc-if value="{{ saving }}" hint-placeholder-val="{{ false }}">
+                <div class="nu-pv-busy" role="progressbar" aria-label="Сохранение фото" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ prog }}">
+                  <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="4"></circle>
+                    <circle cx="32" cy="32" r="27" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="169.65" stroke-dashoffset="{{ ringOff }}" transform="rotate(-90 32 32)" style="transition:stroke-dashoffset .12s linear;"></circle>
+                    <text x="32" y="37" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif" font-size="14" font-weight="600">{{ progTxt }}</text>
+                  </svg>
+                </div>
+              </sc-if>
+            </div>
+            <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}">
+              <div class="nu-zoom">
+                <i class="ri-zoom-out-line" aria-hidden="true"></i>
+                <input type="range" min="1" max="3" step="0.01" value="{{ zoom }}" onChange="{{ onZoom }}" disabled="{{ saving }}" aria-label="Масштаб фото">
+                <i class="ri-zoom-in-line" aria-hidden="true"></i>
+              </div>
+            </sc-if>
+          </div>
+
+          <sc-if value="{{ noSel }}" hint-placeholder-val="{{ true }}">
+            <div class="nu-dz" data-drag="{{ drag }}" data-err="{{ hasErr }}" onClick="{{ onDzClick }}">
+              <span class="nu-dz-ico" aria-hidden="true"><i class="ri-upload-cloud-2-line" style="font-size:22px;"></i></span>
+              <button type="button" class="nu-btn2" ref="{{ pickRef }}" onClick="{{ pick }}"><i class="ri-folder-open-line" style="font-size:16px;color:var(--n400);"></i>Выберите файл</button>
+              <span class="nu-dz-or">{{ dzText }}</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}">
+            <div class="nu-file" data-drag="{{ drag }}">
+              <span class="nu-file-ico" aria-hidden="true"><i class="ri-image-line" style="font-size:18px;"></i></span>
+              <span style="flex:1;min-width:0;">
+                <span class="nu-file-n" title="{{ selName }}">{{ selName }}</span>
+                <span class="nu-file-s">{{ selMeta }}</span>
+              </span>
+              <button type="button" class="nu-btn2" onClick="{{ pick }}" disabled="{{ saving }}"><i class="ri-refresh-line" style="font-size:16px;color:var(--n400);"></i>Заменить</button>
+            </div>
+          </sc-if>
+
+          <div class="nu-hint"><i class="ri-information-line" style="font-size:15px;" aria-hidden="true"></i>JPG, JPEG, PNG · не более 5 МБ</div>
+
+          <sc-if value="{{ hasErr }}" hint-placeholder-val="{{ false }}">
+            <div class="nu-err" role="alert">
+              <i class="ri-error-warning-fill" aria-hidden="true"></i>
+              <div style="min-width:0;">
+                <div style="font-size:14px;line-height:20px;font-weight:600;">{{ errTitle }}</div>
+                <div style="font-size:13px;line-height:18px;margin-top:2px;">{{ errText }}</div>
+              </div>
+            </div>
+          </sc-if>
+          <input ref="{{ fileRef }}" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onChange="{{ onFile }}" tabIndex="-1" aria-hidden="true" style="display:none;">
+        </div>
+        <div class="nu-dlg-f">
+          <button type="button" class="nu-bt nu-bt-sec" onClick="{{ close }}">Отмена</button>
+          <button type="button" class="nu-bt nu-bt-pri" onClick="{{ save }}" disabled="{{ saveOff }}" data-busy="{{ saving }}">
+            <sc-if value="{{ saving }}" hint-placeholder-val="{{ false }}"><i class="ri-loader-4-line nu-spin" style="font-size:18px;" aria-hidden="true"></i></sc-if>{{ saveLbl }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div class="nu-toast" role="status"><i class="ri-checkbox-circle-fill" style="font-size:20px;color:var(--green);flex:0 0 auto;" aria-hidden="true"></i>{{ toast }}</div>
+  </sc-if>
+  <span class="nu-sr" aria-live="polite">{{ live }}</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:272,&quot;height&quot;:96},&quot;cab&quot;:&quot;doc&quot;}">
+// ---------- Кто вошёл ----------
+// Гражданин (демо) — то же в Header и «Профиле гражданина». Длинное ФИО — sessionStorage mp-citizen-fio = long;
+// демо-персоны «Проверки здоровья» — sessionStorage mp-citizen-demo = f52 | m45 | m61 (данные — PERSONAS в HcData). Событие mp-citizen-change
+const CIT = {
+  base: { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', iin:'020116501540' },
+  long: { last:'Нурмухамбетова-Сейтжанова', first:'Аружан-Айгерим', middle:'Мухамедкаримовна', iin:'020116501540' },
+  f52:  { last:'Касымова', first:'Гульнара', middle:'Ерлановна', iin:'740312400512' },
+  m45:  { last:'Нурланов', first:'Ерлан', middle:'Серикович', iin:'810527301236' },
+  m61:  { last:'Абенов', first:'Серик', middle:'Канатович', iin:'650904300817' },
+};
+const readCit = () => { let k = 'base'; try { const d = sessionStorage.getItem('mp-citizen-demo') || ''; if(CIT[d] && d !== 'base' && d !== 'long') k = d; else if(sessionStorage.getItem('mp-citizen-fio') === 'long') k = 'long'; } catch(e){} return CIT[k]; };
+// Кабинеты с одним демо-пользователем: ИИН — как в окне выбора ЭЦП (EcpPicker) и в профилях
+const ONE = {
+  doc:   { last:'Ахметов', first:'Серик', middle:'Кайратович', iin:'850612300218' },      // то же в «Профиле врача» и UserProfile (cab="doc")
+  biz:   { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', iin:'020116501540' },   // заявитель / администратор ТОО «Астана Групп»
+  ncels: { last:'Сейткали', first:'Асель', middle:'Бериковна', iin:'880412450318' },      // эксперт НЦЭЛС
+};
+const HREF = {
+  citizen:'Профиль гражданина.dc.html', doc:'Профиль врача.dc.html', biz:'Профиль пользователя.dc.html',
+  nn:'АРМ ННЦРЗ.dc.html#profile', fk:'АРМ ФК.dc.html#profile', ncels:'#profile', kf:'#profile',
+};
+const CABS = ['citizen', 'doc', 'biz', 'nn', 'fk', 'ncels', 'kf'];
+const splitFio = (fio) => { const p = String(fio || '').trim().split(/\s+/); return { last:p[0] || '', first:p[1] || '', middle:p.slice(2).join(' ') }; };
+// key — ключ хранения фото (у АРМ — свой у каждого сотрудника); null — данные АРМ ещё не загружены
+const whoAmI = (cab, uid) => {
+  if(cab === 'citizen') return { key:'', ...readCit() };
+  if(cab === 'nn' || cab === 'fk'){
+    const A = window.mpArm;
+    if(!A || !A.ready) return null;
+    const id = uid || A.current(cab), u = A.user(id);
+    if(!u) return null;
+    return { key:cab + ':' + id, last:u.last, first:u.first, middle:u.middle, iin:u.iin || '', tone: A.avatar ? A.avatar(id) : null };
+  }
+  if(cab === 'kf'){
+    const G = window.mpGr;
+    if(!G || !G.STAFF) return null;
+    let id = uid || '', iin = '';
+    try { if(!id) id = localStorage.getItem('mp-arm-user-kf') || ''; iin = localStorage.getItem('mp-iin') || ''; } catch(e){}
+    const u = G.STAFF.find(x => x.id === id) || G.STAFF.find(x => x.iin === iin) || G.STAFF[0];
+    return u ? { key:'kf:' + u.id, ...splitFio(u.fio), iin:u.iin || '' } : null;
+  }
+  return { key:cab, ...(ONE[cab] || ONE.biz) };
+};
+
+// ---------- Фото ----------
+const store = (cab) => cab === 'citizen'
+  ? { evt:'mp-avatar-change', scn:'mp-avatar-scn', key:() => 'mp-avatar' }
+  : { evt:'mp-user-photo-change', scn:'mp-user-save-scn', key:(me) => 'mp-user-photo:' + me.key };
+const MAX_MB = 5, MAX_BYTES = MAX_MB * 1024 * 1024;
+const EXTS = ['jpg', 'jpeg', 'png'], TYPES = ['image/jpeg', 'image/png'];
+const PV = 176, OUT = 400, ZMAX = 3, RING = 169.65;   // RING = 2π·27
+const DRAG_END = ['pointerup', 'pointercancel', 'mouseup', 'blur'];
+const ERR = {
+  type: { t:'Неподдерживаемый формат файла', x:'Выберите фото в формате JPG, JPEG или PNG' },
+  size: (mb) => ({ t:`Файл больше ${MAX_MB} МБ`, x:`Размер выбранного файла — ${mb} МБ. Выберите фото меньшего размера` }),
+  broken: { t:'Не удалось открыть файл', x:'Файл повреждён или не является изображением. Выберите другое фото' },
+  upload: { t:'Не удалось загрузить фотографию', x:'Попробуйте сохранить ещё раз немного позже' },
+};
+const fmtMb = (b) => (b / 1048576).toFixed(1).replace('.', ',');
+const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' КБ' : fmtMb(b) + ' МБ';
+let SEQ = 0;
+
+class Component extends DCLogic {
+  rootRef = React.createRef(); avaRef = React.createRef(); dlgRef = React.createRef(); fileRef = React.createRef(); pickRef = React.createRef();
+  // Колесо мыши над предпросмотром — масштаб; слушатель не пассивный, иначе страница прокрутится
+  pvRef = (el) => {
+    if(this._pv === el) return;
+    if(this._pv) this._pv.removeEventListener('wheel', this._onWheel);
+    this._pv = el;
+    if(el) el.addEventListener('wheel', this._onWheel, { passive:false });
+  };
+  _onWheel = (e) => { if(!this.state.sel || this.state.saving) return; e.preventDefault(); this.setZoom(this.state.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); };
+
+  constructor(props){
+    super(props);
+    this._id = 'nu-dlg-t-' + (++SEQ);
+    this.state = { v:0, dlg:false, sel:null, z:1, x:0, y:0, err:null, drag:false, saving:false, prog:0, flash:false, toast:'', live:'' };
+  }
+  cab(){ const c = (this.props || {}).cab; return CABS.indexOf(c) !== -1 ? c : 'biz'; }
+  me(){ return whoAmI(this.cab(), (this.props || {}).uid || ''); }
+  readPhoto(me){ if(!me) return ''; try { return localStorage.getItem(store(this.cab()).key(me)) || ''; } catch(e){ return ''; } }
+
+  componentDidMount(){
+    // Кто вошёл и его фото: данные АРМ приходят асинхронно, фото меняется в профиле, в другом меню или вкладке
+    this._re = () => this.setState({ v:this.state.v + 1 });
+    this._evts = ['mp-arm-ready', 'mp-arm-change', 'mp-gr-ready', 'mp-gr-change', 'mp-citizen-change', 'mp-avatar-change', 'mp-user-photo-change'];
+    this._evts.forEach(n => window.addEventListener(n, this._re));
+    this._st = (e) => { const k = e.key || ''; if(k === 'mp-avatar' || k.indexOf('mp-user-photo:') === 0 || k === 'mp-arm-user-kf') this._re(); };
+    window.addEventListener('storage', this._st);
+    this._t1 = setTimeout(this._re, 400); this._t2 = setTimeout(this._re, 1500);
+    // Гражданин: окно фото открывается и со страницы профиля
+    if(this.cab() === 'citizen'){
+      this._edit = () => { if(!this.state.dlg){ this._ret = document.activeElement; this.open(); } };
+      window.addEventListener('mp-avatar-edit', this._edit);
+    }
+  }
+  componentWillUnmount(){
+    this._evts.forEach(n => window.removeEventListener(n, this._re));
+    window.removeEventListener('storage', this._st);
+    if(this._edit) window.removeEventListener('mp-avatar-edit', this._edit);
+    clearTimeout(this._t1); clearTimeout(this._t2);
+    clearInterval(this._timer); clearTimeout(this._toastT); clearTimeout(this._flashT);
+    this.dragEnd(); this.unlock();
+  }
+
+  // ---------- Окно ----------
+  // Меню кабинета «липкое» (свой контекст наложения) — на время окна поднимаем его над шапкой страницы.
+  // Панель меню со скрытым переполнением (выдвижное меню бизнеса, свёртываемые меню АРМ) обрезала бы затемнение —
+  // на время окна переполнение открываем
+  lock(){
+    this._raised = [];
+    let el = this.rootRef.current && this.rootRef.current.parentElement;
+    while(el && el !== document.body){
+      const cs = getComputedStyle(el);
+      if(cs.position === 'sticky' || cs.position === 'fixed' || (cs.position !== 'static' && cs.zIndex !== 'auto')){ this._raised.push([el, 'zIndex', el.style.zIndex]); el.style.zIndex = '1000'; }
+      if(cs.overflowX === 'hidden' || cs.overflowY === 'hidden'){ this._raised.push([el, 'overflow', el.style.overflow]); el.style.overflow = 'visible'; }
+      el = el.parentElement;
+    }
+    const sb = window.innerWidth - document.documentElement.clientWidth;
+    this._bodyCss = [document.body.style.overflow, document.body.style.paddingRight];
+    document.body.style.overflow = 'hidden';
+    if(sb > 0) document.body.style.paddingRight = sb + 'px';
+    // признак открытого окна: страницы кабинетов по нему не обрабатывают Esc и свои горячие клавиши
+    if(!document.body.hasAttribute('data-mp-modal')){ document.body.setAttribute('data-mp-modal', 'nu'); this._modal = true; }
+  }
+  unlock(){
+    (this._raised || []).forEach(([el, prop, v]) => { el.style[prop] = v || ''; });
+    this._raised = null;
+    if(this._bodyCss){ [document.body.style.overflow, document.body.style.paddingRight] = this._bodyCss; this._bodyCss = null; }
+    if(this._modal){ document.body.removeAttribute('data-mp-modal'); this._modal = false; }
+  }
+  open(){
+    this.lock();
+    this.setState({ dlg:true, sel:null, err:null, drag:false, saving:false, prog:0, z:1, x:0, y:0, live:'' }, () => {
+      setTimeout(() => { const b = this.pickRef.current || this.dlgRef.current; if(b) b.focus(); }, 30);
+    });
+  }
+  // Отмена / закрытие: ранее установленное фото не меняется, незавершённое сохранение прерывается
+  close(){
+    clearInterval(this._timer);
+    this.dragEnd(); this.dropSel(); this.unlock();
+    this.setState({ dlg:false, sel:null, err:null, saving:false, prog:0, drag:false });
+    const ret = (this._ret && document.body.contains(this._ret)) ? this._ret : this.avaRef.current;
+    this._ret = null;
+    setTimeout(() => { if(ret && ret.focus) ret.focus(); }, 0);
+  }
+  dropSel(){ if(this.state.sel) try { URL.revokeObjectURL(this.state.sel.src); } catch(e){} }
+  pick(){ if(!this.state.saving && this.fileRef.current) this.fileRef.current.click(); }
+
+  // ---------- Файл ----------
+  take(file){
+    if(!file || this.state.saving) return;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if(EXTS.indexOf(ext) === -1 || (file.type && TYPES.indexOf(file.type) === -1)) return this.fail(ERR.type);
+    if(file.size > MAX_BYTES) return this.fail(ERR.size(fmtMb(file.size)));
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      this.dropSel();
+      this._img = img;
+      this.setState({ sel:{ src, w:img.naturalWidth, h:img.naturalHeight, name:file.name, size:file.size }, z:1, x:0, y:0, err:null,
+        live:'Фото выбрано. Перетащите его, чтобы выбрать область, и нажмите «Сохранить»' });
+    };
+    img.onerror = () => { try { URL.revokeObjectURL(src); } catch(e){} this.fail(ERR.broken); };
+    img.src = src;
+  }
+  // Ошибка не сбрасывает ранее выбранное корректное фото
+  fail(e){ this.setState({ err:e, drag:false }); }
+
+  // ---------- Кадрирование: фото вписывается в круг без искажения и сдвигается / масштабируется в его пределах ----------
+  geom(s){
+    const st = s || this.state, sel = st.sel;
+    const base = PV / Math.min(sel.w, sel.h);
+    const W = sel.w * base * st.z, H = sel.h * base * st.z;
+    return { W, H, mx:(W - PV) / 2, my:(H - PV) / 2 };
+  }
+  clampXY(x, y, z){ const g = this.geom({ ...this.state, z }); return { x:Math.max(-g.mx, Math.min(g.mx, x)), y:Math.max(-g.my, Math.min(g.my, y)) }; }
+  setZoom(z){ const s = this.state, nz = Math.max(1, Math.min(ZMAX, z)), k = nz / s.z; this.setState({ z:nz, ...this.clampXY(s.x * k, s.y * k, nz) }); }
+  move(dx, dy){ const s = this.state; this.setState(this.clampXY(s.x + dx, s.y + dy, s.z)); }
+  dragStart(e){
+    this.dragEnd();
+    const d = { px:e.clientX, py:e.clientY, x:this.state.x, y:this.state.y };
+    this._dragMove = (ev) => { if(!(ev.buttons & 1)) return this.dragEnd(); this.setState(this.clampXY(d.x + ev.clientX - d.px, d.y + ev.clientY - d.py, this.state.z)); };
+    window.addEventListener('pointermove', this._dragMove);
+    DRAG_END.forEach(t => window.addEventListener(t, this.dragEnd, true));
+    this._dragT = setTimeout(() => { if(this._dragMove) window.addEventListener('pointerdown', this.dragEnd, true); }, 0);
+  }
+  dragEnd = () => {
+    clearTimeout(this._dragT);
+    if(!this._dragMove) return;
+    window.removeEventListener('pointermove', this._dragMove);
+    DRAG_END.concat('pointerdown').forEach(t => window.removeEventListener(t, this.dragEnd, true));
+    this._dragMove = null;
+  };
+
+  // ---------- Сохранение ----------
+  save(){
+    const s = this.state;
+    if(!s.sel || s.saving) return;
+    let scn = 'ok'; try { scn = sessionStorage.getItem(store(this.cab()).scn) || 'ok'; } catch(e){}
+    this.setState({ saving:true, prog:0, err:null, live:'Сохранение фото' });
+    clearInterval(this._timer);
+    this._timer = setInterval(() => {
+      const p = Math.min(100, this.state.prog + 7 + Math.round(Math.random() * 6));
+      if(scn === 'fail' && p >= 62){ clearInterval(this._timer); return this.setState({ saving:false, prog:0, err:ERR.upload, live:ERR.upload.t }); }
+      if(p < 100) return this.setState({ prog:p });
+      clearInterval(this._timer);
+      this.setState({ prog:100 }, () => setTimeout(() => this.commit(), 180));
+    }, 90);
+  }
+  commit(){
+    const s = this.state, g = this.geom(), k = OUT / PV, me = this.me(), st = store(this.cab());
+    let url = '';
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = OUT;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, OUT, OUT);
+      ctx.drawImage(this._img, ((PV - g.W) / 2 + s.x) * k, ((PV - g.H) / 2 + s.y) * k, g.W * k, g.H * k);
+      url = c.toDataURL('image/jpeg', 0.9);
+      localStorage.setItem(st.key(me), url);
+    } catch(e){ url = ''; }
+    if(!url) return this.setState({ saving:false, prog:0, err:ERR.upload, live:ERR.upload.t });
+    this.close();
+    try { window.dispatchEvent(new CustomEvent(st.evt)); } catch(e){}
+    clearTimeout(this._toastT); clearTimeout(this._flashT);
+    this.setState({ flash:true, toast:'Фото профиля обновлено', live:'Фото профиля обновлено' });
+    this._flashT = setTimeout(() => this.setState({ flash:false }), 1700);
+    this._toastT = setTimeout(() => this.setState({ toast:'' }), 3500);
+  }
+
+  // Tab не выходит за пределы окна
+  trap(e){
+    const d = this.dlgRef.current; if(!d) return;
+    const f = [...d.querySelectorAll('button:not([disabled]),input:not([disabled]):not([type="file"]),[tabindex="0"]')].filter(x => x.offsetParent !== null);
+    if(!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length - 1].focus(); }
+    else if(!e.shiftKey && i === f.length - 1){ e.preventDefault(); f[0].focus(); }
+  }
+
+  renderVals(){
+    const p = this.props || {}, s = this.state, cab = this.cab();
+    const me = this.me(), photo = this.readPhoto(me);
+    const fio = me ? [me.last, me.first, me.middle].filter(Boolean).join(' ') : '';
+    const initials = me ? ((me.last[0] || '') + (me.first[0] || '')).toUpperCase() : '';
+    const rail = p.rail === '1' || p.rail === 'md' ? p.rail : '0';
+    const sel = s.sel;
+    let selStyle = '';
+    if(sel){ const g = this.geom(); selStyle = `position:absolute;max-width:none;width:${g.W}px;height:${g.H}px;left:${(PV - g.W) / 2 + s.x}px;top:${(PV - g.H) / 2 + s.y}px;`; }
+    const canEdit = !!sel && !s.saving;
+    return {
+      rootRef: this.rootRef, avaRef: this.avaRef,
+      cab, rail, sm: p.sm === 'hide' ? 'hide' : '', dense: String(cab !== 'citizen'),
+      showCard: p.hide !== '1',
+      href: p.href || HREF[cab],
+      ready: !!me, loading: !me, hasIin: !!(me && me.iin), iin: me ? me.iin : '',
+      fioLast: me ? me.last : '', fioFirst: me ? me.first : '', fioMiddle: me ? me.middle : '', fioFull: fio,
+      railAria: 'Перейти в профиль: ' + fio,
+      // кабинет врача: из открытого ЭПЗ с активной сессией доступа уходим только после подтверждения (его показывает DoctorNav)
+      onNav: (e) => {
+        if(cab !== 'doc') return;
+        let patient = ''; try { patient = typeof window.mpDocGuard === 'function' ? (window.mpDocGuard() || '') : ''; } catch(err){}
+        if(!patient) return;
+        e.preventDefault();
+        try { window.dispatchEvent(new CustomEvent('mp-doc-leave-request', { detail: p.href || HREF.doc })); } catch(err){}
+      },
+      initials, photo,
+      iniStyle: (() => { const t = (me && me.tone) || (p.tone ? String(p.tone).split(',') : null); return t && t[0] && t[1] ? `background:${t[0]};color:${t[1]};` : ''; })(), hasPhoto: !!photo, noPhoto: !photo,
+      avaTip: photo ? 'Изменить фото' : 'Загрузить фото',
+      flash: s.flash ? 'true' : 'false',
+      openDlg: () => { if(me) this.open(); },
+
+      dlg: s.dlg, dlgRef: this.dlgRef, fileRef: this.fileRef, pickRef: this.pickRef, pvRef: this.pvRef, dlgTitleId: this._id,
+      close: () => this.close(),
+      onBackdrop: () => { if(!s.sel) this.close(); },   // выбранное, но не сохранённое фото случайным кликом мимо окна не теряем
+      onDlgKey: (e) => {
+        if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); this.close(); }
+        else if(e.key === 'Tab') this.trap(e);
+      },
+      pick: (e) => { if(e) e.stopPropagation(); this.pick(); },
+      onDzClick: () => this.pick(),
+      onFile: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; this.take(f); },
+      onDragOver: (e) => { e.preventDefault(); if(!s.saving && !s.drag) this.setState({ drag:true }); },
+      onDragLeave: (e) => { if(!e.relatedTarget || !e.currentTarget.contains(e.relatedTarget)) this.setState({ drag:false }); },
+      onDrop: (e) => { e.preventDefault(); this.setState({ drag:false }); this.take(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); },
+      drag: s.drag ? 'true' : 'false',
+      dzText: s.drag ? 'Отпустите файл, чтобы загрузить' : 'или перетащите фото сюда',
+
+      hasSel: !!sel, noSel: !sel, selSrc: sel ? sel.src : '', selStyle,
+      selName: sel ? sel.name : '', selMeta: sel ? `${fmtSize(sel.size)} · ${sel.w} × ${sel.h}` : '',
+      showCur: !sel && !!photo, showDef: !sel && !photo,
+      canEdit, pvEdit: canEdit ? 'true' : 'false', pvTab: canEdit ? '0' : '-1', pvRole: canEdit ? 'application' : 'img',
+      pvAria: canEdit ? 'Область фото: перетащите или используйте стрелки, «+» и «−» — масштаб' : (photo ? 'Текущее фото профиля' : 'Фото не загружено'),
+      onPvDown: (e) => { if(canEdit && e.button === 0){ e.preventDefault(); this.dragStart(e); } },
+      onPvKey: (e) => {
+        if(!canEdit) return;
+        const st = e.shiftKey ? 24 : 6;
+        const m = { ArrowLeft:[-st, 0], ArrowRight:[st, 0], ArrowUp:[0, -st], ArrowDown:[0, st] }[e.key];
+        if(m){ e.preventDefault(); this.move(m[0], m[1]); }
+        else if(e.key === '+' || e.key === '='){ e.preventDefault(); this.setZoom(s.z + .1); }
+        else if(e.key === '-' || e.key === '_'){ e.preventDefault(); this.setZoom(s.z - .1); }
+      },
+      zoom: s.z, onZoom: (e) => this.setZoom(parseFloat(e.target.value) || 1),
+
+      saving: s.saving, prog: s.prog, progTxt: s.prog + '%', ringOff: RING * (1 - s.prog / 100),
+      saveOff: !sel || s.saving, saveLbl: s.saving ? 'Сохранение…' : 'Сохранить',
+      save: () => this.save(),
+      hasErr: !!s.err, errTitle: s.err ? s.err.t : '', errText: s.err ? s.err.x : '',
+      hasToast: !!s.toast, toast: s.toast, live: s.live,
+    };
+  }
+}
+</script>
+</body>
+</html>
