@@ -197,7 +197,7 @@ const GROUPS = [
   { title: 'Компоненты', desc: 'Общие блоки и витрины компонентов дизайн-системы', icon: 'ri-shapes-line', pages: [
     'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'TileGrid', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'XlsxKit', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'HcData', 'ChildEpzData', 'AttachData', 'CitizenBell',
     'HomeData', 'PortalHeader', 'PortalFooter', 'SearchBox', 'AiPanel', 'HomeFaq', 'HomeNews', 'Splash', 'ThemeKit', 'HomeArt', 'HomeBanners', 'HomeAssist',
-    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'NpaBase', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile' ] },
+    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'NpaBase', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile', 'NavUser' ] },
 ];
 
 // «Что нового» на стартовой странице выгрузки — обновлять при каждой сборке для коллег
