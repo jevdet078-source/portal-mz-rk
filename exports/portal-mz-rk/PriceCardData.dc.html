@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="runtime/inter.css">
+<link rel="stylesheet" href="runtime/remixicon.css">
+<script src="runtime/react.production.min.js"></script>
+<script src="runtime/react-dom.production.min.js"></script>
+<script src="runtime/files.js"></script>
+<script src="runtime/support.js"></script>
+</head>
+<body>
+<!--
+  PriceCardData — вкладка «Данные заявки» карточки заявки на регистрацию / изменение цены ЛС и МИ в АРМ НЦЭЛС
+  (15.12.2026, docs/tz/2026-12-15-ncels-card-variants.md). Боль экспертов после UX-опросов: длинная лента полей,
+  таблица 21 статьи затрат по 80 px на строку, таблица контрактов с заголовками-простынями — долго скроллить.
+  Только для АРМ НЦЭЛС: общий шаблон AppCard (part="data") остальных карточек не меняется.
+
+  Варианты показа (выбор — панель «Прототип» страницы, localStorage['mp-nc-dv'], событие 'mp-nc-dv-change';
+  демо-ссылки АРМ НЦЭЛС.dc.html#var-now | #var-a | #var-b | #var-c | #var-d):
+    now — «Сейчас»: как на стенде (аккордеоны, поля серыми плашками, полные заголовки таблиц) — для сравнения;
+    a   — «Оглавление»: слева закреплённый список разделов с главным значением раздела, справа один раздел,
+          плотные пары «подпись — значение»; ↑ ↓ в оглавлении, J / K на странице, «Следующий раздел»;
+    b   — «Сводка»: первым экраном — то, что сверяет эксперт (ЛС, цена, итого затрат и сверка, контракты,
+          документы), разделы ниже свёрнуты, в заголовке — главное, открыт один раздел за раз;
+    c   — «Лента»: всё на одной странице, но плотно; закреплённая строка разделов с подсветкой текущего,
+          «Свернуть все»; нулевые статьи затрат свёрнуты, «Итого» и сверка — сразу под статьями;
+    d   — «С документом»: та же плотная лента слева, справа закреплённый просмотр документа заявки — эксперт
+          сверяет цифры с договором и платёжным ордером, не скачивая файлы.
+
+  Модель — window.mpPrice (собирает страница), событие window 'mp-price':
+    { id, secs:[{ id, title, brief, facts:[строки], groups:[G] }], summary:[{ label, value, sub, check:{ ok, text } }],
+      docs:[{ id, title, name, size, ext }], onDl(name), onView(name) }
+    G: { kind:'kv', head, rows:[{ label, value, w: ''|'2'|'full', doc:[id…], empty }] }
+       { kind:'table', head, cols:[{ key, label, full, r, c, file }], rows:[{ key: значение | true }] }
+       { kind:'costs', head, items:[{ n, label, v }], total, price, priceLabel }
+  Отступ закреплённых элементов — CSS-переменная --nc-dtop (низ закреплённых «Назначено на» + вкладок), её ставит страница.
+-->
+<x-dc>
+<helmet>
+<style>
+  .pcd{--pcd-top:var(--nc-dtop, 228px);font-family:'Inter',sans-serif;color:#0A0D14;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:12px;min-width:0;}
+  .pcd *{box-sizing:border-box;}
+  .pcd-tnum{font-variant-numeric:tabular-nums;}
+  .pcd-ib{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:#525866;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;font-size:18px;transition:background .15s,color .15s;}
+  .pcd-ib:hover{background:#F6F8FA;color:#0A0D14;}
+  .pcd-ib:disabled{color:#CDD0D5;background:transparent;cursor:default;}
+  .pcd-btn{height:36px;padding:0 12px;border:1px solid #E2E4E9;border-radius:10px;background:#fff;font-family:inherit;font-size:13px;line-height:18px;font-weight:500;color:#31353F;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(10,13,20,.03);transition:background .15s,border-color .15s,color .15s;}
+  .pcd-btn:hover{background:#FBFCFD;border-color:#CDD0D5;color:#0A0D14;}
+  .pcd-btn i{font-size:18px;}
+  .pcd-lnk{display:inline-flex;align-items:center;gap:4px;padding:0;border:none;background:none;font-family:inherit;font-size:13px;line-height:18px;font-weight:500;color:#4D42E9;cursor:pointer;border-radius:4px;}
+  .pcd-lnk:hover{color:#362DA6;text-decoration:underline;text-underline-offset:3px;}
+  .pcd-lnk i{font-size:16px;}
+  .pcd-ib:focus-visible,.pcd-btn:focus-visible,.pcd-lnk:focus-visible,.pcd-sh:focus-visible,.pcd-ti:focus-visible,.pcd-chip:focus-visible,.pcd-dchip:focus-visible,.pcd-fchip button:focus-visible,.pcd-vsel:focus-visible,.pcd-vopt:focus-visible,.pcd-tip:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #C6D0FF;}
+  .pcd-tip{cursor:help;border-radius:4px;text-decoration:underline dotted #CDD0D5;text-decoration-thickness:1px;text-underline-offset:3px;}
+
+  /* ── раздел ── */
+  .pcd-sec{background:#fff;border:1px solid #E2E4E9;border-radius:16px;min-width:0;scroll-margin-top:calc(var(--pcd-top) + 8px);}
+  .pcd-sh{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 20px;border:none;border-radius:15px;background:#fff;font-family:inherit;text-align:left;cursor:pointer;transition:background .15s;}
+  .pcd-sh:hover{background:#FBFCFD;}
+  .pcd-sh[aria-expanded="true"]{border-radius:15px 15px 0 0;}
+  .pcd-st{margin:0;font-size:16px;line-height:24px;font-weight:600;letter-spacing:-.011em;color:#0A0D14;white-space:nowrap;}
+  .pcd-facts{flex:1 1 auto;min-width:0;font-size:13px;line-height:18px;color:#525866;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pcd-chev{font-size:20px;color:#525866;transition:transform .18s;flex:0 0 auto;}
+  .pcd-sh[aria-expanded="true"] .pcd-chev{transform:rotate(180deg);}
+  .pcd-sb{padding:4px 20px 20px;display:flex;flex-direction:column;gap:14px;min-width:0;}
+  .pcd-sp{display:flex;align-items:center;gap:8px;padding:14px 20px 12px;}
+  .pcd-gh{margin:0;font-size:14px;line-height:20px;font-weight:600;color:#0A0D14;}
+  .pcd-blk{display:flex;flex-direction:column;gap:8px;min-width:0;}
+
+  /* ── пары «подпись — значение». Широкая область (от 900 px): подпись слева, значение справа, как свойства задачи
+        в Linear / Jira — строка 33 px вместо 55 px. Узкая область: подпись над значением, 2–3 колонки ── */
+  .pcd-kv{border:1px solid #E2E4E9;border-radius:12px;overflow:hidden;container-type:inline-size;background:#fff;}
+  .pcd-kv-h{padding:6px 12px;background:#FBFCFD;border-bottom:1px solid #E2E4E9;font-size:13px;line-height:18px;font-weight:600;color:#0A0D14;}
+  .pcd-kv-g{margin:0 -1px -1px 0;display:grid;grid-template-columns:minmax(0,1fr);}
+  .pcd-c{margin:0;display:flex;flex-direction:column;gap:1px;padding:7px 12px 8px;border-right:1px solid #E2E4E9;border-bottom:1px solid #E2E4E9;min-width:0;}
+  .pcd-c dt{font-size:12px;line-height:16px;font-weight:400;color:#525866;min-width:0;overflow-wrap:break-word;}
+  .pcd-c dd{margin:0;font-size:14px;line-height:20px;font-weight:500;color:#0A0D14;white-space:pre-wrap;overflow-wrap:break-word;min-width:0;}
+  .pcd-c dd.pcd-empty{color:#525866;font-weight:400;}
+  @container (min-width:480px){ .pcd-kv-g{grid-template-columns:repeat(2,minmax(0,1fr));} .pcd-w2,.pcd-wf{grid-column:1 / -1;} }
+  @container (min-width:680px){ .pcd-kv-g{grid-template-columns:repeat(3,minmax(0,1fr));} .pcd-w2{grid-column:span 2;} }
+  @container (min-width:900px){
+    .pcd-kv-g{--pcd-lw:18cqw;grid-template-columns:repeat(2,minmax(0,1fr));} .pcd-w2{grid-column:1 / -1;}
+    .pcd:not(.pcd-loose) .pcd-c{display:grid;grid-template-columns:var(--pcd-lw) minmax(0,1fr);align-items:baseline;column-gap:12px;padding:6px 12px;}
+    .pcd:not(.pcd-loose) .pcd-c dt{font-size:13px;line-height:20px;}
+    .pcd:not(.pcd-loose) .pcd-c dd.pcd-fdd{align-self:center;}
+  }
+  @container (min-width:1300px){ .pcd-kv-g{--pcd-lw:13cqw;grid-template-columns:repeat(3,minmax(0,1fr));} .pcd-w2{grid-column:span 2;} }
+  @container (min-width:1720px){ .pcd-kv-g{--pcd-lw:10cqw;grid-template-columns:repeat(4,minmax(0,1fr));} }
+  @container (min-width:2150px){ .pcd-kv-g{--pcd-lw:8cqw;grid-template-columns:repeat(5,minmax(0,1fr));} }
+  /* файл в ячейке */
+  .pcd-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px;}
+  .pcd-fchip{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:3px 3px 3px 6px;border:1px solid #E2E4E9;border-radius:10px;background:#fff;font-size:13px;line-height:18px;font-weight:500;transition:border-color .15s,background .15s;}
+  .pcd-fchip[data-on="true"]{border-color:#4D42E9;background:#EEF2FF;}
+  .pcd-fchip button{width:26px;height:26px;padding:0;border:none;border-radius:7px;background:transparent;color:#525866;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;flex:0 0 auto;transition:background .15s,color .15s;}
+  .pcd-fchip button:hover{background:#F6F8FA;color:#0A0D14;}
+  .pcd-fname{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
+  .pcd:not(.pcd-loose) .pcd-kv .pcd-fname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  @container (max-width:479px){ .pcd-kv .pcd-fsize{display:none;} }
+  .pcd-fsize{font-weight:400;color:#525866;white-space:nowrap;}
+
+  /* ── таблица (контракты, поставки) ── */
+  .pcd-tw{border:1px solid #E2E4E9;border-radius:12px;overflow-x:auto;overflow-y:hidden;container-type:inline-size;background:#fff;}
+  .pcd-tbl{width:100%;border-collapse:collapse;font-size:13px;line-height:18px;}
+  .pcd-tbl th{padding:8px 12px;text-align:left;font-size:12px;line-height:16px;font-weight:500;color:#525866;background:#FBFCFD;border-bottom:1px solid #E2E4E9;white-space:nowrap;vertical-align:bottom;}
+  .pcd-tbl td{padding:8px 12px;border-bottom:1px solid #E2E4E9;color:#0A0D14;vertical-align:middle;overflow-wrap:anywhere;}
+  .pcd-tbl tbody tr:last-child td{border-bottom:none;}
+  .pcd-tbl tbody tr:hover td{background:#FBFCFD;}
+  .pcd-tbl .pcd-r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .pcd-tbl .pcd-cc{text-align:center;}
+  .pcd-tbl .pcd-nw{white-space:nowrap;}
+  .pcd-yes{display:inline-flex;align-items:center;gap:4px;color:#176448;font-weight:500;}
+  .pcd-yes i{font-size:16px;color:#38C793;}
+  .pcd-mute{color:#868C98;}
+  .pcd-tbl .pcd-tf .pcd-fchip{max-width:100%;min-width:0;}
+  .pcd-tbl .pcd-tf .pcd-fname{font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:132px;}
+  @container (min-width:1100px){ .pcd-tbl .pcd-tf .pcd-fname{max-width:200px;} }
+  @container (min-width:1500px){ .pcd-tbl .pcd-tf .pcd-fname{max-width:280px;} }
+  .pcd-url{display:inline-flex;align-items:center;gap:4px;color:#4D42E9;font-weight:500;text-decoration:none;white-space:nowrap;border-radius:4px;}
+  .pcd-url:hover{color:#362DA6;text-decoration:underline;}
+  .pcd-url:focus-visible{outline:2px solid #4D42E9;outline-offset:2px;}
+  .pcd-url i{font-size:14px;}
+  @container (min-width:641px) and (max-width:1499px){ .pcd-tbl-mf .pcd-tf .pcd-fname{display:none;} .pcd-tbl-mf .pcd-tf .pcd-fchip{gap:4px;} }
+  /* узкая область: каждая строка — компактная карточка, пары «подпись — значение» в две колонки, пустые не показываются */
+  @container (max-width:640px){
+    .pcd-tbl thead{display:none;}
+    .pcd-tbl,.pcd-tbl tbody{display:block;}
+    .pcd-tbl tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;padding:8px 12px;border-bottom:1px solid #E2E4E9;}
+    .pcd-tbl tbody tr:last-child{border-bottom:none;}
+    .pcd-tbl td{display:flex;align-items:baseline;gap:8px;min-width:0;padding:3px 0;border:none;text-align:left !important;white-space:normal;}
+    .pcd-tbl td::before{content:attr(data-label);flex:0 0 96px;font-size:12px;line-height:16px;color:#525866;}
+    .pcd-tbl td.pcd-e{display:none;}
+    .pcd-tbl td.pcd-tf{grid-column:1 / -1;align-items:center;}
+    .pcd-tbl td.pcd-tf .pcd-fchip{flex:0 1 auto;}
+    .pcd-tbl .pcd-tf .pcd-fname{min-width:40px;max-width:none;}
+    .pcd-tbl td.pcd-tf::before{display:none;}
+    .pcd-tbl tbody tr:hover td{background:transparent;}
+  }
+  @container (max-width:420px){ .pcd-tbl tr{grid-template-columns:minmax(0,1fr);} }
+
+  /* ── 21 статья затрат: «Итого» и сверка с ценой — первой строкой; статьи в две колонки, нулевые свёрнуты ── */
+  .pcd-tot.pcd-tot-t{border-top:none;border-bottom:1px solid #E2E4E9;}
+  .pcd-costs{border:1px solid #E2E4E9;border-radius:12px;overflow:hidden;container-type:inline-size;background:#fff;}
+  .pcd-ch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 14px;background:#FBFCFD;border-bottom:1px solid #E2E4E9;font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  .pcd-cl{list-style:none;margin:0;padding:4px 14px;display:grid;grid-template-columns:minmax(0,1fr);column-gap:32px;}
+  @container (min-width:680px){ .pcd-cl{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(var(--pcd-rows),auto);} }
+  .pcd-ci{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid #F6F8FA;font-size:13px;line-height:18px;min-width:0;}
+  .pcd-ci-n{color:#525866;font-variant-numeric:tabular-nums;text-align:right;}
+  .pcd-ci-l{color:#0A0D14;min-width:0;}
+  .pcd-ci-v{font-weight:500;color:#0A0D14;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;}
+  .pcd-ci.pcd-zero .pcd-ci-l,.pcd-ci.pcd-zero .pcd-ci-v{color:#525866;font-weight:400;}
+  .pcd-cmore{display:flex;padding:2px 14px 10px;}
+  .pcd-tot{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;padding:10px 14px;border-top:1px solid #E2E4E9;background:#FBFCFD;}
+  .pcd-tot-l{font-size:14px;line-height:20px;font-weight:500;color:#0A0D14;}
+  .pcd-tot-v{font-size:16px;line-height:24px;font-weight:600;color:#0A0D14;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .pcd-ok,.pcd-bad{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:2px 10px 2px 8px;border-radius:999px;font-size:13px;line-height:18px;font-weight:500;}
+  .pcd-ok{background:#EFFAF6;color:#176448;} .pcd-ok i{color:#38C793;font-size:16px;}
+  .pcd-bad{background:#FDEDF0;color:#710E21;} .pcd-bad i{color:#DF1C41;font-size:16px;}
+
+  /* ── «Сейчас»: как на стенде — поля серыми плашками в две колонки, полные заголовки таблиц, строки по 80 px ── */
+  .pcd-loose .pcd-sb{gap:24px;padding:4px 24px 24px;}
+  .pcd-loose .pcd-kv{border:none;border-radius:0;overflow:visible;}
+  .pcd-loose .pcd-kv-h{padding:16px 0 4px;background:none;border:none;border-top:1px solid #E2E4E9;font-size:15px;line-height:22px;}
+  .pcd-loose .pcd-kv-g{margin:0;gap:16px 20px;}
+  .pcd-loose .pcd-c{display:flex;flex-direction:column;padding:0;border:none;gap:8px;}
+  .pcd-loose .pcd-c dt{font-size:14px;line-height:20px;color:#31353F;}
+  .pcd-loose .pcd-c dd{min-height:48px;padding:14px 16px;border-radius:10px;background:#F6F8FA;font-weight:400;}
+  .pcd-loose .pcd-c dd.pcd-fdd{min-height:0;padding:0;background:none;}
+  @container (min-width:480px){ .pcd-loose .pcd-kv-g{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @container (min-width:760px){ .pcd-loose .pcd-kv-g{grid-template-columns:repeat(2,minmax(0,1fr));} .pcd-loose .pcd-w2{grid-column:auto;} }
+  .pcd-loose .pcd-fchip{width:100%;max-width:560px;min-height:72px;padding:12px 12px 12px 14px;border-radius:12px;font-size:15px;line-height:22px;}
+  .pcd-loose .pcd-tw,.pcd-loose .pcd-costs{border:none;border-radius:0;}
+  .pcd-loose .pcd-tbl th{padding:14px 16px;font-size:15px;line-height:24px;font-weight:400;white-space:normal;background:#F6F8FA;border:none;vertical-align:middle;}
+  .pcd-loose .pcd-tbl td{padding:28px 16px;font-size:15px;border:none;}
+  .pcd-loose .pcd-ch{padding:14px 16px;font-size:15px;line-height:24px;font-weight:400;background:#F6F8FA;border:none;border-radius:10px;}
+  .pcd-loose .pcd-cl{display:flex;flex-direction:column;padding:12px 0 0;}
+  .pcd-loose .pcd-ci{grid-template-columns:52px minmax(0,1fr) 330px;gap:16px;align-items:center;min-height:80px;padding:0 16px;border:none;font-size:15px;line-height:22px;}
+  .pcd-loose .pcd-ci-n{text-align:left;color:#525866;}
+  .pcd-loose .pcd-ci-v{text-align:left;font-weight:400;padding:14px 16px;border-radius:10px;background:#F6F8FA;color:#0A0D14 !important;}
+  .pcd-loose .pcd-ci.pcd-zero .pcd-ci-l{color:#0A0D14;}
+  .pcd-loose .pcd-tot{border:none;background:none;padding:20px 16px 20px 84px;}
+  .pcd-loose .pcd-tot-v{margin-left:auto;font-weight:500;}
+  .pcd-info{display:flex;align-items:center;gap:10px;padding:16px 20px;border-radius:12px;background:#EEF2FF;font-size:15px;line-height:22px;color:#0A0D14;}
+  .pcd-info i{font-size:20px;color:#4D42E9;}
+
+  /* ── A. Оглавление + один раздел ── */
+  .pcd-a{display:grid;grid-template-columns:244px minmax(0,1fr);gap:16px;align-items:start;}
+  .pcd-toc{position:sticky;top:var(--pcd-top);display:flex;flex-direction:column;gap:2px;padding:6px;background:#fff;border:1px solid #E2E4E9;border-radius:16px;}
+  .pcd-ti{width:100%;display:grid;grid-template-columns:24px minmax(0,1fr);gap:2px 10px;align-items:center;padding:9px 10px;border:none;border-radius:10px;background:transparent;font-family:inherit;text-align:left;cursor:pointer;transition:background .15s;}
+  .pcd-ti:hover{background:#F6F8FA;}
+  .pcd-ti-n{grid-row:1 / span 2;align-self:start;margin-top:1px;width:24px;height:24px;border-radius:50%;border:1px solid #CDD0D5;background:#fff;color:#525866;font-size:12px;line-height:22px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;}
+  .pcd-ti-t{font-size:14px;line-height:20px;font-weight:500;color:#31353F;}
+  .pcd-ti-b{font-size:12px;line-height:16px;color:#525866;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+  .pcd-ti-b i{font-size:13px;vertical-align:-2px;margin-right:2px;}
+  .pcd-ti[aria-current="true"],.pcd-ti[aria-current="true"]:hover{background:#EEF2FF;}
+  .pcd-ti[aria-current="true"] .pcd-ti-t{color:#4D42E9;font-weight:600;}
+  .pcd-ti[aria-current="true"] .pcd-ti-n{background:#4D42E9;border-color:#4D42E9;color:#fff;}
+  .pcd-a-pos{margin-left:auto;font-size:13px;line-height:18px;color:#525866;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .pcd-a-f{display:flex;justify-content:flex-end;gap:8px;padding:0 20px 20px;min-width:0;}
+  .pcd-a-f .pcd-btn{max-width:100%;}
+  .pcd-bl{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+
+  /* ── B. Сводка эксперта ── */
+  .pcd-sum{background:#fff;border:1px solid #E2E4E9;border-radius:16px;overflow:hidden;}
+  .pcd-sum-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));}
+  .pcd-tile{display:flex;flex-direction:column;gap:2px;padding:14px 20px 16px;border-left:1px solid #E2E4E9;min-width:0;}
+  .pcd-tile:first-child{border-left:none;}
+  .pcd-tile-l{font-size:12px;line-height:16px;font-weight:500;color:#525866;}
+  .pcd-tile-v{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.015em;color:#0A0D14;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+  .pcd-tile-s{font-size:13px;line-height:18px;color:#525866;font-variant-numeric:tabular-nums;}
+  .pcd-tile .pcd-ok,.pcd-tile .pcd-bad{align-self:flex-start;margin-top:6px;white-space:nowrap;max-width:100%;}
+  .pcd-docs{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:10px 20px 12px;border-top:1px solid #E2E4E9;}
+  .pcd-docs-l{font-size:12px;line-height:16px;font-weight:500;color:#525866;margin-right:4px;}
+  .pcd-dmore{height:28px;font-size:12px;}
+  .pcd-dchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:28px;padding:0 10px 0 4px;border:1px solid #E2E4E9;border-radius:8px;background:#fff;font-family:inherit;font-size:12px;line-height:16px;font-weight:500;color:#31353F;cursor:pointer;transition:background .15s,border-color .15s;}
+  .pcd-dchip:hover{background:#FBFCFD;border-color:#CDD0D5;color:#0A0D14;}
+  .pcd-dct{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pcd-dchip.pcd-miss{border-style:dashed;color:#525866;cursor:default;padding-left:8px;}
+  .pcd-dchip.pcd-miss:hover{background:#fff;border-color:#E2E4E9;color:#525866;}
+  @media (max-width:1180px){ .pcd-sum-g{grid-template-columns:repeat(2,minmax(0,1fr));} .pcd-tile:nth-child(3){border-left:none;} .pcd-tile:nth-child(n+3){border-top:1px solid #E2E4E9;} }
+  @media (max-width:560px){ .pcd-sum-g{grid-template-columns:minmax(0,1fr);} .pcd-tile{border-left:none;} .pcd-tile:nth-child(n+2){border-top:1px solid #E2E4E9;} }
+
+  /* ── C, D: закреплённая строка разделов ── */
+  .pcd-bar{position:sticky;top:var(--pcd-top);z-index:15;display:flex;align-items:center;gap:8px;padding:4px;background:#fff;border:1px solid #E2E4E9;border-radius:12px;box-shadow:0 -12px 0 0 #FBFCFD,0 1px 2px rgba(10,13,20,.03);}
+  .pcd-chips{flex:1 1 auto;min-width:0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;}
+  .pcd-chips::-webkit-scrollbar{display:none;}
+  .pcd-chip{flex:0 0 auto;height:32px;padding:0 12px;border:none;border-radius:8px;background:transparent;font-family:inherit;font-size:13px;line-height:18px;font-weight:500;color:#525866;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s;}
+  .pcd-chip:hover{background:#F6F8FA;color:#0A0D14;}
+  .pcd-chip[aria-current="true"],.pcd-chip[aria-current="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
+  .pcd-bar .pcd-btn{height:32px;border-color:transparent;box-shadow:none;color:#525866;}
+  .pcd-bar .pcd-btn:hover{background:#F6F8FA;border-color:transparent;}
+
+  /* ── D. Данные + документ ── */
+  .pcd-d{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,42%);gap:16px;align-items:start;}
+  .pcd-feed{display:flex;flex-direction:column;gap:12px;min-width:0;}
+  .pcd-vw{position:sticky;top:var(--pcd-top);height:calc(100vh - var(--pcd-top) - 16px);min-height:440px;display:flex;flex-direction:column;background:#fff;border:1px solid #E2E4E9;border-radius:16px;overflow:hidden;}
+  .pcd-vh{position:relative;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 10px;border-bottom:1px solid #E2E4E9;}
+  .pcd-vsel{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px 0 6px;border:none;border-radius:10px;background:transparent;font-family:inherit;text-align:left;cursor:pointer;transition:background .15s;}
+  .pcd-vsel:hover{background:#F6F8FA;}
+  .pcd-vt{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;}
+  .pcd-vt b{font-size:14px;line-height:20px;font-weight:600;color:#0A0D14;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pcd-vt span{font-size:12px;line-height:16px;color:#525866;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pcd-vlist{position:absolute;left:8px;right:8px;top:calc(100% + 4px);z-index:30;max-height:min(420px,60vh);overflow:auto;padding:6px;background:#fff;border:1px solid #E2E4E9;border-radius:12px;box-shadow:0 16px 32px -12px rgba(10,13,20,.18);}
+  .pcd-vopt{width:100%;display:flex;align-items:center;gap:10px;padding:8px;border:none;border-radius:8px;background:transparent;font-family:inherit;text-align:left;cursor:pointer;}
+  .pcd-vopt:hover{background:#F6F8FA;}
+  .pcd-vopt[aria-selected="true"]{background:#EEF2FF;}
+  .pcd-vb{flex:1 1 auto;min-height:0;overflow:auto;padding:20px;background:#F6F8FA;}
+  .pcd-page{width:100%;max-width:600px;margin:0 auto;aspect-ratio:1 / 1.414;background:#fff;border-radius:4px;box-shadow:0 1px 3px rgba(10,13,20,.08),0 8px 24px -12px rgba(10,13,20,.12);padding:9% 10%;display:flex;flex-direction:column;gap:10px;}
+  .pcd-pg-t{font-size:13px;line-height:18px;font-weight:600;color:#0A0D14;text-align:center;margin-bottom:8px;}
+  .pcd-ln{height:7px;border-radius:4px;background:#E2E4E9;}
+  .pcd-ln.pcd-s{background:#F6F8FA;}
+  .pcd-vf{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid #E2E4E9;font-size:12px;line-height:16px;color:#525866;font-variant-numeric:tabular-nums;}
+
+  /* узкая рабочая область */
+  @media (max-width:1100px){ .pcd-d{grid-template-columns:minmax(0,1fr);} .pcd-vw{display:none;} }
+  @media (max-width:980px){
+    .pcd-a{grid-template-columns:minmax(0,1fr);}
+    .pcd-toc{flex-direction:row;overflow-x:auto;scrollbar-width:none;z-index:15;box-shadow:0 -12px 0 0 #FBFCFD;}
+    .pcd-toc::-webkit-scrollbar{display:none;}
+    .pcd-ti{width:auto;flex:0 0 auto;grid-template-columns:22px auto;}
+    .pcd-ti-b{display:none;}
+    .pcd-ti-n{grid-row:auto;width:22px;height:22px;line-height:20px;}
+  }
+  @media (max-width:640px){
+    .pcd-sh{padding:12px 16px;} .pcd-facts{display:none;} .pcd-sb{padding:4px 16px 16px;} .pcd-sp{padding:12px 16px;}
+    .pcd-st{white-space:normal;} .pcd-a-f{padding:0 16px 16px;} .pcd-bar .pcd-btn span{display:none;}
+    .pcd-loose .pcd-sb{padding:4px 16px 16px;}
+    .pcd-loose .pcd-ci{grid-template-columns:32px minmax(0,1fr);min-height:0;padding:10px 0;}
+    .pcd-loose .pcd-ci-v{grid-column:2;}
+    .pcd-loose .pcd-tot{padding:16px 0;}
+  }
+  @media (prefers-reduced-motion:reduce){ .pcd-chev{transition:none;} }
+</style>
+</helmet>
+
+<div class="{{ rootCls }}" id="{{ rootId }}">
+
+  <!-- B: сводка эксперта — то, что сверяется, первым экраном -->
+  <sc-if value="{{ isB }}" hint-placeholder-val="{{ false }}">
+    <section class="pcd-sum" aria-label="Сводка заявки">
+      <div class="pcd-sum-g">
+        <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="4">
+          <div class="pcd-tile">
+            <span class="pcd-tile-l">{{ t.label }}</span>
+            <span class="pcd-tile-v">{{ t.value }}</span>
+            <sc-if value="{{ t.hasSub }}" hint-placeholder-val="{{ true }}"><span class="pcd-tile-s">{{ t.sub }}</span></sc-if>
+            <sc-if value="{{ t.hasCheck }}" hint-placeholder-val="{{ false }}"><span class="{{ t.chkCls }}"><i class="{{ t.chkIcon }}" aria-hidden="true"></i>{{ t.chkText }}</span></sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <div class="pcd-docs">
+        <span class="pcd-docs-l">{{ docsLabel }}</span>
+        <sc-for list="{{ dchips }}" as="d" hint-placeholder-count="5">
+          <sc-if value="{{ d.has }}" hint-placeholder-val="{{ true }}"><button type="button" class="pcd-dchip" onClick="{{ d.open }}" data-tip="{{ d.tip }}" aria-label="{{ d.aria }}"><span style="{{ d.badge }}">{{ d.ext }}</span><span class="pcd-dct">{{ d.title }}</span></button></sc-if>
+          <sc-if value="{{ d.miss }}" hint-placeholder-val="{{ false }}"><span class="pcd-dchip pcd-miss" data-tip="{{ d.tip }}" tabIndex="0"><i class="ri-file-forbid-line" aria-hidden="true" style="font-size:16px;"></i><span class="pcd-dct">{{ d.title }}</span></span></sc-if>
+        </sc-for>
+        <sc-if value="{{ docsMore }}" hint-placeholder-val="{{ false }}"><button type="button" class="pcd-lnk pcd-dmore" onClick="{{ showDocs }}">{{ docsMoreLabel }}</button></sc-if>
+      </div>
+    </section>
+  </sc-if>
+
+  <!-- C: закреплённая строка разделов (подсветка текущего при прокрутке) -->
+  <sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
+    <nav class="pcd-bar" aria-label="Разделы заявки">
+      <div class="pcd-chips">
+        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="5"><button type="button" class="pcd-chip" aria-current="{{ c.cur }}" onClick="{{ c.go }}">{{ c.title }}</button></sc-for>
+      </div>
+      <button type="button" class="pcd-btn" onClick="{{ toggleAll }}" aria-label="{{ allLabel }}"><i class="{{ allIcon }}" aria-hidden="true"></i><span>{{ allLabel }}</span></button>
+    </nav>
+  </sc-if>
+
+  <div class="{{ layCls }}">
+    <!-- A: оглавление -->
+    <sc-if value="{{ isA }}" hint-placeholder-val="{{ false }}">
+      <nav class="pcd-toc" aria-label="Разделы заявки">
+        <sc-for list="{{ toc }}" as="t" hint-placeholder-count="5">
+          <button type="button" class="pcd-ti" id="{{ t.tid }}" aria-current="{{ t.cur }}" tabIndex="{{ t.ti }}" onClick="{{ t.go }}" onKeyDown="{{ t.key }}" data-tip="{{ t.tip }}" data-tip-pos="right">
+            <span class="pcd-ti-n" aria-hidden="true">{{ t.n }}</span>
+            <span class="pcd-ti-t">{{ t.title }}</span>
+            <span class="pcd-ti-b"><sc-if value="{{ t.hasIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ t.icon }}" style="{{ t.iconStyle }}" aria-hidden="true"></i></sc-if>{{ t.brief }}</span>
+          </button>
+        </sc-for>
+      </nav>
+    </sc-if>
+
+    <div class="{{ mainCls }}">
+      <!-- D: строка разделов над лентой -->
+      <sc-if value="{{ isD }}" hint-placeholder-val="{{ false }}">
+        <nav class="pcd-bar" aria-label="Разделы заявки">
+          <div class="pcd-chips">
+            <sc-for list="{{ chips }}" as="c" hint-placeholder-count="5"><button type="button" class="pcd-chip" aria-current="{{ c.cur }}" onClick="{{ c.go }}">{{ c.short }}</button></sc-for>
+          </div>
+        </nav>
+      </sc-if>
+
+      <sc-for list="{{ secs }}" as="s" hint-placeholder-count="3">
+        <section class="pcd-sec" id="{{ s.domId }}" aria-labelledby="{{ s.hid }}">
+          <sc-if value="{{ s.isAcc }}" hint-placeholder-val="{{ true }}">
+            <h2 style="margin:0;">
+              <button type="button" class="pcd-sh" id="{{ s.hid }}" aria-expanded="{{ s.open }}" aria-controls="{{ s.bid }}" onClick="{{ s.toggle }}">
+                <span class="pcd-st">{{ s.title }}</span>
+                <span class="pcd-facts">{{ s.facts }}</span>
+                <i class="ri-arrow-down-s-line pcd-chev" aria-hidden="true"></i>
+              </button>
+            </h2>
+          </sc-if>
+          <sc-if value="{{ s.isPlain }}" hint-placeholder-val="{{ false }}">
+            <div class="pcd-sp">
+              <h2 class="pcd-st" id="{{ s.hid }}" style="white-space:normal;">{{ s.title }}</h2>
+              <span class="pcd-a-pos"><span class="pcd-tip" tabIndex="0" data-tip="J / K или ↑ ↓ в оглавлении — следующий и предыдущий раздел">{{ pos }}</span></span>
+              <button type="button" class="pcd-ib" onClick="{{ goPrev }}" disabled="{{ noPrev }}" aria-label="Предыдущий раздел" data-tip="Предыдущий раздел (K)"><i class="ri-arrow-up-s-line" style="font-size:20px;"></i></button>
+              <button type="button" class="pcd-ib" onClick="{{ goNext }}" disabled="{{ noNext }}" aria-label="Следующий раздел" data-tip="Следующий раздел (J)"><i class="ri-arrow-down-s-line" style="font-size:20px;"></i></button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ s.open }}" hint-placeholder-val="{{ true }}">
+            <div class="pcd-sb" id="{{ s.bid }}">
+              <sc-for list="{{ s.groups }}" as="g" hint-placeholder-count="2">
+                <div class="pcd-blk">
+                  <!-- пары «подпись — значение» -->
+                  <sc-if value="{{ g.isKv }}" hint-placeholder-val="{{ true }}">
+                    <div class="pcd-kv">
+                      <sc-if value="{{ g.hasHead }}" hint-placeholder-val="{{ false }}"><div class="pcd-kv-h">{{ g.head }}</div></sc-if>
+                      <dl class="pcd-kv-g">
+                        <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
+                          <div class="{{ r.cls }}">
+                            <dt>{{ r.label }}</dt>
+                            <sc-if value="{{ r.isText }}" hint-placeholder-val="{{ true }}"><dd class="{{ r.ddCls }}">{{ r.value }}</dd></sc-if>
+                            <sc-if value="{{ r.isFile }}" hint-placeholder-val="{{ false }}">
+                              <dd class="pcd-fdd"><div class="pcd-files">
+                                <sc-for list="{{ r.files }}" as="f" hint-placeholder-count="1">
+                                  <span class="pcd-fchip" data-on="{{ f.on }}">
+                                    <span style="{{ f.badge }}">{{ f.ext }}</span><span class="pcd-fname" data-tip="{{ f.name }}">{{ f.name }}</span><span class="pcd-fsize">{{ f.size }}</span>
+                                    <button type="button" onClick="{{ f.view }}" aria-label="{{ f.viewAria }}" data-tip="{{ f.viewTip }}"><i class="ri-eye-line"></i></button>
+                                    <button type="button" onClick="{{ f.dl }}" aria-label="{{ f.dlAria }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+                                  </span>
+                                </sc-for>
+                              </div></dd>
+                            </sc-if>
+                          </div>
+                        </sc-for>
+                      </dl>
+                    </div>
+                  </sc-if>
+                  <!-- таблица: короткие заголовки, полный текст — в подсказке -->
+                  <sc-if value="{{ g.isTable }}" hint-placeholder-val="{{ false }}">
+                    <h3 class="pcd-gh">{{ g.head }}</h3>
+                    <div class="pcd-tw">
+                      <table class="{{ g.tblCls }}">
+                        <thead><tr>
+                          <sc-for list="{{ g.cols }}" as="c" hint-placeholder-count="5"><th scope="col" class="{{ c.cls }}" style="{{ c.style }}"><sc-if value="{{ c.hasTip }}" hint-placeholder-val="{{ false }}"><span class="pcd-tip" tabIndex="0" data-tip="{{ c.full }}">{{ c.label }}</span></sc-if><sc-if value="{{ c.noTip }}" hint-placeholder-val="{{ true }}">{{ c.label }}</sc-if></th></sc-for>
+                        </tr></thead>
+                        <tbody>
+                          <sc-for list="{{ g.trs }}" as="tr" hint-placeholder-count="2">
+                            <tr>
+                              <sc-for list="{{ tr.tds }}" as="d" hint-placeholder-count="5">
+                                <td class="{{ d.cls }}" data-label="{{ d.label }}">
+                                  <sc-if value="{{ d.isText }}" hint-placeholder-val="{{ true }}">{{ d.text }}</sc-if>
+                                  <sc-if value="{{ d.isUrl }}" hint-placeholder-val="{{ false }}"><a class="pcd-url" href="{{ d.href }}" target="_blank" rel="noopener" data-tip="{{ d.href }}">{{ d.text }}<i class="ri-external-link-line" aria-hidden="true"></i></a></sc-if>
+                                  <sc-if value="{{ d.isYes }}" hint-placeholder-val="{{ false }}"><span class="pcd-yes"><i class="ri-checkbox-circle-fill" aria-hidden="true"></i>Да</span></sc-if>
+                                  <sc-if value="{{ d.isFile }}" hint-placeholder-val="{{ false }}">
+                                    <span class="pcd-fchip" data-on="{{ d.f.on }}">
+                                      <span style="{{ d.f.badge }}" data-tip="{{ d.f.name }}">{{ d.f.ext }}</span><span class="pcd-fname" data-tip="{{ d.f.name }}">{{ d.f.name }}</span>
+                                      <button type="button" onClick="{{ d.f.view }}" aria-label="{{ d.f.viewAria }}" data-tip="{{ d.f.viewTip }}"><i class="ri-eye-line"></i></button>
+                                      <button type="button" onClick="{{ d.f.dl }}" aria-label="{{ d.f.dlAria }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+                                    </span>
+                                  </sc-if>
+                                </td>
+                              </sc-for>
+                            </tr>
+                          </sc-for>
+                        </tbody>
+                      </table>
+                    </div>
+                  </sc-if>
+                  <!-- статьи затрат -->
+                  <sc-if value="{{ g.isCosts }}" hint-placeholder-val="{{ false }}">
+                    <h3 class="pcd-gh">{{ g.head }}</h3>
+                    <div class="pcd-costs">
+                      <!-- итог и сверка с ценой — первой строкой, чтобы не листать до конца 21 статьи -->
+                      <sc-if value="{{ g.totTop }}" hint-placeholder-val="{{ true }}">
+                        <div class="pcd-tot pcd-tot-t">
+                          <span class="pcd-tot-l">{{ g.totLabel }}</span>
+                          <span class="pcd-tot-v">{{ g.total }}</span>
+                          <span class="{{ g.chkCls }}" role="status"><i class="{{ g.chkIcon }}" aria-hidden="true"></i>{{ g.chkText }}</span>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ g.loose }}" hint-placeholder-val="{{ false }}"><div class="pcd-ch"><span>{{ g.colL }}</span><span>{{ g.colR }}</span></div></sc-if>
+                      <ol class="pcd-cl" style="{{ g.clStyle }}" aria-label="{{ g.head }}">
+                        <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="6">
+                          <li class="{{ it.cls }}"><span class="pcd-ci-n">{{ it.n }}</span><span class="pcd-ci-l">{{ it.label }}</span><span class="pcd-ci-v">{{ it.v }}</span></li>
+                        </sc-for>
+                      </ol>
+                      <sc-if value="{{ g.hasMore }}" hint-placeholder-val="{{ false }}"><div class="pcd-cmore"><button type="button" class="pcd-lnk" onClick="{{ g.toggleZero }}" aria-expanded="{{ g.zeroOpen }}"><i class="{{ g.moreIcon }}" aria-hidden="true"></i>{{ g.moreLabel }}</button></div></sc-if>
+                      <sc-if value="{{ g.loose }}" hint-placeholder-val="{{ false }}">
+                        <div class="pcd-tot">
+                          <span class="pcd-tot-l">{{ g.totLabel }}</span>
+                          <span class="pcd-tot-v">{{ g.total }}</span>
+                        </div>
+                      </sc-if>
+                    </div>
+                    <sc-if value="{{ g.hasInfo }}" hint-placeholder-val="{{ false }}"><div class="pcd-info"><i class="ri-information-fill" aria-hidden="true"></i><span>{{ g.info }}</span></div></sc-if>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+            <sc-if value="{{ s.hasNext }}" hint-placeholder-val="{{ false }}">
+              <div class="pcd-a-f"><button type="button" class="pcd-btn" onClick="{{ goNext }}"><span class="pcd-bl">{{ nextLabel }}</span><i class="ri-arrow-right-s-line" aria-hidden="true" style="margin-right:-4px;"></i></button></div>
+            </sc-if>
+          </sc-if>
+        </section>
+      </sc-for>
+    </div>
+
+    <!-- D: документ заявки рядом с данными -->
+    <sc-if value="{{ isD }}" hint-placeholder-val="{{ false }}">
+      <aside class="pcd-vw" aria-label="Просмотр документа">
+        <div class="pcd-vh">
+          <button type="button" class="pcd-vsel" onClick="{{ vToggle }}" aria-haspopup="listbox" aria-expanded="{{ vOpen }}" aria-label="{{ vAria }}">
+            <span style="{{ vBadge }}">{{ vExt }}</span>
+            <span class="pcd-vt"><b>{{ vTitle }}</b><span>{{ vName }}</span></span>
+            <i class="ri-arrow-down-s-line" aria-hidden="true" style="font-size:20px;color:#525866;"></i>
+          </button>
+          <button type="button" class="pcd-ib" onClick="{{ vPrev }}" aria-label="Предыдущий документ" data-tip="Предыдущий документ"><i class="ri-arrow-left-s-line" style="font-size:20px;"></i></button>
+          <button type="button" class="pcd-ib" onClick="{{ vNext }}" aria-label="Следующий документ" data-tip="Следующий документ"><i class="ri-arrow-right-s-line" style="font-size:20px;"></i></button>
+          <button type="button" class="pcd-ib" onClick="{{ vDl }}" aria-label="Скачать документ" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+          <sc-if value="{{ vOpen }}" hint-placeholder-val="{{ false }}">
+            <div class="pcd-vlist" role="listbox" aria-label="Документы заявки">
+              <sc-for list="{{ vOpts }}" as="o" hint-placeholder-count="5">
+                <button type="button" class="pcd-vopt" role="option" aria-selected="{{ o.on }}" onClick="{{ o.pick }}">
+                  <span style="{{ o.badge }}">{{ o.ext }}</span>
+                  <span class="pcd-vt"><b style="font-weight:500;">{{ o.title }}</b><span>{{ o.name }}</span></span>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        <div class="pcd-vb" tabIndex="0" aria-label="{{ vTitle }}">
+          <div class="pcd-page">
+            <div class="pcd-pg-t">{{ vTitle }}</div>
+            <sc-for list="{{ vLines }}" as="l" hint-placeholder-count="12"><div class="{{ l.cls }}" style="{{ l.style }}"></div></sc-for>
+          </div>
+        </div>
+        <div class="pcd-vf"><span>{{ vMeta }}</span><span>{{ vPos }}</span></div>
+      </aside>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const KEY = 'mp-nc-dv';
+const VARS = ['now', 'a', 'b', 'c', 'd'];
+const readV = () => { try { const v = localStorage.getItem(KEY); return VARS.indexOf(v) !== -1 ? v : 'c'; } catch(e){ return 'c'; } };
+let uid = 0;
+const nf = (v) => { const s = Math.abs(v).toFixed(2).split('.'); return (v < 0 ? '−' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + s[1]; };
+const money = (v) => nf(v) + ' ₸';
+// значок типа файла — как в AppCard / АРМ НЦЭЛС
+const BADGE = { PDF:['#FDEDF0','#AF1D38'], DOC:['#EEF2FF','#4D42E9'], DOCX:['#EEF2FF','#4D42E9'], XLS:['#EFFAF6','#176448'], XLSX:['#EFFAF6','#176448'] };
+const badge = (ext, px) => { const c = BADGE[ext] || ['#F6F8FA','#525866']; const h = px || 24;
+  return `width:${h}px;height:${h}px;border-radius:${h > 30 ? 8 : 6}px;background:${c[0]};color:${c[1]};font-size:${h > 30 ? 11 : 10}px;line-height:12px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;justify-content:center;flex:0 0 auto;`; };
+// лист «подпись — значение»: последняя ячейка ряда дотягивается до края (как fillKv в AppCard)
+const fillKv = (root) => {
+  if(!root) return;
+  root.querySelectorAll('.pcd-kv-g').forEach((g) => {
+    const cells = Array.from(g.children);
+    cells.forEach((c) => { if(c.dataset.fill){ c.style.gridColumn = ''; delete c.dataset.fill; } });
+    const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length;
+    if(cols < 2) return;
+    const gr = g.getBoundingClientRect(); if(!gr.width) return;
+    const colW = gr.width / cols, rects = cells.map((c) => c.getBoundingClientRect());
+    cells.forEach((c, i) => { const r = rects[i], nx = rects[i + 1];
+      if((!nx || nx.top > r.top + 1) && r.right < gr.right - colW / 2){ c.style.gridColumn = (Math.round((r.left - gr.left) / colW) + 1) + ' / -1'; c.dataset.fill = '1'; } });
+  });
+};
+// макет страницы документа (предпросмотр PDF): строки разной длины, абзацы — детерминированно по документу
+const pageLines = (seed) => { let s = seed || 7; const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const out = []; for(let p = 0; p < 6; p++){ const n = 3 + Math.floor(rnd() * 4);
+    for(let i = 0; i < n; i++) out.push({ cls:'pcd-ln', style:`width:${i === n - 1 ? 30 + Math.round(rnd() * 40) : 88 + Math.round(rnd() * 12)}%;` });
+    out.push({ cls:'pcd-ln pcd-s', style:'width:0;height:6px;background:transparent;' }); }
+  return out; };
+
+const POS = 'mp-nc-dv-pos';
+class Component extends DCLogic {
+  constructor(props){
+    super(props);
+    this.state = { v:0, dv: readV(), key:null, a:0, acc:{}, zero:{}, spy:null, doc:null, vOpen:false, docsAll:false };
+    // вернулись на вкладку той же заявки — тот же раздел, раскрытия и документ
+    try { const p = JSON.parse(sessionStorage.getItem(POS) || 'null'), M = window.mpPrice;
+      if(p && M && p.id === M.id && p.dv === this.state.dv) Object.assign(this.state, { key:M.id, a:p.a || 0, acc:p.acc || {}, zero:p.zero || {}, doc:p.doc || null, docsAll: !!p.docsAll }); } catch(e){}
+    this._id = 'pcd' + (++uid);
+  }
+  M(){ return window.mpPrice || null; }
+  componentDidMount(){
+    this._on = () => this.setState({ v: this.state.v + 1 });
+    window.addEventListener('mp-price', this._on);
+    this._dv = () => { this.setState({ dv: readV(), vOpen:false, acc:{}, spy:null, a:0 });
+      setTimeout(() => { const r = document.getElementById(this._id); if(r && r.getBoundingClientRect().top < this.top()) this.scrollTo(r, false); }, 0); };
+    window.addEventListener('mp-nc-dv-change', this._dv);
+    // J / K — следующий / предыдущий раздел (вариант «Оглавление»), Esc закрывает список документов
+    this._key = (e) => {
+      if(e.key === 'Escape' && this.state.vOpen){ this.setState({ vOpen:false }); return; }
+      if(this.state.dv !== 'a' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target, tag = t && t.tagName;
+      if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable) || document.body.getAttribute('data-mp-modal') || document.querySelector('[aria-modal="true"]')) return;
+      const k = (e.key || '').toLowerCase();
+      if(k === 'j' || k === 'о'){ e.preventDefault(); this.goA(this.state.a + 1, false); }
+      else if(k === 'k' || k === 'л'){ e.preventDefault(); this.goA(this.state.a - 1, false); }
+    };
+    window.addEventListener('keydown', this._key);
+    this._out = (e) => { if(this.state.vOpen && !(e.target.closest && e.target.closest('.pcd-vh'))) this.setState({ vOpen:false }); };
+    document.addEventListener('mousedown', this._out);
+    // подсветка текущего раздела при прокрутке (C, D)
+    this._scroll = () => { if(this.state.dv !== 'c' && this.state.dv !== 'd') return; cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); };
+    window.addEventListener('scroll', this._scroll, { passive:true });
+    this._rs = () => fillKv(document.getElementById(this._id));
+    window.addEventListener('resize', this._rs);
+    setTimeout(this._rs, 0);
+    if(window.ResizeObserver){ this._ro = new ResizeObserver(() => this._rs()); const r = document.getElementById(this._id); if(r) this._ro.observe(r); }
+  }
+  componentDidUpdate(){
+    const st = this.state;
+    if(st.key){ const p = JSON.stringify({ id:st.key, dv:st.dv, a:st.a, acc:st.acc, zero:st.zero, doc:st.doc, docsAll:st.docsAll });
+      if(p !== this._pos){ this._pos = p; try { sessionStorage.setItem(POS, p); } catch(e){} } }
+    // подсветка раздела сразу, а не с первой прокрутки
+    if((st.dv === 'c' || st.dv === 'd') && st.spy == null){ cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); }
+    setTimeout(this._rs, 0); if(!this._ro && window.ResizeObserver){ const r = document.getElementById(this._id); if(r){ this._ro = new ResizeObserver(() => this._rs()); this._ro.observe(r); } } }
+  componentWillUnmount(){
+    window.removeEventListener('mp-price', this._on); window.removeEventListener('mp-nc-dv-change', this._dv);
+    window.removeEventListener('keydown', this._key); document.removeEventListener('mousedown', this._out); window.removeEventListener('scroll', this._scroll); window.removeEventListener('resize', this._rs);
+    if(this._ro) this._ro.disconnect(); cancelAnimationFrame(this._raf);
+  }
+  top(){ const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nc-dtop')); return isNaN(v) ? 228 : v; }
+  // прокрутить к разделу под закреплёнными блоками
+  scrollTo(el, smooth){ if(!el) return; const y = el.getBoundingClientRect().top + window.scrollY - this.top() - (el.id !== this._id && (this.state.dv === 'c' || this.state.dv === 'd') ? 52 : 8);
+    window.scrollTo(0, Math.max(0, y)); }
+  spy(){
+    const M = this.M(); if(!M) return;
+    const line = this.top() + 64; let cur = M.secs[0] && M.secs[0].id;
+    M.secs.forEach((s) => { const el = document.getElementById(this._id + '-s-' + s.id); if(el && el.getBoundingClientRect().top <= line) cur = s.id; });
+    // конец страницы — последний раздел
+    if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2 && M.secs.length) cur = M.secs[M.secs.length - 1].id;
+    if(cur !== this.state.spy) this.setState({ spy:cur });
+  }
+  goA(i, focus){
+    const M = this.M(); if(!M) return; const n = M.secs.length; if(i < 0 || i >= n) return;
+    this.setState({ a:i });
+    setTimeout(() => {
+      const sec = document.getElementById(this._id + '-s-' + M.secs[i].id);
+      // раздел начинается выше видимой области — вернуть его начало под закреплённые блоки
+      if(sec && sec.getBoundingClientRect().top < this.top()) this.scrollTo(sec, false);
+      if(focus){ const b = document.getElementById(this._id + '-t-' + i); if(b) b.focus(); }
+    }, 0);
+  }
+  openDoc(id){
+    const M = this.M(); if(!M) return;
+    if(this.state.dv === 'd' && window.innerWidth > 1100){ this.setState({ doc:id, vOpen:false }); return; }
+    const d = (M.docs || []).find(x => x.id === id); if(d && M.onView) M.onView(d.name);
+  }
+
+  // ── пары «подпись — значение», таблицы, статьи затрат ──
+  groupVals(g, si, loose, sid){
+    const M = this.M(), st = this.state, docOn = st.dv === 'd' ? this.curDoc() : null;
+    const fileOf = (id) => { const d = (M.docs || []).find(x => x.id === id); if(!d) return null;
+      return { name:d.name, size:d.size || '', ext:d.ext, badge:badge(d.ext, loose ? 32 : 24), on: docOn && docOn.id === d.id ? 'true' : 'false',
+        view: () => this.openDoc(d.id), dl: () => { if(M.onDl) M.onDl(d.name); },
+        viewTip: st.dv === 'd' ? 'Открыть рядом' : 'Просмотреть', viewAria:'Просмотреть: ' + d.name, dlAria:'Скачать: ' + d.name }; };
+    const base = { tblCls:'pcd-tbl', isKv:false, isTable:false, isCosts:false, hasHead: !!g.head, head:g.head || '', rows:[], cols:[], trs:[], items:[] };
+    if(g.kind === 'kv'){
+      const W = { '2':'pcd-c pcd-w2', full:'pcd-c pcd-wf' };
+      return { ...base, isKv:true, rows:(g.rows || []).map(r => { const files = (r.doc || []).map(fileOf).filter(Boolean); const isFile = files.length > 0;
+        const empty = !isFile && (r.value == null || String(r.value).trim() === '');
+        return { label:r.label, value: empty ? (r.empty || '—') : String(r.value), ddCls: empty ? 'pcd-empty' : '', isText: !isFile, isFile, files, cls: W[r.w] || 'pcd-c' }; }) };
+    }
+    if(g.kind === 'table'){
+      const has = (c) => g.rows.some(row => { const v = row[c.key]; return !(v == null || v === '' || v === false); });
+      const gc = g.cols.filter(has);
+      const cols = gc.map(c => ({ label: loose ? (c.full || c.label) : c.label, full:c.full || '', hasTip: !loose && !!c.full, noTip: loose || !c.full,
+        cls: c.r ? 'pcd-r' : c.c ? 'pcd-cc' : '', style: c.w && !loose ? 'width:' + c.w + ';' : '' }));
+      const trs = g.rows.map(row => ({ tds: gc.map(c => { const v = row[c.key];
+        const f = c.file ? fileOf(v) : null, blank = !f && (v == null || v === '' || v === false);
+        return { label:c.label, cls: (c.r ? 'pcd-r' : c.c ? 'pcd-cc' : c.nw ? 'pcd-nw' : '') + (blank ? ' pcd-e' : '') + (f ? ' pcd-tf' : ''), isFile: !!f, f: f || {}, isYes: v === true, isText: !f && v !== true && !(c.url && !blank), isUrl: !!c.url && !blank,
+          href: c.url && !blank ? 'https://' + String(v).replace(/^https?:\/\//, '') : '',
+          text: v === true ? '' : blank ? (c.c ? '' : '—') : c.url ? '№ ' + String(v).split('/').filter(Boolean).pop() : String(v) }; }) }));
+      // два и больше файловых столбца — в ячейке значок и действия, имя файла в подсказке (иначе таблица не помещается)
+      return { ...base, isTable:true, cols, trs, tblCls: 'pcd-tbl' + (gc.filter(c => c.file).length > 1 ? ' pcd-tbl-mf' : '') };
+    }
+    if(g.kind === 'costs'){
+      const key = M.id + ':' + sid, open = loose || !!st.zero[key];
+      const zeros = g.items.filter(it => !it.v).length;
+      const items = g.items.filter(it => open || it.v).map(it => ({ n:String(it.n), label:it.label, v: loose ? String(it.v).replace('.', ',') : money(it.v), cls:'pcd-ci' + (it.v ? '' : ' pcd-zero') }));
+      const diff = Math.round((g.total - g.price) * 100) / 100, ok = diff === 0;
+      return { ...base, isCosts:true, items, clStyle:'--pcd-rows:' + Math.ceil(items.length / 2) + ';',
+        colL: loose ? '№   Наименование фактически понесенных затрат' : 'Статья затрат', colR: loose ? 'Стоимость, тенге (за потребительскую упаковку)' : 'Стоимость за упаковку',
+        hasMore: !loose && zeros > 0, zeroOpen: open ? 'true' : 'false', moreIcon: open ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line',
+        moreLabel: open ? 'Скрыть статьи с нулевой суммой' : 'Ещё ' + zeros + ' ' + this.pl(zeros, 'статья', 'статьи', 'статей') + ' с нулевой суммой',
+        toggleZero: () => this.setState({ zero:{ ...st.zero, [key]: !open } }),
+        totLabel: loose ? 'Итого расходы составляют:' : 'Итого расходы', total: loose ? String(g.total.toFixed(2)) : money(g.total),
+        loose, totTop: !loose, chkCls: ok ? 'pcd-ok' : 'pcd-bad', chkIcon: ok ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill',
+        chkText: ok ? 'Равно цене за упаковку' : 'Не равно цене за упаковку ' + money(g.price) + ' · разница ' + money(Math.abs(diff)),
+        hasInfo: loose, info:'Значение "Итого расходы" должно быть равно значению "' + (g.priceLabel || 'Цена, в тенге (за потребительскую упаковку)') + '"' };
+    }
+    return base;
+  }
+  pl(n, a, b, c){ const x = n % 100, y = n % 10; return x > 10 && x < 20 ? c : y === 1 ? a : y >= 2 && y <= 4 ? b : c; }
+  curDoc(){ const M = this.M(), docs = (M && M.docs || []); return docs.find(d => d.id === this.state.doc) || docs.find(d => d.id === (M && M.doc0)) || docs[0] || null; }
+
+  renderVals(){
+    const M = this.M(), st = this.state, dv = st.dv;
+    const base = { rootId:this._id, rootCls:'pcd', isA:false, isB:false, isC:false, isD:false, layCls:'', mainCls:'pcd-feed', secs:[], toc:[], chips:[], tiles:[], dchips:[], vOpts:[], vLines:[],
+      pos:'', noPrev:true, noNext:true, goPrev:() => {}, goNext:() => {}, nextLabel:'', docsLabel:'', docsMore:false, docsMoreLabel:'', showDocs:() => {}, allLabel:'', allIcon:'', toggleAll:() => {} };
+    if(!M) return base;
+    // другая заявка — состояние вида с начала
+    if(st.key !== M.id){ st.key = M.id; st.a = 0; st.acc = {}; st.zero = {}; st.spy = null; st.doc = null; st.vOpen = false; st.docsAll = false; }
+    const loose = dv === 'now', secsM = M.secs || [], n = secsM.length;
+    const ai = Math.min(st.a, n - 1);
+    const isOpen = (s, i) => {
+      if(dv === 'a') return i === ai;
+      if(dv === 'now') return st.acc[s.id] != null ? st.acc[s.id] : i === 0;
+      if(dv === 'b') return (st.acc.one !== undefined ? st.acc.one : 'price') === s.id;   // «Сводка»: открыт один раздел, сначала — цена
+      return st.acc[s.id] != null ? st.acc[s.id] : true;
+    };
+    const secs = secsM.map((s, i) => ({ s, i })).filter(x => dv !== 'a' || x.i === ai).map(({ s, i }) => {
+      const open = isOpen(s, i);
+      return { domId:this._id + '-s-' + s.id, hid:this._id + '-h-' + s.id, bid:this._id + '-b-' + s.id, title:s.title,
+        facts: dv === 'b' && !open ? (s.facts || []).join(' · ') : '', isAcc: dv !== 'a', isPlain: dv === 'a', open,
+        toggle: () => { if(dv === 'b') this.setState({ acc:{ one: open ? null : s.id } });
+          else this.setState({ acc:{ ...st.acc, [s.id]: !open } });
+          if(dv === 'b' && !open) setTimeout(() => { const el = document.getElementById(this._id + '-s-' + s.id); if(el && el.getBoundingClientRect().top < this.top()) this.scrollTo(el, false); }, 0); },
+        hasNext: dv === 'a' && i < n - 1,
+        groups: open ? (s.groups || []).map(g => this.groupVals(g, i, loose, s.id)) : [] };
+    });
+    const out = { ...base, secs, rootCls:'pcd' + (loose ? ' pcd-loose' : '') };
+
+    if(dv === 'a'){
+      Object.assign(out, { isA:true, layCls:'pcd-a', mainCls:'pcd-feed',
+        toc: secsM.map((s, i) => { const b = s.brief || {};
+          return { tid:this._id + '-t-' + i, n:String(i + 1), title:s.title, brief: b.text || '', hasIcon: !!b.tone, tip: '',
+            icon: b.tone === 'ok' ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill', iconStyle: 'color:' + (b.tone === 'ok' ? '#38C793' : '#DF1C41') + ';',
+            cur: i === ai ? 'true' : 'false', ti: i === ai ? '0' : '-1', go: () => this.goA(i, false),
+            key: (e) => { let j = -1; if(e.key === 'ArrowDown') j = Math.min(n - 1, i + 1); else if(e.key === 'ArrowUp') j = Math.max(0, i - 1); else if(e.key === 'Home') j = 0; else if(e.key === 'End') j = n - 1;
+              if(j < 0) return; e.preventDefault(); this.goA(j, true); } }; }),
+        pos: (ai + 1) + ' из ' + n, noPrev: ai <= 0, noNext: ai >= n - 1,
+        goPrev: () => this.goA(ai - 1, false), goNext: () => this.goA(ai + 1, false),
+        nextLabel: ai < n - 1 ? 'Следующий раздел: ' + secsM[ai + 1].title : '' });
+    }
+    if(dv === 'b'){
+      out.isB = true;
+      out.tiles = (M.summary || []).map(t => ({ label:t.label, value:t.value, sub:t.sub || '', hasSub: !!t.sub, hasCheck: !!t.check,
+        chkCls: t.check && t.check.ok ? 'pcd-ok' : 'pcd-bad', chkIcon: t.check && t.check.ok ? 'ri-checkbox-circle-fill' : 'ri-error-warning-fill', chkText: t.check ? t.check.text : '' }));
+      const docs = M.docs || [], miss = M.missing || [];
+      out.docsLabel = 'Документы';
+      const LIM = 6, cut = !st.docsAll && docs.length + miss.length > LIM + 1;
+      out.dchips = (cut ? docs.slice(0, LIM) : docs).map(d => ({ has:true, miss:false, ext:d.ext, badge:badge(d.ext, 22), title:d.title, tip:d.name + (d.size ? ' · ' + d.size : ''), aria:'Просмотреть: ' + d.title, open: () => this.openDoc(d.id) }))
+        .concat(cut ? [] : miss.map(m => ({ has:false, miss:true, title:m.title, tip:m.tip || 'Файлы не прикреплены', ext:'', badge:'', aria:'', open:() => {} })));
+      out.docsMore = cut; out.docsMoreLabel = 'Ещё ' + (docs.length + miss.length - LIM); out.showDocs = () => this.setState({ docsAll:true });
+    }
+    if(dv === 'c' || dv === 'd'){
+      const cur = st.spy || (secsM[0] && secsM[0].id);
+      out.isC = dv === 'c'; out.isD = dv === 'd';
+      out.chips = secsM.map(s => ({ title:s.title, short:s.short || s.title, cur: s.id === cur ? 'true' : 'false',
+        go: () => { const open = isOpen(s, 0); if(!open) this.setState({ acc:{ ...st.acc, [s.id]: true } }); this.setState({ spy:s.id });
+          setTimeout(() => this.scrollTo(document.getElementById(this._id + '-s-' + s.id), true), 0); } }));
+      const allOpen = secsM.every((s, i) => isOpen(s, i));
+      out.allLabel = allOpen ? 'Свернуть все' : 'Развернуть все';
+      out.allIcon = allOpen ? 'ri-contract-up-down-line' : 'ri-expand-up-down-line';
+      out.toggleAll = () => { const acc = {}; secsM.forEach(s => { acc[s.id] = !allOpen; }); this.setState({ acc }); };
+    }
+    if(dv === 'd'){
+      out.layCls = 'pcd-d';
+      const docs = M.docs || [], d = this.curDoc(), i = Math.max(0, docs.indexOf(d));
+      const go = (j) => { if(!docs.length) return; const k = (j + docs.length) % docs.length; this.setState({ doc:docs[k].id, vOpen:false }); };
+      Object.assign(out, { vTitle: d ? d.title : '', vName: d ? d.name : '', vExt: d ? d.ext : '', vBadge: badge(d ? d.ext : 'PDF', 28),
+        vAria:'Документ ' + (i + 1) + ' из ' + docs.length + ': ' + (d ? d.title : '') + '. Выбрать другой',
+        vOpen: st.vOpen, vToggle: () => this.setState({ vOpen: !st.vOpen }),
+        vPrev: () => go(i - 1), vNext: () => go(i + 1), vDl: () => { if(d && M.onDl) M.onDl(d.name); },
+        vOpts: docs.map(x => ({ title:x.title, name:x.name, ext:x.ext, badge:badge(x.ext, 24), on: d && x.id === d.id ? 'true' : 'false', pick: () => this.setState({ doc:x.id, vOpen:false }) })),
+        vLines: pageLines(d ? d.name.length * 31 + i * 7 : 7), vMeta: d ? [d.size, (d.pages || 1) + ' стр.'].filter(Boolean).join(' · ') : '', vPos: docs.length ? (i + 1) + ' из ' + docs.length : '' });
+    }
+    if(dv === 'now'){ out.layCls = ''; }
+    return out;
+  }
+}
+</script>
+</body>
+</html>
