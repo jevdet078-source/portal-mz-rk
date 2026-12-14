@@ -24,7 +24,8 @@
   замечания после показа министру 24.11.2026: одно меню вместо двух). «Моя семья» включает «ЭПЗ ребёнка»,
   «Мои заявки» — постановка «Прикрепление к поликлинике», 09.11.2026.
   Группа ЭПЗ раскрыта на всех страницах, шеврон сворачивает. Активный раздел — из адреса (hashchange, mp-epz-nav).
-  Карточка «кто вошёл» — компактной строкой; меню «липкое», только пока помещается в окно (иначе прокручивается со страницей).
+  Меню «липкое» (замечания 15.12.2026): карточка «кто вошёл» закреплена над разделами, как в остальных кабинетах;
+  если меню выше окна, прокручиваются только разделы (карточка и «Выйти» на месте).
   На ≤1024px — лента: на страницах ЭПЗ подразделы идут отдельными пунктами.
   «Выйти» сбрасывает mp-profile и mp-iin.
 
@@ -51,6 +52,10 @@
      окно фото остаётся (открывается из профиля) — блок вынут из потока, чтобы не давать лишний отступ */
   .cn-me[data-hide="1"]{position:absolute;width:0;height:0;overflow:visible;}
   .cn-nav{position:relative;background:var(--n0);border:1px solid var(--stroke);border-radius:16px;padding:8px;box-shadow:0 1px 2px rgba(10,13,20,.03);display:flex;flex-direction:column;gap:2px;}
+  /* Меню выше окна (раскрытый ЭПЗ на ноутбуке): карточка «кто вошёл» и «Выйти» закреплены, прокручиваются только разделы —
+     как в меню кабинетов врача, бизнеса и АРМ (замечания 15.12.2026). data-tall ставит fit() */
+  .cn[data-tall="1"] > *{flex:0 0 auto;}
+  .cn[data-tall="1"] > .cn-nav{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--n300) transparent;}
   .cn-it{width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;font-size:14px;line-height:20px;font-weight:500;color:var(--n600);text-decoration:none;transition:background .12s,color .12s;box-sizing:border-box;}
   .cn-it:hover{background:var(--n100);}
   .cn-it.on,.cn-it.on:hover{background:var(--primary);color:#fff;font-weight:600;}
@@ -173,6 +178,7 @@ class Component extends DCLogic {
     this.reveal();
     this._fit = () => this.fit();
     window.addEventListener('resize', this._fit);
+    window.addEventListener('scroll', this._fit, { passive:true });   // колонка уходит под липкий верх — меню получает его высоту
     setTimeout(this._fit, 0); setTimeout(this._fit, 600);
     // Раздел ЭПЗ — из адреса; EpzView меняет его без перехода (событие mp-epz-nav)
     this._epz = () => { const v = epzSec(); if(v !== this.state.epzSec){ this.setState({ epzSec:v }); this.reveal(); } };
@@ -180,16 +186,38 @@ class Component extends DCLogic {
     window.addEventListener('mp-epz-nav', this._epz);
   }
   componentDidUpdate(prev){ if(!prev || prev.active !== (this.props || {}).active) this.reveal(); this.fit(); }
-  // Липкое меню, только пока помещается в окно: раскрытый ЭПЗ на ноутбуке выше экрана — тогда меню прокручивается
-  // вместе со страницей, и все пункты достижимы (без вложенной прокрутки и обрезанных пунктов)
+  // Меню всегда липкое (замечания 15.12.2026: карточка «кто вошёл» закреплена над меню при прокрутке, как в остальных кабинетах).
+  // Если меню выше окна (раскрытый ЭПЗ на ноутбуке), высота ограничена окном: карточка и «Выйти» на месте,
+  // прокручиваются только разделы, активный пункт — в видимой области
   fit(){
-    const root = this.rootRef.current, host = root && root.closest('.cn-host');
-    if(!host || document.body.style.overflow === 'hidden') return;   // открыто окно фото
-    const tall = window.innerWidth > 1024 && root.offsetHeight > window.innerHeight - 110;
-    const want = tall ? 'static' : '';
-    if(host.style.position !== want) host.style.position = want;
+    const root = this.rootRef.current, nav = this.navRef.current, host = root && root.closest('.cn-host');
+    if(!root || !nav || document.body.style.overflow === 'hidden') return;   // открыто окно фото
+    // доступная высота: от верха колонки (или липкого верха, если он ниже) до низа окна минус поле под колонками страницы.
+    // Так меню не добавляет прокрутку короткой странице и в её конце не уезжает под шапку
+    let top = 90, below = 16;
+    if(host){
+      const grid = host.parentElement, docH = document.documentElement.scrollHeight;
+      top = parseFloat(getComputedStyle(host).top) || 90;
+      if(grid){
+        const g = grid.getBoundingClientRect();
+        top = Math.max(top, Math.round(g.top));
+        below = Math.max(16, Math.round(docH - (g.bottom + window.scrollY)));
+      }
+    }
+    const avail = window.innerHeight - top - below;
+    const natural = root.offsetHeight - nav.clientHeight + nav.scrollHeight;  // высота без ограничения
+    const tall = window.innerWidth > 1024 && natural > avail;
+    const want = tall ? '1' : '';
+    const mh = tall ? Math.max(320, avail) + 'px' : '';
+    if(root.style.maxHeight !== mh) root.style.maxHeight = mh;
+    if((root.dataset.tall || '') === want) return;
+    if(want) root.dataset.tall = want; else delete root.dataset.tall;
+    if(tall) setTimeout(() => {
+      const on = [...nav.querySelectorAll('.cn-it.on')].find(x => x.offsetHeight);
+      if(on && (on.offsetTop + on.offsetHeight > nav.clientHeight)) nav.scrollTop = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2;
+    }, 0);
   }
-  componentWillUnmount(){
+  componentWillUnmount(){ window.removeEventListener('scroll', this._fit);
     window.removeEventListener('resize', this._fit);
     window.removeEventListener('hashchange', this._epz);
     window.removeEventListener('mp-epz-nav', this._epz);

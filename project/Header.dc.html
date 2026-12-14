@@ -272,21 +272,39 @@
       <!--
         Кабинет медработника (cabinet="medical"): на месте организации — сам врач.
         Фото — из профиля врача и меню кабинета (localStorage mp-user-photo:doc, событие mp-user-photo-change),
-        без фото — инициалы в круге (как у гражданина и в меню кабинета). Клик ведёт в профиль.
+        без фото — инициалы в круге (как у гражданина и в меню кабинета).
+        Замечания 15.12.2026 (как в остальных кабинетах): кнопка открывает меню — кто вошёл, «Перейти в профиль»
+        (страница «Профиль медработника»: фото, телефон, почта), «Выйти». Из открытого ЭПЗ — с подтверждением ухода.
       -->
       <sc-if value="{{ hasDoc }}" hint-placeholder-val="{{ false }}">
-        <a href="Профиль врача.dc.html" onClick="{{ onDocMe }}" class="hdr-user" title="Профиль врача" style="display:flex;align-items:center;gap:10px;height:40px;padding:0 12px 0 4px;border:1px solid var(--stroke);border-radius:10px;background:#fff;text-decoration:none;color:inherit;flex:0 0 auto;">
-          <sc-if value="{{ hasPhoto }}" hint-placeholder-val="{{ false }}">
-            <span aria-hidden="true" style="{{ photoStyle }}"></span>
+        <div style="position:relative;" onKeyDown="{{ meKey }}">
+          <button type="button" class="hdr-user" ref="{{ meBtnRef }}" onClick="{{ toggleMe }}" aria-haspopup="menu" aria-expanded="{{ meOpen }}" aria-label="{{ docAria }}" title="{{ docFio }}" style="{{ docBtnStyle }}">
+            <span class="hdr-ava" aria-hidden="true" style="{{ dAvaStyle }}">{{ dIni }}</span>
+            <span class="hdr-user-txt" style="line-height:1.2;white-space:nowrap;text-align:left;">
+              <span style="display:block;font-size:13px;font-weight:600;color:var(--n900);">{{ user }}</span>
+              <span style="display:block;font-size:12px;color:var(--n500);">{{ place }}</span>
+            </span>
+            <i class="{{ docChev }}" style="font-size:18px;color:var(--n400);flex:0 0 auto;"></i>
+          </button>
+          <sc-if value="{{ meOpen }}" hint-placeholder-val="{{ false }}">
+            <div onClick="{{ closeMe }}" style="position:fixed;inset:0;z-index:44;"></div>
+            <div class="hdr-me-pop" ref="{{ meMenuRef }}" role="menu" aria-label="Меню пользователя">
+              <div class="hdr-me-who">
+                <span class="hdr-ava" aria-hidden="true" style="{{ dAvaStyle }}">{{ dIni }}</span>
+                <span style="min-width:0;padding-top:2px;">
+                  <span class="hdr-me-fio" style="display:block;"><span>{{ docLast }}</span> <span>{{ docFirst }}</span> <span>{{ docMiddle }}</span></span>
+                  <span class="hdr-me-role" style="display:block;">{{ docPost }}</span>
+                </span>
+              </div>
+              <div style="padding:8px;border-top:1px solid var(--stroke);">
+                <a href="Профиль медработника.dc.html" class="hdr-mi" role="menuitem" aria-current="{{ docOnProfile }}" onClick="{{ goDocProfile }}"><i class="ri-user-line"></i>Перейти в профиль</a>
+              </div>
+              <div style="padding:8px;border-top:1px solid var(--stroke);">
+                <a href="{{ homeHref }}" class="hdr-mi" role="menuitem" onClick="{{ docLogout }}"><i class="ri-logout-box-r-line"></i>Выйти</a>
+              </div>
+            </div>
           </sc-if>
-          <sc-if value="{{ noPhoto }}" hint-placeholder-val="{{ true }}">
-            <span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:12.5px;font-weight:600;letter-spacing:-.01em;">{{ docIni }}</span>
-          </sc-if>
-          <span class="hdr-user-txt" style="line-height:1.2;white-space:nowrap;text-align:left;">
-            <span style="display:block;font-size:13px;font-weight:600;color:var(--n900);">{{ user }}</span>
-            <span style="display:block;font-size:12px;color:var(--n400);">{{ place }}</span>
-          </span>
-        </a>
+        </div>
       </sc-if>
       <!--
         Кабинет гражданина: ФИО справа вверху → меню «Перейти в профиль» / «Журнал сессий» / «Выйти» (журнал — замечания 25.11).
@@ -352,6 +370,9 @@ const readCPhoto = () => { try { return localStorage.getItem('mp-avatar') || '';
 // Кабинет бизнеса: пользователь, который работает от имени организации (демо) — то же в BusinessNav
 // и «Профиле пользователя» (UserProfile, cab="biz"); фото — из профиля (localStorage mp-user-photo:biz)
 const BIZ_ME = { last:'Сейтжанова', first:'Аружан', middle:'Маратовна' };
+// Кабинет медработника — тот же врач, что в меню кабинета (NavUser) и профиле (UserProfile cab="doc");
+// должность — основное место работы из СУР («Профиль врача» → «Места работы»)
+const DOC_ME = { last:'Ахметов', first:'Серик', middle:'Кайратович', post:'Врач-терапевт участковый' };
 const readBPhoto = () => { try { return localStorage.getItem('mp-user-photo:biz') || ''; } catch(e){ return ''; } };
 // Организации пользователя кабинета бизнеса (доработки по итогам демо, п. 7.3) — то же в EdData (MEMBER + ORGS).
 // Выбранная — localStorage['mp-biz-org'] ('' — первая), смена — событие window 'mp-biz-org-change'.
@@ -419,13 +440,14 @@ class Component extends DCLogic {
   componentWillUnmount(){ window.removeEventListener('storage', this._syncProfile); window.removeEventListener('mp-profile-change', this._syncProfile); window.removeEventListener('mp-citizen-change', this._syncMe); window.removeEventListener('mp-avatar-change', this._syncCPhoto); window.removeEventListener('storage', this._syncCPhoto); window.removeEventListener('mp-role-change', this._onRole); window.removeEventListener('mp-notif-change', this._onNotif); window.removeEventListener('mp-biz-role-change', this._onBizRole); window.removeEventListener('mp-ed-notif-change', this._readEd); window.removeEventListener('storage', this._onStorage); window.removeEventListener('mp-user-photo-change', this._onPhoto); window.removeEventListener('mp-user-photo-change', this._syncBPhoto); window.removeEventListener('storage', this._syncBPhoto); }
   // Кабинет врача: из открытого ЭПЗ с активной сессией доступа не уходим молча —
   // просим меню кабинета (DoctorNav) показать подтверждение. true — переход перехвачен.
-  guard(e, to){
+  // logout — после подтверждения ещё и выйти из учётной записи
+  guard(e, to, logout){
     let patient = '';
     try { patient = typeof window.mpDocGuard === 'function' ? (window.mpDocGuard() || '') : ''; } catch(err){}
     if(!patient) return false;
     if(e && e.preventDefault) e.preventDefault();
     this.setState({ bellOpen:false, langOpen:false });
-    try { window.dispatchEvent(new CustomEvent('mp-doc-leave-request', { detail:to })); } catch(err){}
+    try { window.dispatchEvent(new CustomEvent('mp-doc-leave-request', { detail: logout ? { to, logout:true } : to })); } catch(err){}
     return true;
   }
   readDocNote(id){
@@ -529,7 +551,7 @@ class Component extends DCLogic {
       dotStyle: `width:6px;height:6px;margin-top:6px;border-radius:50%;flex:0 0 auto;background:${isNew ? '#4D42E9' : 'transparent'};`,
       titleStyle: `font-size:14px;line-height:20px;font-weight:${isNew ? '600' : '500'};color:#0A0D14;` }; });
     const user = this.props.user || '';
-    const onProfile = (() => { try { return /Профиль врача\.dc\.html$/.test(decodeURIComponent(location.pathname)); } catch(e){ return false; } })();
+    const onProfile = (() => { try { return /Профиль медработника\.dc\.html$/.test(decodeURIComponent(location.pathname)); } catch(e){ return false; } })();
 
     // ——— роль внутри кабинета бизнеса ———
     const isAdmin = s.bizRole === 'admin';
@@ -557,15 +579,27 @@ class Component extends DCLogic {
       isBizNotes: !isDoc, isDocNotes: isDoc, docNotes,
       // кабинет медработника: врач вместо организации
       hasDoc: isDoc && !!user, user, place: this.props.place || '',
-      hasPhoto: !!s.photo, noPhoto: !s.photo,
       // фото фоном: <img src="{{ }}"> браузер запрашивает до подстановки шаблона (404);
       // стиль объектом: рантайм делит строку стилей по «;», а в data:-URL она есть
-      docIni: (() => { const w = String((this.props || {}).user || '').replace(/\./g, ' ').trim().split(/\s+/); return ((w[0] || '')[0] || '') + ((w[1] || '')[0] || ''); })().toUpperCase(),
-      photoStyle: s.photo ? { width:32, height:32, borderRadius:'50%', flex:'0 0 auto', background:`#EEF2FF url("${s.photo}") center/cover no-repeat` } : {},
-      onDocMe: (e) => {
-        // уже в профиле — не перезагружаем страницу, а поднимаемся к началу
-        if(onProfile){ if(e && e.preventDefault) e.preventDefault(); window.scrollTo({ top:0, behavior:'smooth' }); return; }
-        this.guard(e, 'Профиль врача.dc.html');
+      // меню врача — тот же механизм, что у гражданина (meOpen / meKey / toggleMe): в одном кабинете бывает только одна кнопка
+      docFio: [DOC_ME.last, DOC_ME.first, DOC_ME.middle].join(' '),
+      docLast: DOC_ME.last, docFirst: DOC_ME.first, docMiddle: DOC_ME.middle, docPost: DOC_ME.post,
+      docAria: 'Меню пользователя: ' + [DOC_ME.last, DOC_ME.first, DOC_ME.middle].join(' '),
+      dIni: s.photo ? '' : (DOC_ME.last[0] + DOC_ME.first[0]).toUpperCase(),
+      dAvaStyle: s.photo ? { background:`#EEF2FF url("${s.photo}") center/cover no-repeat` } : {},
+      docChev: s.meOpen ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line',
+      docBtnStyle: `display:flex;align-items:center;gap:10px;height:40px;padding:0 10px 0 4px;border:1px solid ${s.meOpen ? '#4D42E9' : '#E2E4E9'};border-radius:10px;background:#fff;font-family:inherit;color:inherit;cursor:pointer;flex:0 0 auto;transition:border-color .15s,background .15s;`,
+      docOnProfile: onProfile ? 'page' : undefined,
+      goDocProfile: (e) => {
+        // уже в профиле — закрываем меню и поднимаемся к началу, без перезагрузки
+        if(onProfile){ if(e && e.preventDefault) e.preventDefault(); this.setState({ meOpen:false }); window.scrollTo({ top:0, behavior:'smooth' }); return; }
+        this.setState({ meOpen:false });
+        this.guard(e, 'Профиль медработника.dc.html');
+      },
+      docLogout: (e) => {
+        this.setState({ meOpen:false });
+        if(this.guard(e, homeHref, true)) return;
+        try { localStorage.removeItem('mp-profile'); localStorage.removeItem('mp-iin'); } catch(err){}
       },
       guardHome: (e) => { this.guard(e, homeHref); },
       homeHref,
