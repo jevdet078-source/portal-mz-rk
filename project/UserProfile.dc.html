@@ -15,7 +15,8 @@
     • номер телефона и электронная почта — обязательные, меняются прямо в строке: «Изменить» → поле,
       «Отмена» / «Сохранить», Enter / Esc; ошибка — под полем; без подтверждения по SMS / БМГ;
     • адрес организации — только просмотр (вместо адреса регистрации), замок с подсказкой;
-    • фото — необязательное: окно «Изменение фото профиля» (как в меню кабинета гражданина).
+    • фото — необязательное: окно «Изменение фото профиля» (как в меню кабинета, NavUser); фото можно удалить
+      (ответ аналитика 14.12): «Удалить фото» → превью без фото, «Вернуть» отменяет, удаление — по «Сохранить».
   Кабинет медперсонала (cab="doc", постановка «Унифицировать профили у всех кабинетов», 14.12.2026, задача 2):
   профиль врача — по образцу профиля гражданина: под ФИО — ИИН, под ним — БИН организации (основное место работы);
   номер телефона и электронная почта редактируются; адреса нет. Заголовок — проп title («Профиль врача»).
@@ -167,6 +168,14 @@
   .up-file-ico{width:36px;height:36px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
   .up-file-n{font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .up-file-s{font-size:12px;line-height:16px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  .up-del{height:32px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--red);font-family:inherit;font-size:13.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s,color .12s;}
+  .up-del:hover:not(:disabled){background:var(--red-l);color:#C0173A;}
+  .up-del:disabled{opacity:.5;cursor:default;}
+  .up-delnote{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13.5px;line-height:18px;color:var(--n600);}
+  .up-delnote i{font-size:16px;color:var(--red);}
+  .up-undo{height:32px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--primary);font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .12s;}
+  .up-undo:hover{background:var(--primary-lighter);}
+  .up-del:focus-visible,.up-undo:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
   .up-hint{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:18px;color:var(--n500);}
   .up-btn2{height:36px;padding:0 14px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n600);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;box-shadow:0 1px 2px rgba(82,88,102,.06);transition:background .12s,border-color .12s,color .12s;}
   .up-btn2:hover{background:var(--n100);border-color:var(--n300);color:var(--n900);}
@@ -324,7 +333,7 @@
               <sc-if value="{{ showCur }}" hint-placeholder-val="{{ false }}"><img class="up-pv-cur" src="{{ photo }}" alt="{{ t.curPhoto }}" draggable="false"></sc-if>
               <sc-if value="{{ showDef }}" hint-placeholder-val="{{ true }}"><span class="up-pv-ini" aria-hidden="true">{{ initials }}</span></sc-if>
               <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><span class="up-pv-move" aria-hidden="true"><i class="ri-drag-move-2-line" style="font-size:13px;"></i>{{ t.move }}</span></sc-if>
-              <sc-if value="{{ phSaving }}" hint-placeholder-val="{{ false }}">
+              <sc-if value="{{ ringOn }}" hint-placeholder-val="{{ false }}">
                 <div class="up-pv-busy" role="progressbar" aria-label="{{ t.phSaving }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ prog }}">
                   <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
                     <circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="4"></circle>
@@ -334,6 +343,12 @@
                 </div>
               </sc-if>
             </div>
+            <sc-if value="{{ canDel }}" hint-placeholder-val="{{ false }}">
+              <button type="button" class="up-del" onClick="{{ askDel }}" disabled="{{ phSaving }}"><i class="ri-delete-bin-line" style="font-size:16px;" aria-hidden="true"></i>{{ t.phDel }}</button>
+            </sc-if>
+            <sc-if value="{{ delOn }}" hint-placeholder-val="{{ false }}">
+              <div class="up-delnote"><i class="ri-delete-bin-line" aria-hidden="true"></i>{{ t.phDelNote }}<button type="button" class="up-undo" ref="{{ undoRef }}" onClick="{{ undoDel }}" disabled="{{ phSaving }}">{{ t.phUndo }}</button></div>
+            </sc-if>
             <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}">
               <div class="up-zoom">
                 <i class="ri-zoom-out-line" aria-hidden="true"></i>
@@ -437,6 +452,8 @@ const T = {
     eSize:(mb) => ['Файл больше 5 МБ', `Размер выбранного файла — ${mb} МБ. Выберите фото меньшего размера`],
     eBroken:['Не удалось открыть файл', 'Файл повреждён или не является изображением. Выберите другое фото'],
     eUpload:['Не удалось загрузить фотографию', 'Попробуйте сохранить ещё раз немного позже'],
+    eRemove:['Не удалось удалить фото', 'Попробуйте сохранить ещё раз немного позже'],
+    phDel:'Удалить фото', phDelNote:'Фото будет удалено', phUndo:'Вернуть', phDelOk:'Фото профиля удалено', phDelAria:'Фото будет удалено после сохранения', phRemoving:'Удаление фото', phUndone:'Удаление отменено',
     kb:'КБ', mb:'МБ',
   },
   kz: {
@@ -458,6 +475,8 @@ const T = {
     eSize:(mb) => ['Файл 5 МБ-тан үлкен', `Таңдалған файлдың өлшемі — ${mb} МБ. Кішірек фото таңдаңыз`],
     eBroken:['Файлды ашу мүмкін болмады', 'Файл зақымдалған немесе сурет емес. Басқа фото таңдаңыз'],
     eUpload:['Фотоны жүктеу мүмкін болмады', 'Сәл кейінірек қайта сақтап көріңіз'],
+    eRemove:['Фотоны жою мүмкін болмады', 'Сәл кейінірек қайта сақтап көріңіз'],
+    phDel:'Фотоны жою', phDelNote:'Фото жойылады', phUndo:'Қайтару', phDelOk:'Профиль фотосы жойылды', phDelAria:'Сақтағаннан кейін фото жойылады', phRemoving:'Фото жойылуда', phUndone:'Жою болдырылмады',
     kb:'КБ', mb:'МБ',
   },
 };
@@ -566,7 +585,7 @@ const FIELDS = ['phone', 'email'];
 const blankEd = () => ({ open:false, draft:'', err:'', tried:false, saving:false, failed:false });
 
 class Component extends DCLogic {
-  avaRef = React.createRef(); dlgRef = React.createRef(); fileRef = React.createRef(); pickRef = React.createRef();
+  avaRef = React.createRef(); undoRef = React.createRef(); dlgRef = React.createRef(); fileRef = React.createRef(); pickRef = React.createRef();
   inRef = { phone:React.createRef(), email:React.createRef() };
   btnRef = { phone:React.createRef(), email:React.createRef() };
   pvRef = (el) => {
@@ -581,7 +600,7 @@ class Component extends DCLogic {
     super(props);
     this.state = { lang:readLang(), me:null, c:{ phone:'', email:'' }, photo:'', ed:{ phone:blankEd(), email:blankEd() },
       scn:readScn(), toast:'', live:'', ppOpen:false, flash:false,
-      dlg:false, sel:null, z:1, x:0, y:0, dErr:null, drag:false, phSaving:false, prog:0 };
+      dlg:false, del:false, sel:null, z:1, x:0, y:0, dErr:null, drag:false, phSaving:false, prog:0 };
   }
   cab(){ const c = (this.props || {}).cab; return ['biz', 'nn', 'fk', 'ncels', 'head', 'kf', 'doc'].indexOf(c) !== -1 ? c : 'biz'; }
   // Кто вошёл и его контакты; у АРМ сотрудник меняется переключателем «Работать от имени»
@@ -615,7 +634,7 @@ class Component extends DCLogic {
     window.removeEventListener('beforeunload', this._unload);
     clearTimeout(this._t1); clearTimeout(this._t2); clearTimeout(this._toastT); clearTimeout(this._flashT);
     FIELDS.forEach(f => clearTimeout(this['_save_' + f]));
-    clearInterval(this._timer); this.dragEnd(); this.unlock();
+    clearInterval(this._timer); clearTimeout(this._delT); this.dragEnd(); this.unlock();
   }
   t(){ return T[this.state.lang] || T.ru; }
   showToast(txt){
@@ -679,13 +698,13 @@ class Component extends DCLogic {
   open(){
     this._ret = document.activeElement;
     this.lock();
-    this.setState({ dlg:true, sel:null, dErr:null, drag:false, phSaving:false, prog:0, z:1, x:0, y:0, live:'' }, () => {
+    this.setState({ dlg:true, del:false, sel:null, dErr:null, drag:false, phSaving:false, prog:0, z:1, x:0, y:0, live:'' }, () => {
       setTimeout(() => { const b = this.pickRef.current || this.dlgRef.current; if(b) b.focus(); }, 30);
     });
   }
   close(){
-    clearInterval(this._timer); this.dragEnd(); this.dropSel(); this.unlock();
-    this.setState({ dlg:false, sel:null, dErr:null, phSaving:false, prog:0, drag:false });
+    clearInterval(this._timer); clearTimeout(this._delT); this.dragEnd(); this.dropSel(); this.unlock();
+    this.setState({ dlg:false, del:false, sel:null, dErr:null, phSaving:false, prog:0, drag:false });
     const ret = (this._ret && document.body.contains(this._ret)) ? this._ret : this.avaRef.current;
     this._ret = null;
     setTimeout(() => { if(ret && ret.focus) ret.focus(); }, 0);
@@ -700,7 +719,7 @@ class Component extends DCLogic {
     const src = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
       this.dropSel(); this._img = img;
-      this.setState({ sel:{ src, w:img.naturalWidth, h:img.naturalHeight, name:file.name, size:file.size }, z:1, x:0, y:0, dErr:null, live:t.phSel });
+      this.setState({ del:false, sel:{ src, w:img.naturalWidth, h:img.naturalHeight, name:file.name, size:file.size }, z:1, x:0, y:0, dErr:null, live:t.phSel });
     };
     img.onerror = () => { try { URL.revokeObjectURL(src); } catch(e){} this.setState({ dErr:'broken', drag:false }); };
     img.src = src;
@@ -730,7 +749,9 @@ class Component extends DCLogic {
   };
   phSave(){
     const s = this.state;
-    if(!s.sel || s.phSaving) return;
+    if(s.phSaving) return;
+    if(s.del && !s.sel) return this.phRemove();
+    if(!s.sel) return;
     const scn = readScn(), t = this.t();
     this.setState({ phSaving:true, prog:0, dErr:null, live:t.phSaving });
     clearInterval(this._timer);
@@ -761,6 +782,20 @@ class Component extends DCLogic {
     this.setState({ photo:url, flash:true });
     this.showToast(this.t().phOk);
     this._flashT = setTimeout(() => this.setState({ flash:false }), 1700);
+  }
+  // Удаление фото — по «Сохранить»; при ошибке фото остаётся, окно открыто
+  phRemove(){
+    const scn = readScn(), me = this.state.me;
+    this.setState({ phSaving:true, dErr:null, live:this.t().phRemoving });
+    clearTimeout(this._delT);
+    this._delT = setTimeout(() => {
+      if(scn === 'fail') return this.setState({ phSaving:false, dErr:'remove', live:this.t().eRemove[0] });
+      try { localStorage.removeItem(PHOTO + me.key); } catch(e){}
+      this.close();
+      try { window.dispatchEvent(new CustomEvent(PHOTO_EVT, { detail:me.key })); } catch(e){}
+      this.setState({ photo:'' });
+      this.showToast(this.t().phDelOk);
+    }, 600);
   }
   trap(e){
     const d = this.dlgRef.current; if(!d) return;
@@ -828,7 +863,7 @@ class Component extends DCLogic {
     let selStyle = '';
     if(sel){ const g = this.geom(); selStyle = `position:absolute;max-width:none;width:${g.W}px;height:${g.H}px;left:${(PV - g.W) / 2 + s.x}px;top:${(PV - g.H) / 2 + s.y}px;`; }
     const canEdit = !!sel && !s.phSaving;
-    const dErr = !s.dErr ? null : s.dErr.indexOf('size:') === 0 ? t.eSize(s.dErr.slice(5)) : ({ type:t.eType, broken:t.eBroken, upload:t.eUpload })[s.dErr];
+    const dErr = !s.dErr ? null : s.dErr.indexOf('size:') === 0 ? t.eSize(s.dErr.slice(5)) : ({ type:t.eType, broken:t.eBroken, upload:t.eUpload, remove:t.eRemove })[s.dErr];
     const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' ' + t.kb : fmtMb(b) + ' ' + t.mb;
     const ppLeft = parseInt(p.ppLeft || p['pp-left'], 10);
 
@@ -863,9 +898,12 @@ class Component extends DCLogic {
       drag: s.drag ? 'true' : 'false', dzText: s.drag ? t.dzDrop : t.dz,
       hasSel: !!sel, noSel: !sel, selSrc: sel ? sel.src : '', selStyle,
       selName: sel ? sel.name : '', selMeta: sel ? `${fmtSize(sel.size)} · ${sel.w} × ${sel.h}` : '',
-      showCur: !sel && !!s.photo, showDef: !sel && !s.photo,
+      showCur: !sel && !!s.photo && !s.del, showDef: !sel && (!s.photo || s.del),
+      canDel: !sel && !!s.photo && !s.del, delOn: !sel && !!s.photo && s.del, undoRef: this.undoRef,
+      askDel: () => { this.setState({ del:true, dErr:null, live:t.phDelAria }, () => setTimeout(() => { const b = this.undoRef.current; if(b) b.focus(); }, 0)); },
+      undoDel: () => { this.setState({ del:false, dErr:null, live:t.phUndone }); },
       canEdit, pvEdit: canEdit ? 'true' : 'false', pvTab: canEdit ? '0' : '-1', pvRole: canEdit ? 'application' : 'img',
-      pvAria: canEdit ? t.pvAria : (s.photo ? t.curPhoto : t.noPhotoAria),
+      pvAria: canEdit ? t.pvAria : (s.photo && !s.del ? t.curPhoto : t.noPhotoAria),
       onPvDown: (e) => { if(canEdit && e.button === 0){ e.preventDefault(); this.dragStart(e); } },
       onPvKey: (e) => {
         if(!canEdit) return;
@@ -876,8 +914,8 @@ class Component extends DCLogic {
         else if(e.key === '-' || e.key === '_'){ e.preventDefault(); this.setZoom(s.z - .1); }
       },
       zoom: s.z, onZoom: (e) => this.setZoom(parseFloat(e.target.value) || 1),
-      phSaving: s.phSaving, prog: s.prog, progTxt: s.prog + '%', ringOff: RING * (1 - s.prog / 100),
-      phSaveOff: !sel || s.phSaving, phSaveLbl: s.phSaving ? t.saving : t.save, phSave: () => this.phSave(),
+      phSaving: s.phSaving, ringOn: s.phSaving && !!sel, prog: s.prog, progTxt: s.prog + '%', ringOff: RING * (1 - s.prog / 100),
+      phSaveOff: !(sel || (s.del && s.photo)) || s.phSaving, phSaveLbl: s.phSaving ? t.saving : t.save, phSave: () => this.phSave(),
       hasDErr: !!dErr, dErrTitle: dErr ? dErr[0] : '', dErrText: dErr ? dErr[1] : '',
 
       hasToast: !!s.toast, toast: s.toast, live: s.live,

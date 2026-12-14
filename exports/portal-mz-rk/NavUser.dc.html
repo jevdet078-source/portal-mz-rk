@@ -16,6 +16,8 @@
   Постановка «Унифицировать профили у всех кабинетов» (14.12.2026, docs/tz/2026-12-14-unify-profiles.md), задача 1:
   образец — карточка в меню кабинета гражданина; тот же блок — в кабинетах медперсонала, госоргана и бизнеса.
     • клик по фото (значок камеры) — окно «Изменение фото профиля»: выбор области в круге, JPG / JPEG / PNG до 5 МБ;
+      «Удалить фото» (ответ аналитика 14.12: фото можно удалить и поменять) — превью сразу без фото, «Вернуть» отменяет,
+      удаление — по «Сохранить» (тост «Фото профиля удалено»); выбор нового файла отменяет удаление;
     • ФИО ведёт в профиль кабинета; под ФИО — ИИН;
     • без фото — инициалы (Фамилия + Имя).
   Подключение — в меню кабинета:
@@ -120,6 +122,15 @@
   .nu-file-ico{width:36px;height:36px;border-radius:10px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
   .nu-file-n{display:block;font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .nu-file-s{display:block;font-size:12px;line-height:16px;color:var(--n500);font-variant-numeric:tabular-nums;}
+  /* Удаление фото: ссылка под превью; после нажатия — строка «Фото будет удалено · Вернуть» */
+  .nu-del{height:32px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--red);font-family:inherit;font-size:13.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s,color .12s;}
+  .nu-del:hover:not(:disabled){background:var(--red-l);color:#C0173A;}
+  .nu-del:disabled{opacity:.5;cursor:default;}
+  .nu-delnote{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13.5px;line-height:18px;color:var(--n600);}
+  .nu-delnote i{font-size:16px;color:var(--red);}
+  .nu-undo{height:32px;padding:0 10px;border:none;border-radius:8px;background:transparent;color:var(--primary);font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .12s;}
+  .nu-undo:hover{background:var(--primary-lighter);}
+  .nu-del:focus-visible,.nu-undo:focus-visible{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--primary-light);}
   .nu-hint{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:18px;color:var(--n500);}
   .nu-btn2{height:36px;padding:0 14px;border:1px solid var(--stroke);border-radius:10px;background:var(--n0);color:var(--n600);font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;box-shadow:0 1px 2px rgba(82,88,102,.06);transition:background .12s,border-color .12s,color .12s;}
   .nu-btn2:hover{background:var(--n100);border-color:var(--n300);color:var(--n900);}
@@ -214,7 +225,7 @@
               <sc-if value="{{ showCur }}" hint-placeholder-val="{{ false }}"><img class="nu-pv-cur" src="{{ photo }}" alt="Текущее фото профиля" draggable="false"></sc-if>
               <sc-if value="{{ showDef }}" hint-placeholder-val="{{ true }}"><span class="nu-pv-ini" aria-hidden="true">{{ initials }}</span></sc-if>
               <sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><span class="nu-pv-move" aria-hidden="true"><i class="ri-drag-move-2-line" style="font-size:13px;"></i>Перетащите</span></sc-if>
-              <sc-if value="{{ saving }}" hint-placeholder-val="{{ false }}">
+              <sc-if value="{{ ringOn }}" hint-placeholder-val="{{ false }}">
                 <div class="nu-pv-busy" role="progressbar" aria-label="Сохранение фото" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ prog }}">
                   <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
                     <circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="4"></circle>
@@ -224,6 +235,12 @@
                 </div>
               </sc-if>
             </div>
+            <sc-if value="{{ canDel }}" hint-placeholder-val="{{ false }}">
+              <button type="button" class="nu-del" onClick="{{ askDel }}" disabled="{{ saving }}"><i class="ri-delete-bin-line" style="font-size:16px;" aria-hidden="true"></i>Удалить фото</button>
+            </sc-if>
+            <sc-if value="{{ delOn }}" hint-placeholder-val="{{ false }}">
+              <div class="nu-delnote"><i class="ri-delete-bin-line" aria-hidden="true"></i>Фото будет удалено<button type="button" class="nu-undo" ref="{{ undoRef }}" onClick="{{ undoDel }}" disabled="{{ saving }}">Вернуть</button></div>
+            </sc-if>
             <sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}">
               <div class="nu-zoom">
                 <i class="ri-zoom-out-line" aria-hidden="true"></i>
@@ -338,13 +355,14 @@ const ERR = {
   size: (mb) => ({ t:`Файл больше ${MAX_MB} МБ`, x:`Размер выбранного файла — ${mb} МБ. Выберите фото меньшего размера` }),
   broken: { t:'Не удалось открыть файл', x:'Файл повреждён или не является изображением. Выберите другое фото' },
   upload: { t:'Не удалось загрузить фотографию', x:'Попробуйте сохранить ещё раз немного позже' },
+  remove: { t:'Не удалось удалить фото', x:'Попробуйте сохранить ещё раз немного позже' },
 };
 const fmtMb = (b) => (b / 1048576).toFixed(1).replace('.', ',');
 const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' КБ' : fmtMb(b) + ' МБ';
 let SEQ = 0;
 
 class Component extends DCLogic {
-  rootRef = React.createRef(); avaRef = React.createRef(); dlgRef = React.createRef(); fileRef = React.createRef(); pickRef = React.createRef();
+  rootRef = React.createRef(); avaRef = React.createRef(); undoRef = React.createRef(); dlgRef = React.createRef(); fileRef = React.createRef(); pickRef = React.createRef();
   // Колесо мыши над предпросмотром — масштаб; слушатель не пассивный, иначе страница прокрутится
   pvRef = (el) => {
     if(this._pv === el) return;
@@ -357,7 +375,7 @@ class Component extends DCLogic {
   constructor(props){
     super(props);
     this._id = 'nu-dlg-t-' + (++SEQ);
-    this.state = { v:0, dlg:false, sel:null, z:1, x:0, y:0, err:null, drag:false, saving:false, prog:0, flash:false, toast:'', live:'' };
+    this.state = { v:0, dlg:false, del:false, sel:null, z:1, x:0, y:0, err:null, drag:false, saving:false, prog:0, flash:false, toast:'', live:'' };
   }
   cab(){ const c = (this.props || {}).cab; return CABS.indexOf(c) !== -1 ? c : 'biz'; }
   me(){ return whoAmI(this.cab(), (this.props || {}).uid || ''); }
@@ -382,7 +400,7 @@ class Component extends DCLogic {
     window.removeEventListener('storage', this._st);
     if(this._edit) window.removeEventListener('mp-avatar-edit', this._edit);
     clearTimeout(this._t1); clearTimeout(this._t2);
-    clearInterval(this._timer); clearTimeout(this._toastT); clearTimeout(this._flashT);
+    clearInterval(this._timer); clearTimeout(this._toastT); clearTimeout(this._flashT); clearTimeout(this._delT);
     this.dragEnd(); this.unlock();
   }
 
@@ -414,15 +432,15 @@ class Component extends DCLogic {
   }
   open(){
     this.lock();
-    this.setState({ dlg:true, sel:null, err:null, drag:false, saving:false, prog:0, z:1, x:0, y:0, live:'' }, () => {
+    this.setState({ dlg:true, del:false, sel:null, err:null, drag:false, saving:false, prog:0, z:1, x:0, y:0, live:'' }, () => {
       setTimeout(() => { const b = this.pickRef.current || this.dlgRef.current; if(b) b.focus(); }, 30);
     });
   }
   // Отмена / закрытие: ранее установленное фото не меняется, незавершённое сохранение прерывается
   close(){
-    clearInterval(this._timer);
+    clearInterval(this._timer); clearTimeout(this._delT);
     this.dragEnd(); this.dropSel(); this.unlock();
-    this.setState({ dlg:false, sel:null, err:null, saving:false, prog:0, drag:false });
+    this.setState({ dlg:false, del:false, sel:null, err:null, saving:false, prog:0, drag:false });
     const ret = (this._ret && document.body.contains(this._ret)) ? this._ret : this.avaRef.current;
     this._ret = null;
     setTimeout(() => { if(ret && ret.focus) ret.focus(); }, 0);
@@ -441,7 +459,7 @@ class Component extends DCLogic {
     img.onload = () => {
       this.dropSel();
       this._img = img;
-      this.setState({ sel:{ src, w:img.naturalWidth, h:img.naturalHeight, name:file.name, size:file.size }, z:1, x:0, y:0, err:null,
+      this.setState({ del:false, sel:{ src, w:img.naturalWidth, h:img.naturalHeight, name:file.name, size:file.size }, z:1, x:0, y:0, err:null,
         live:'Фото выбрано. Перетащите его, чтобы выбрать область, и нажмите «Сохранить»' });
     };
     img.onerror = () => { try { URL.revokeObjectURL(src); } catch(e){} this.fail(ERR.broken); };
@@ -479,8 +497,10 @@ class Component extends DCLogic {
   // ---------- Сохранение ----------
   save(){
     const s = this.state;
-    if(!s.sel || s.saving) return;
+    if(s.saving) return;
     let scn = 'ok'; try { scn = sessionStorage.getItem(store(this.cab()).scn) || 'ok'; } catch(e){}
+    if(s.del && !s.sel) return this.remove(scn);
+    if(!s.sel) return;
     this.setState({ saving:true, prog:0, err:null, live:'Сохранение фото' });
     clearInterval(this._timer);
     this._timer = setInterval(() => {
@@ -510,6 +530,22 @@ class Component extends DCLogic {
     this.setState({ flash:true, toast:'Фото профиля обновлено', live:'Фото профиля обновлено' });
     this._flashT = setTimeout(() => this.setState({ flash:false }), 1700);
     this._toastT = setTimeout(() => this.setState({ toast:'' }), 3500);
+  }
+
+  // Удаление фото — по «Сохранить»; при ошибке фото остаётся, окно открыто
+  remove(scn){
+    this.setState({ saving:true, err:null, live:'Удаление фото' });
+    clearTimeout(this._delT);
+    this._delT = setTimeout(() => {
+      if(scn === 'fail') return this.setState({ saving:false, err:ERR.remove, live:ERR.remove.t });
+      const st = store(this.cab());
+      try { localStorage.removeItem(st.key(this.me())); } catch(e){}
+      this.close();
+      try { window.dispatchEvent(new CustomEvent(st.evt)); } catch(e){}
+      clearTimeout(this._toastT);
+      this.setState({ toast:'Фото профиля удалено', live:'Фото профиля удалено' });
+      this._toastT = setTimeout(() => this.setState({ toast:'' }), 3500);
+    }, 600);
   }
 
   // Tab не выходит за пределы окна
@@ -572,9 +608,12 @@ class Component extends DCLogic {
 
       hasSel: !!sel, noSel: !sel, selSrc: sel ? sel.src : '', selStyle,
       selName: sel ? sel.name : '', selMeta: sel ? `${fmtSize(sel.size)} · ${sel.w} × ${sel.h}` : '',
-      showCur: !sel && !!photo, showDef: !sel && !photo,
+      showCur: !sel && !!photo && !s.del, showDef: !sel && (!photo || s.del),
+      canDel: !sel && !!photo && !s.del, delOn: !sel && !!photo && s.del, undoRef: this.undoRef,
+      askDel: () => { this.setState({ del:true, err:null, live:'Фото будет удалено после сохранения' }, () => setTimeout(() => { const b = this.undoRef.current; if(b) b.focus(); }, 0)); },
+      undoDel: () => { this.setState({ del:false, err:null, live:'Удаление отменено' }); },
       canEdit, pvEdit: canEdit ? 'true' : 'false', pvTab: canEdit ? '0' : '-1', pvRole: canEdit ? 'application' : 'img',
-      pvAria: canEdit ? 'Область фото: перетащите или используйте стрелки, «+» и «−» — масштаб' : (photo ? 'Текущее фото профиля' : 'Фото не загружено'),
+      pvAria: canEdit ? 'Область фото: перетащите или используйте стрелки, «+» и «−» — масштаб' : (photo && !s.del ? 'Текущее фото профиля' : 'Фото не загружено'),
       onPvDown: (e) => { if(canEdit && e.button === 0){ e.preventDefault(); this.dragStart(e); } },
       onPvKey: (e) => {
         if(!canEdit) return;
@@ -586,8 +625,8 @@ class Component extends DCLogic {
       },
       zoom: s.z, onZoom: (e) => this.setZoom(parseFloat(e.target.value) || 1),
 
-      saving: s.saving, prog: s.prog, progTxt: s.prog + '%', ringOff: RING * (1 - s.prog / 100),
-      saveOff: !sel || s.saving, saveLbl: s.saving ? 'Сохранение…' : 'Сохранить',
+      saving: s.saving, ringOn: s.saving && !!sel, prog: s.prog, progTxt: s.prog + '%', ringOff: RING * (1 - s.prog / 100),
+      saveOff: !(sel || (s.del && photo)) || s.saving, saveLbl: s.saving ? 'Сохранение…' : 'Сохранить',
       save: () => this.save(),
       hasErr: !!s.err, errTitle: s.err ? s.err.t : '', errText: s.err ? s.err.x : '',
       hasToast: !!s.toast, toast: s.toast, live: s.live,
