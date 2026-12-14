@@ -271,8 +271,8 @@
       </sc-if>
       <!--
         Кабинет медработника (cabinet="medical"): на месте организации — сам врач.
-        Фото — то, что он загрузил в «Профиле врача» (localStorage['mp-doc-photo']),
-        без фото — значок пользователя. Клик ведёт в профиль.
+        Фото — из профиля врача и меню кабинета (localStorage mp-user-photo:doc, событие mp-user-photo-change),
+        без фото — инициалы в круге (как у гражданина и в меню кабинета). Клик ведёт в профиль.
       -->
       <sc-if value="{{ hasDoc }}" hint-placeholder-val="{{ false }}">
         <a href="Профиль врача.dc.html" onClick="{{ onDocMe }}" class="hdr-user" title="Профиль врача" style="display:flex;align-items:center;gap:10px;height:40px;padding:0 12px 0 4px;border:1px solid var(--stroke);border-radius:10px;background:#fff;text-decoration:none;color:inherit;flex:0 0 auto;">
@@ -280,7 +280,7 @@
             <span aria-hidden="true" style="{{ photoStyle }}"></span>
           </sc-if>
           <sc-if value="{{ noPhoto }}" hint-placeholder-val="{{ true }}">
-            <span aria-hidden="true" style="width:32px;height:32px;border-radius:8px;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-user-line" style="font-size:17px;"></i></span>
+            <span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:var(--primary-lighter);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:12.5px;font-weight:600;letter-spacing:-.01em;">{{ docIni }}</span>
           </sc-if>
           <span class="hdr-user-txt" style="line-height:1.2;white-space:nowrap;text-align:left;">
             <span style="display:block;font-size:13px;font-weight:600;color:var(--n900);">{{ user }}</span>
@@ -410,12 +410,13 @@ class Component extends DCLogic {
     this._onBizRole = (e) => { if(e && e.detail) this.setState({ bizRole:e.detail }); };
     window.addEventListener('mp-biz-role-change', this._onBizRole);
     // кабинет медработника: фото профиля и прочитанные уведомления
-    try { this.setState({ photo: localStorage.getItem('mp-doc-photo') || '' }); } catch(e){}
+    const docPhoto = () => { try { return localStorage.getItem('mp-user-photo:doc') || ''; } catch(e){ return ''; } };
+    this.setState({ photo: docPhoto() });
     try { const v = localStorage.getItem('mp-doc-notif-read'); if(v){ const r = JSON.parse(v); if(Array.isArray(r)) this.setState({ docRead:r }); } } catch(e){}
-    this._onPhoto = (e) => this.setState({ photo: (e && typeof e.detail === 'string') ? e.detail : '' });
-    window.addEventListener('mp-doc-photo-change', this._onPhoto);
+    this._onPhoto = () => this.setState({ photo: docPhoto() });
+    window.addEventListener('mp-user-photo-change', this._onPhoto);
   }
-  componentWillUnmount(){ window.removeEventListener('storage', this._syncProfile); window.removeEventListener('mp-profile-change', this._syncProfile); window.removeEventListener('mp-citizen-change', this._syncMe); window.removeEventListener('mp-avatar-change', this._syncCPhoto); window.removeEventListener('storage', this._syncCPhoto); window.removeEventListener('mp-role-change', this._onRole); window.removeEventListener('mp-notif-change', this._onNotif); window.removeEventListener('mp-biz-role-change', this._onBizRole); window.removeEventListener('mp-ed-notif-change', this._readEd); window.removeEventListener('storage', this._onStorage); window.removeEventListener('mp-doc-photo-change', this._onPhoto); window.removeEventListener('mp-user-photo-change', this._syncBPhoto); window.removeEventListener('storage', this._syncBPhoto); }
+  componentWillUnmount(){ window.removeEventListener('storage', this._syncProfile); window.removeEventListener('mp-profile-change', this._syncProfile); window.removeEventListener('mp-citizen-change', this._syncMe); window.removeEventListener('mp-avatar-change', this._syncCPhoto); window.removeEventListener('storage', this._syncCPhoto); window.removeEventListener('mp-role-change', this._onRole); window.removeEventListener('mp-notif-change', this._onNotif); window.removeEventListener('mp-biz-role-change', this._onBizRole); window.removeEventListener('mp-ed-notif-change', this._readEd); window.removeEventListener('storage', this._onStorage); window.removeEventListener('mp-user-photo-change', this._onPhoto); window.removeEventListener('mp-user-photo-change', this._syncBPhoto); window.removeEventListener('storage', this._syncBPhoto); }
   // Кабинет врача: из открытого ЭПЗ с активной сессией доступа не уходим молча —
   // просим меню кабинета (DoctorNav) показать подтверждение. true — переход перехвачен.
   guard(e, to){
@@ -559,7 +560,8 @@ class Component extends DCLogic {
       hasPhoto: !!s.photo, noPhoto: !s.photo,
       // фото фоном: <img src="{{ }}"> браузер запрашивает до подстановки шаблона (404);
       // стиль объектом: рантайм делит строку стилей по «;», а в data:-URL она есть
-      photoStyle: s.photo ? { width:32, height:32, borderRadius:8, flex:'0 0 auto', background:`#EEF2FF url("${s.photo}") center/cover no-repeat` } : {},
+      docIni: (() => { const w = String((this.props || {}).user || '').replace(/\./g, ' ').trim().split(/\s+/); return ((w[0] || '')[0] || '') + ((w[1] || '')[0] || ''); })().toUpperCase(),
+      photoStyle: s.photo ? { width:32, height:32, borderRadius:'50%', flex:'0 0 auto', background:`#EEF2FF url("${s.photo}") center/cover no-repeat` } : {},
       onDocMe: (e) => {
         // уже в профиле — не перезагружаем страницу, а поднимаемся к началу
         if(onProfile){ if(e && e.preventDefault) e.preventDefault(); window.scrollTo({ top:0, behavior:'smooth' }); return; }

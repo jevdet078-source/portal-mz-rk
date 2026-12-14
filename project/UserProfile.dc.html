@@ -16,8 +16,13 @@
       «Отмена» / «Сохранить», Enter / Esc; ошибка — под полем; без подтверждения по SMS / БМГ;
     • адрес организации — только просмотр (вместо адреса регистрации), замок с подсказкой;
     • фото — необязательное: окно «Изменение фото профиля» (как в меню кабинета гражданина).
+  Кабинет медперсонала (cab="doc", постановка «Унифицировать профили у всех кабинетов», 14.12.2026, задача 2):
+  профиль врача — по образцу профиля гражданина: под ФИО — ИИН, под ним — БИН организации (основное место работы);
+  номер телефона и электронная почта редактируются; адреса нет. Заголовок — проп title («Профиль врача»).
   Подключение — в основной области страницы кабинета:
-    <dc-import name="UserProfile" cab="biz | nn | fk | ncels | head | kf" hint-size="100%,640px"></dc-import>
+    <dc-import name="UserProfile" cab="biz | nn | fk | ncels | head | kf | doc" hint-size="100%,640px"></dc-import>
+  Проп pp="0" — без своей панели «Прототип»: у страницы она своя, её кнопки вызывают window.mpUserProfile.pp(…)
+  ('filled' | 'empty' | 'ok' | 'fail' | 'nophoto'), состояние — window.mpUserProfile.ppState().
   Проп h — размер заголовка под соседние страницы кабинета: md (18/500, по умолчанию), m (20/600), lg (24/600).
   Кто вошёл: biz / ncels / head — демо-пользователь кабинета (head — window.mpOrgRep.head()),
   nn / fk — текущий сотрудник АРМ (window.mpArm.current(arm), переключатель «Работать от имени»);
@@ -237,9 +242,9 @@
 </helmet>
 
 <div class="up" data-h="{{ h }}" lang="{{ langAttr }}">
-  <h1 class="up-title">{{ t.title }}</h1>
+  <h1 class="up-title">{{ titleText }}</h1>
 
-  <section class="up-card" aria-label="{{ t.title }}">
+  <section class="up-card" aria-label="{{ titleText }}">
     <!-- Фото, полное ФИО, БИН организации -->
     <div class="up-hero">
       <button type="button" class="up-ava" ref="{{ avaRef }}" onClick="{{ openDlg }}" aria-haspopup="dialog" aria-label="{{ photoAct }}" data-flash="{{ flash }}">
@@ -251,7 +256,7 @@
       </button>
       <div class="up-who">
         <h2 class="up-fio"><span>{{ fioLast }}</span> <span>{{ fioFirst }}</span> <span>{{ fioMiddle }}</span></h2>
-        <div class="up-id">{{ binText }}</div>
+        <sc-for list="{{ idLines }}" as="x" hint-placeholder-count="1"><div class="up-id">{{ x.text }}</div></sc-for>
         <button type="button" class="up-btn sec" onClick="{{ openDlg }}" aria-haspopup="dialog"><i class="{{ photoIcon }}" aria-hidden="true"></i>{{ photoAct }}</button>
       </div>
     </div>
@@ -292,12 +297,14 @@
       </div>
     </sc-for>
 
-    <!-- Адрес организации — только просмотр -->
+    <!-- Адрес организации — только просмотр (в профиле врача адреса нет) -->
+    <sc-if value="{{ hasAddr }}" hint-placeholder-val="{{ true }}">
     <div class="up-row">
       <div class="up-lbl"><i class="ri-building-2-line" aria-hidden="true"></i>{{ t.addr }}</div>
       <div class="up-val">{{ addr }}</div>
       <div class="up-act"><span class="up-lock" tabIndex="0" role="img" aria-label="{{ t.lock }}" data-up-tip="{{ t.lock }}"><i class="ri-lock-line" aria-hidden="true"></i></span></div>
     </div>
+    </sc-if>
   </section>
 
   <!-- Изменение фото профиля -->
@@ -383,6 +390,7 @@
   <span class="up-sr" aria-live="polite">{{ live }}</span>
 
   <!-- Панель прототипа -->
+  <sc-if value="{{ ownPp }}" hint-placeholder-val="{{ true }}">
   <div class="{{ ppCls }}" style="{{ ppStyle }}" role="region" aria-label="Панель прототипа">
     <button type="button" class="pp-head" onClick="{{ ppToggle }}" aria-expanded="{{ ppOpen }}">
       <i class="ri-flask-line" style="font-size:16px;color:var(--n400);" aria-hidden="true"></i>
@@ -404,13 +412,14 @@
       </div>
     </sc-if>
   </div>
+  </sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:640},&quot;cab&quot;:&quot;biz&quot;}">
 // ---------- Словарь: русский и казахский (п. 4 постановки) ----------
 const T = {
   ru: {
-    title:'Профиль', bin:'БИН организации', phone:'Номер телефона', email:'Электронная почта', addr:'Адрес организации',
+    title:'Профиль', iin:'ИИН', bin:'БИН организации', phone:'Номер телефона', email:'Электронная почта', addr:'Адрес организации',
     req:'Обязательное поле', lock:'Только просмотр: данные получены из государственных информационных систем',
     change:'Изменить', add:'Добавить', cancel:'Отмена', save:'Сохранить', saving:'Сохранение…',
     noPhone:'Не указан', noMail:'Не указана',
@@ -431,7 +440,7 @@ const T = {
     kb:'КБ', mb:'МБ',
   },
   kz: {
-    title:'Профиль', bin:'Ұйымның БСН', phone:'Телефон нөмірі', email:'Электрондық пошта', addr:'Ұйымның мекенжайы',
+    title:'Профиль', iin:'ЖСН', bin:'Ұйымның БСН', phone:'Телефон нөмірі', email:'Электрондық пошта', addr:'Ұйымның мекенжайы',
     req:'Міндетті өріс', lock:'Тек қарау: деректер мемлекеттік ақпараттық жүйелерден алынған',
     change:'Өзгерту', add:'Қосу', cancel:'Болдырмау', save:'Сақтау', saving:'Сақталуда…',
     noPhone:'Көрсетілмеген', noMail:'Көрсетілмеген',
@@ -461,12 +470,14 @@ const ORG = {
   fk:    { bin:'060140011846', ru:'010000, г. Астана, район Есиль, пр. Мәңгілік Ел, 8, административное здание «Дом министерств», подъезд 5', kz:'010000, Астана қ., Есіл ауданы, Мәңгілік Ел даңғылы, 8, «Министрліктер үйі» әкімшілік ғимараты, 5-кіреберіс' },
   ncels: { bin:'980240003251', ru:'010000, г. Астана, район Байконур, ул. А. Иманова, 13', kz:'010000, Астана қ., Байқоңыр ауданы, Ә. Иманов көшесі, 13' },
   kf:    { bin:'170440027153', ru:'010000, г. Астана, район Есиль, пр. Мәңгілік Ел, 8, административное здание «Дом министерств», подъезд 5', kz:'010000, Астана қ., Есіл ауданы, Мәңгілік Ел даңғылы, 8, «Министрліктер үйі» әкімшілік ғимараты, 5-кіреберіс' },
+  doc:   { bin:'990140002374', ru:'', kz:'' },   // ГКП на ПХВ «Городская поликлиника № 4» — основное место работы (М4 СУР в «Профиле врача»)
   head:  { bin:'000140003818', ru:'020100, Акмолинская обл., Аккольский район, г. Акколь, ул. Нурмагамбетова, 98', kz:'020100, Ақмола обл., Ақкөл ауданы, Ақкөл қ., Нұрмағамбетов көшесі, 98' },
 };
 // Демо-пользователи кабинетов без своего справочника сотрудников
 const DEMO = {
   biz:   { last:'Сейтжанова', first:'Аружан', middle:'Маратовна', phone:'7015552418', email:'a.seitzhanova@astanagroup.kz' },
   ncels: { last:'Сейткали', first:'Асель', middle:'Бериковна', phone:'7019874512', email:'a.seitkali@ndda.kz' },
+  doc:   { last:'Ахметов', first:'Серик', middle:'Кайратович', iin:'850612300218', phone:'7027461583', email:'s.akhmetov@gp4.kz' },   // сессия ЭЦП «Медперсонал»
 };
 const DOMAIN = { nn:'nnczr.kz', fk:'dsm.gov.kz', kf:'dsm.gov.kz', head:'crb-akkol.kz' };
 const LAT = { а:'a',ә:'a',б:'b',в:'v',г:'g',ғ:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'i',к:'k',қ:'k',л:'l',м:'m',н:'n',ң:'n',о:'o',ө:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ұ:'u',ү:'u',ф:'f',х:'kh',һ:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',і:'i',ь:'',э:'e',ю:'yu',я:'ya' };
@@ -572,7 +583,7 @@ class Component extends DCLogic {
       scn:readScn(), toast:'', live:'', ppOpen:false, flash:false,
       dlg:false, sel:null, z:1, x:0, y:0, dErr:null, drag:false, phSaving:false, prog:0 };
   }
-  cab(){ const c = (this.props || {}).cab; return ['biz', 'nn', 'fk', 'ncels', 'head', 'kf'].indexOf(c) !== -1 ? c : 'biz'; }
+  cab(){ const c = (this.props || {}).cab; return ['biz', 'nn', 'fk', 'ncels', 'head', 'kf', 'doc'].indexOf(c) !== -1 ? c : 'biz'; }
   // Кто вошёл и его контакты; у АРМ сотрудник меняется переключателем «Работать от имени»
   sync(){
     const me = whoAmI(this.cab());
@@ -582,6 +593,7 @@ class Component extends DCLogic {
   }
   componentDidMount(){
     try { installTips(); } catch(e){}
+    if((this.props || {}).pp === '0') window.mpUserProfile = { pp:(c) => this.pp(c), ppState:() => this.ppState() };
     this._sync = () => this.sync();
     ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', 'mp-gr-ready', PHOTO_EVT].forEach(n => window.addEventListener(n, this._sync));
     this._lang = () => this.setState({ lang:readLang() });
@@ -596,6 +608,7 @@ class Component extends DCLogic {
     window.addEventListener('beforeunload', this._unload);
   }
   componentWillUnmount(){
+    if(window.mpUserProfile && (this.props || {}).pp === '0') window.mpUserProfile = null;
     ['mp-arm-ready', 'mp-arm-change', 'mp-orgrep-ready', 'mp-gr-ready', PHOTO_EVT].forEach(n => window.removeEventListener(n, this._sync));
     window.removeEventListener('mp-lang-change', this._lang);
     window.removeEventListener('storage', this._storage);
@@ -771,6 +784,13 @@ class Component extends DCLogic {
     this.setState({ c:readContacts(me), ed:{ phone:blankEd(), email:blankEd() } });
   }
   setScn(id){ try { sessionStorage.setItem(SCN, id); } catch(e){} this.setState({ scn:id }); }
+  // Сценарии для панели «Прототип» страницы (проп pp="0")
+  pp(cmd){
+    if(cmd === 'filled' || cmd === 'empty') this.setFilled(cmd === 'filled');
+    else if(cmd === 'ok' || cmd === 'fail') this.setScn(cmd);
+    else if(cmd === 'nophoto'){ const k = this.state.me && this.state.me.key; if(k) try { localStorage.removeItem(PHOTO + k); window.dispatchEvent(new CustomEvent(PHOTO_EVT, { detail:k })); } catch(e){} }
+  }
+  ppState(){ const s = this.state; return { filled: !!(s.c.phone && s.c.email), empty: !s.c.phone && !s.c.email, fail: readScn() === 'fail', photo: !!s.photo }; }
 
   renderVals(){
     const s = this.state, p = this.props || {}, t = this.t();
@@ -816,7 +836,11 @@ class Component extends DCLogic {
       t, h: p.h === 'lg' || p.h === 'm' ? p.h : 'md', langAttr: s.lang === 'kz' ? 'kk' : 'ru',
       fioLast: me.last, fioFirst: me.first, fioMiddle: me.middle,
       initials: ((me.last[0] || '') + (me.first[0] || '')).toUpperCase(),
-      binText: t.bin + ' ' + org.bin, addr: org[s.lang] || org.ru,
+      // врач: ИИН, под ним — БИН организации (задача 2); остальные кабинеты — БИН организации под ФИО
+      idLines: (this.cab() === 'doc' ? [t.iin + ' ' + (me.iin || ''), t.bin + ' ' + org.bin] : [t.bin + ' ' + org.bin]).map(text => ({ text })),
+      titleText: p.title || t.title,
+      hasAddr: this.cab() !== 'doc', addr: org[s.lang] || org.ru,
+      ownPp: p.pp !== '0',
       rows,
 
       // фото фоном и стилем-объектом: строку стилей рантайм делит по «;», а она есть в data:-URL
