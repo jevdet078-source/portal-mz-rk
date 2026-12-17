@@ -19,15 +19,16 @@
           плотные пары «подпись — значение»; ↑ ↓ в оглавлении, J / K на странице, «Следующий раздел»;
     b   — «Сводка»: первым экраном — то, что сверяет эксперт (ЛС, цена, итого затрат и сверка, контракты,
           документы), разделы ниже свёрнуты, в заголовке — главное, открыт один раздел за раз;
-    c   — «Лента»: всё на одной странице, но плотно; закреплённая строка разделов с подсветкой текущего,
-          «Свернуть все»; нулевые статьи затрат свёрнуты, «Итого» и сверка — сразу под статьями;
+    c   — «Лента» (выбрали эксперты на показе 17.12.2026): закреплённая строка разделов — вкладки, на экране только данные
+          выбранного раздела, без файлов: все файлы заявки — во вкладке «Документы» карточки (названия полей «Единого окна»);
+          нулевые статьи затрат свёрнуты, «Итого» и сверка — первой строкой статей;
     d   — «С документом»: та же плотная лента слева, справа закреплённый просмотр документа заявки — эксперт
           сверяет цифры с договором и платёжным ордером, не скачивая файлы.
 
   Модель — window.mpPrice (собирает страница), событие window 'mp-price':
     { id, secs:[{ id, title, brief, facts:[строки], groups:[G] }], summary:[{ label, value, sub, check:{ ok, text } }],
       docs:[{ id, title, name, size, ext }], onDl(name), onView(name) }
-    G: { kind:'kv', head, rows:[{ label, value, w: ''|'2'|'full', doc:[id…], empty }] }
+    G: { kind:'kv', head, rows:[{ label, value, w: ''|'2'|'full', doc:[id…], empty, file }] }   file:true — поле-документ без файла (в «Ленте» не показывается)
        { kind:'table', head, cols:[{ key, label, full, r, c, file }], rows:[{ key: значение | true }] }
        { kind:'costs', head, items:[{ n, label, v }], total, price, priceLabel }
   Отступ закреплённых элементов — CSS-переменная --nc-dtop (низ закреплённых «Назначено на» + вкладок), её ставит страница.
@@ -224,7 +225,10 @@
   .pcd-chips::-webkit-scrollbar{display:none;}
   .pcd-chip{flex:0 0 auto;height:32px;padding:0 12px;border:none;border-radius:8px;background:transparent;font-family:inherit;font-size:13px;line-height:18px;font-weight:500;color:#525866;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s;}
   .pcd-chip:hover{background:#F6F8FA;color:#0A0D14;}
-  .pcd-chip[aria-current="true"],.pcd-chip[aria-current="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
+  .pcd-chip[aria-current="true"],.pcd-chip[aria-current="true"]:hover,.pcd-chip[aria-selected="true"],.pcd-chip[aria-selected="true"]:hover{background:#EEF2FF;color:#4D42E9;font-weight:600;}
+  /* «Лента»: раздел без заголовка-аккордеона — его название уже в выбранной вкладке */
+  .pcd-one .pcd-sb{padding:16px 20px 20px;}
+  @media (max-width:640px){ .pcd-one .pcd-sb{padding:12px 12px 16px;} }
   .pcd-bar .pcd-btn{height:32px;border-color:transparent;box-shadow:none;color:#525866;}
   .pcd-bar .pcd-btn:hover{background:#F6F8FA;border-color:transparent;}
 
@@ -300,10 +304,9 @@
   <!-- C: закреплённая строка разделов (подсветка текущего при прокрутке) -->
   <sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
     <nav class="pcd-bar" aria-label="Разделы заявки">
-      <div class="pcd-chips">
-        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="5"><button type="button" class="pcd-chip" aria-current="{{ c.cur }}" onClick="{{ c.go }}">{{ c.title }}</button></sc-for>
+      <div class="pcd-chips" role="tablist" aria-label="Разделы заявки">
+        <sc-for list="{{ chips }}" as="c" hint-placeholder-count="5"><button type="button" role="tab" class="pcd-chip" id="{{ c.tid }}" aria-selected="{{ c.cur }}" aria-controls="{{ c.pid }}" tabIndex="{{ c.ti }}" onClick="{{ c.go }}" onKeyDown="{{ c.key }}">{{ c.title }}</button></sc-for>
       </div>
-      <button type="button" class="pcd-btn" onClick="{{ toggleAll }}" aria-label="{{ allLabel }}"><i class="{{ allIcon }}" aria-hidden="true"></i><span>{{ allLabel }}</span></button>
     </nav>
   </sc-if>
 
@@ -332,7 +335,7 @@
       </sc-if>
 
       <sc-for list="{{ secs }}" as="s" hint-placeholder-count="3">
-        <section class="pcd-sec" id="{{ s.domId }}" aria-labelledby="{{ s.hid }}">
+        <section class="pcd-sec" id="{{ s.domId }}" role="{{ s.role }}" aria-labelledby="{{ s.hid }}">
           <sc-if value="{{ s.isAcc }}" hint-placeholder-val="{{ true }}">
             <h2 style="margin:0;">
               <button type="button" class="pcd-sh" id="{{ s.hid }}" aria-expanded="{{ s.open }}" aria-controls="{{ s.bid }}" onClick="{{ s.toggle }}">
@@ -520,10 +523,10 @@ const POS = 'mp-nc-dv-pos';
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    this.state = { v:0, dv: readV(), key:null, a:0, acc:{}, zero:{}, spy:null, doc:null, vOpen:false, docsAll:false };
+    this.state = { v:0, dv: readV(), key:null, a:0, ct:null, acc:{}, zero:{}, spy:null, doc:null, vOpen:false, docsAll:false };
     // вернулись на вкладку той же заявки — тот же раздел, раскрытия и документ
     try { const p = JSON.parse(sessionStorage.getItem(POS) || 'null'), M = window.mpPrice;
-      if(p && M && p.id === M.id && p.dv === this.state.dv) Object.assign(this.state, { key:M.id, a:p.a || 0, acc:p.acc || {}, zero:p.zero || {}, doc:p.doc || null, docsAll: !!p.docsAll }); } catch(e){}
+      if(p && M && p.id === M.id && p.dv === this.state.dv) Object.assign(this.state, { key:M.id, a:p.a || 0, ct:p.ct || null, acc:p.acc || {}, zero:p.zero || {}, doc:p.doc || null, docsAll: !!p.docsAll }); } catch(e){}
     this._id = 'pcd' + (++uid);
   }
   M(){ return window.mpPrice || null; }
@@ -547,7 +550,7 @@ class Component extends DCLogic {
     this._out = (e) => { if(this.state.vOpen && !(e.target.closest && e.target.closest('.pcd-vh'))) this.setState({ vOpen:false }); };
     document.addEventListener('mousedown', this._out);
     // подсветка текущего раздела при прокрутке (C, D)
-    this._scroll = () => { if(this.state.dv !== 'c' && this.state.dv !== 'd') return; cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); };
+    this._scroll = () => { if(this.state.dv !== 'd') return; cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); };
     window.addEventListener('scroll', this._scroll, { passive:true });
     this._rs = () => fillKv(document.getElementById(this._id));
     window.addEventListener('resize', this._rs);
@@ -556,10 +559,10 @@ class Component extends DCLogic {
   }
   componentDidUpdate(){
     const st = this.state;
-    if(st.key){ const p = JSON.stringify({ id:st.key, dv:st.dv, a:st.a, acc:st.acc, zero:st.zero, doc:st.doc, docsAll:st.docsAll });
+    if(st.key){ const p = JSON.stringify({ id:st.key, dv:st.dv, a:st.a, ct:st.ct, acc:st.acc, zero:st.zero, doc:st.doc, docsAll:st.docsAll });
       if(p !== this._pos){ this._pos = p; try { sessionStorage.setItem(POS, p); } catch(e){} } }
     // подсветка раздела сразу, а не с первой прокрутки
-    if((st.dv === 'c' || st.dv === 'd') && st.spy == null){ cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); }
+    if(st.dv === 'd' && st.spy == null){ cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(() => this.spy()); }
     setTimeout(this._rs, 0); if(!this._ro && window.ResizeObserver){ const r = document.getElementById(this._id); if(r){ this._ro = new ResizeObserver(() => this._rs()); this._ro.observe(r); } } }
   componentWillUnmount(){
     window.removeEventListener('mp-price', this._on); window.removeEventListener('mp-nc-dv-change', this._dv);
@@ -595,7 +598,7 @@ class Component extends DCLogic {
   }
 
   // ── пары «подпись — значение», таблицы, статьи затрат ──
-  groupVals(g, si, loose, sid){
+  groupVals(g, si, loose, sid, bare){
     const M = this.M(), st = this.state, docOn = st.dv === 'd' ? this.curDoc() : null;
     const fileOf = (id) => { const d = (M.docs || []).find(x => x.id === id); if(!d) return null;
       return { name:d.name, size:d.size || '', ext:d.ext, badge:badge(d.ext, loose ? 32 : 24), on: docOn && docOn.id === d.id ? 'true' : 'false',
@@ -604,13 +607,15 @@ class Component extends DCLogic {
     const base = { tblCls:'pcd-tbl', isKv:false, isTable:false, isCosts:false, hasHead: !!g.head, head:g.head || '', rows:[], cols:[], trs:[], items:[] };
     if(g.kind === 'kv'){
       const W = { '2':'pcd-c pcd-w2', full:'pcd-c pcd-wf' };
-      return { ...base, isKv:true, rows:(g.rows || []).map(r => { const files = (r.doc || []).map(fileOf).filter(Boolean); const isFile = files.length > 0;
+      // «Лента»: поля-документы не показываются — файлы во вкладке «Документы»
+      const kvRows = (g.rows || []).filter(r => !(bare && (r.file || (r.doc && r.doc.length))));
+      return { ...base, isKv:true, none: !kvRows.length, rows:kvRows.map(r => { const files = (r.doc || []).map(fileOf).filter(Boolean); const isFile = files.length > 0;
         const empty = !isFile && (r.value == null || String(r.value).trim() === '');
         return { label:r.label, value: empty ? (r.empty || '—') : String(r.value), ddCls: empty ? 'pcd-empty' : '', isText: !isFile, isFile, files, cls: W[r.w] || 'pcd-c' }; }) };
     }
     if(g.kind === 'table'){
       const has = (c) => g.rows.some(row => { const v = row[c.key]; return !(v == null || v === '' || v === false); });
-      const gc = g.cols.filter(has);
+      const gc = g.cols.filter(c => has(c) && !(bare && c.file));
       const cols = gc.map(c => ({ label: loose ? (c.full || c.label) : c.label, full:c.full || '', hasTip: !loose && !!c.full, noTip: loose || !c.full,
         cls: c.r ? 'pcd-r' : c.c ? 'pcd-cc' : '', style: c.w && !loose ? 'width:' + c.w + ';' : '' }));
       const trs = g.rows.map(row => ({ tds: gc.map(c => { const v = row[c.key];
@@ -647,7 +652,7 @@ class Component extends DCLogic {
       pos:'', noPrev:true, noNext:true, goPrev:() => {}, goNext:() => {}, nextLabel:'', docsLabel:'', docsMore:false, docsMoreLabel:'', showDocs:() => {}, allLabel:'', allIcon:'', toggleAll:() => {} };
     if(!M) return base;
     // другая заявка — состояние вида с начала
-    if(st.key !== M.id){ st.key = M.id; st.a = 0; st.acc = {}; st.zero = {}; st.spy = null; st.doc = null; st.vOpen = false; st.docsAll = false; }
+    if(st.key !== M.id){ st.key = M.id; st.a = 0; st.ct = null; st.acc = {}; st.zero = {}; st.spy = null; st.doc = null; st.vOpen = false; st.docsAll = false; }
     const loose = dv === 'now', secsM = M.secs || [], n = secsM.length;
     const ai = Math.min(st.a, n - 1);
     const isOpen = (s, i) => {
@@ -656,17 +661,20 @@ class Component extends DCLogic {
       if(dv === 'b') return (st.acc.one !== undefined ? st.acc.one : 'price') === s.id;   // «Сводка»: открыт один раздел, сначала — цена
       return st.acc[s.id] != null ? st.acc[s.id] : true;
     };
-    const secs = secsM.map((s, i) => ({ s, i })).filter(x => dv !== 'a' || x.i === ai).map(({ s, i }) => {
-      const open = isOpen(s, i);
-      return { domId:this._id + '-s-' + s.id, hid:this._id + '-h-' + s.id, bid:this._id + '-b-' + s.id, title:s.title,
-        facts: dv === 'b' && !open ? (s.facts || []).join(' · ') : '', isAcc: dv !== 'a', isPlain: dv === 'a', open,
+    // «Лента»: на экране только выбранный раздел
+    const ct = secsM.some(s => s.id === st.ct) ? st.ct : (secsM[0] && secsM[0].id);
+    const one = dv === 'c';
+    const secs = secsM.map((s, i) => ({ s, i })).filter(x => (dv !== 'a' || x.i === ai) && (!one || x.s.id === ct)).map(({ s, i }) => {
+      const open = one || isOpen(s, i);
+      return { domId:this._id + '-s-' + s.id, hid:this._id + (one ? '-tab-' : '-h-') + s.id, bid:this._id + '-b-' + s.id, title:s.title, role: one ? 'tabpanel' : 'region',
+        facts: dv === 'b' && !open ? (s.facts || []).join(' · ') : '', isAcc: dv !== 'a' && !one, isPlain: dv === 'a', open,
         toggle: () => { if(dv === 'b') this.setState({ acc:{ one: open ? null : s.id } });
           else this.setState({ acc:{ ...st.acc, [s.id]: !open } });
           if(dv === 'b' && !open) setTimeout(() => { const el = document.getElementById(this._id + '-s-' + s.id); if(el && el.getBoundingClientRect().top < this.top()) this.scrollTo(el, false); }, 0); },
         hasNext: dv === 'a' && i < n - 1,
-        groups: open ? (s.groups || []).map(g => this.groupVals(g, i, loose, s.id)) : [] };
+        groups: open ? (s.groups || []).map(g => this.groupVals(g, i, loose, s.id, one)).filter(g => !g.none) : [] };
     });
-    const out = { ...base, secs, rootCls:'pcd' + (loose ? ' pcd-loose' : '') };
+    const out = { ...base, secs, rootCls:'pcd' + (loose ? ' pcd-loose' : '') + (one ? ' pcd-one' : '') };
 
     if(dv === 'a'){
       Object.assign(out, { isA:true, layCls:'pcd-a', mainCls:'pcd-feed',
@@ -691,9 +699,21 @@ class Component extends DCLogic {
         .concat(cut ? [] : miss.map(m => ({ has:false, miss:true, title:m.title, tip:m.tip || 'Файлы не прикреплены', ext:'', badge:'', aria:'', open:() => {} })));
       out.docsMore = cut; out.docsMoreLabel = 'Ещё ' + (docs.length + miss.length - LIM); out.showDocs = () => this.setState({ docsAll:true });
     }
-    if(dv === 'c' || dv === 'd'){
+    if(dv === 'c'){
+      out.isC = true;
+      const pick = (j, focus) => { const s = secsM[j]; if(!s) return; this.setState({ ct:s.id });
+        setTimeout(() => { const r = document.getElementById(this._id);
+          // раздел начинался выше закреплённой строки — вернуть начало под неё
+          if(r && r.getBoundingClientRect().top < this.top()) this.scrollTo(r, false);
+          if(focus){ const b = document.getElementById(this._id + '-tab-' + s.id); if(b) b.focus(); } }, 0); };
+      out.chips = secsM.map((s, i) => ({ title:s.title, tid:this._id + '-tab-' + s.id, pid:this._id + '-s-' + s.id, cur: s.id === ct ? 'true' : 'false', ti: s.id === ct ? '0' : '-1',
+        go: () => pick(i, false),
+        key: (e) => { let j = -1; if(e.key === 'ArrowRight') j = (i + 1) % n; else if(e.key === 'ArrowLeft') j = (i - 1 + n) % n; else if(e.key === 'Home') j = 0; else if(e.key === 'End') j = n - 1;
+          if(j < 0) return; e.preventDefault(); pick(j, true); } }));
+    }
+    if(dv === 'd'){
       const cur = st.spy || (secsM[0] && secsM[0].id);
-      out.isC = dv === 'c'; out.isD = dv === 'd';
+      out.isD = true;
       out.chips = secsM.map(s => ({ title:s.title, short:s.short || s.title, cur: s.id === cur ? 'true' : 'false',
         go: () => { const open = isOpen(s, 0); if(!open) this.setState({ acc:{ ...st.acc, [s.id]: true } }); this.setState({ spy:s.id });
           setTimeout(() => this.scrollTo(document.getElementById(this._id + '-s-' + s.id), true), 0); } }));
