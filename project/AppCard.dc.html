@@ -56,7 +56,9 @@
     tabs:[{id, label, icon, count, countTone: ''|'o'|'g', countTip}], tab, onTab(id)
     data:[{id, title, open, count, countTone: 'o'|'g', countTip, cards:[{title, tip, groups:[{head, rows:[{label, value, w: ''|'2'|'full', files:[{name, size, ext, badge, onDl}],
            anchor, rem, remTone: 'o'|'g', fix, act:{icon, label, on, onClick}}]}]}]}]   ← rem / fix / act — замечания эксперта к полю (АРМ)
-    docs:[{id, title, items:[{title, meta, ext, badge, tip, onView, onDl}], empty, emptyIcon}]
+    docs:[{id, title, items:[{title, meta, ext, badge, tip, onView, onDl, req, miss}], parts:[{title, items}], list, empty, emptyIcon}]
+      parts — подгруппы внутри карточки (разделы заявки, АРМ НЦЭЛС); list — файлы строками списка, а не плитками;
+      req — красная * как в «Едином окне»; miss — поле без файла («Файлы не прикреплены»)
   Раздел «Данных» раскрывается извне событием window 'mp-card-acc' (detail: { id }).
   Мастер: stages:[{label, state: fill|next|…}] — fill «Подача заявки» с карандашом, next — этап после подачи (без номера);
     wiz:{ cur, steps:[{label, state: done|bad|todo|lock, tip}], onGo(i), onBack(), onNext(), onCancel(), submit, note:{text, tone: ''|'o'}, off }
@@ -280,6 +282,21 @@
   .acx-file{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border:1px solid #E2E4E9;border-radius:12px;min-width:0;background:#fff;}
   .acx-ftitle{font-size:14px;line-height:20px;font-weight:500;color:#0A0D14;overflow-wrap:anywhere;}
   .acx-fmeta{font-size:13px;line-height:18px;color:#525866;overflow-wrap:anywhere;}
+  .acx-dparts{display:flex;flex-direction:column;gap:18px;}
+  .acx-dph{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:600;color:#525866;}
+  .acx-file-w{grid-column:1 / -1;}
+  .acx-req{margin-left:2px;color:#DF1C41;font-weight:600;cursor:help;}
+  .acx-file-miss{border-style:dashed;background:#FBFCFD;}
+  /* список: одна плашка на карточку, файлы — строками с разделителем, разделы заявки — строками-заголовками групп
+     (без пустых половин, как у плиток, когда в разделе один файл) */
+  .acx-flist{gap:0;border:1px solid #E2E4E9;border-radius:12px;overflow:hidden;background:#fff;}
+  .acx-flist .acx-dpart,.acx-flist .acx-fl{display:contents;}
+  .acx-flist .acx-dph{margin:0;padding:7px 14px;background:#F6F8FA;border-top:1px solid #E2E4E9;font-size:12px;line-height:16px;font-weight:600;color:#525866;}
+  .acx-flist .acx-file{border:none;border-radius:0;border-top:1px solid #E2E4E9;padding:10px 12px 10px 14px;min-height:58px;transition:background .15s;}
+  .acx-flist .acx-file:hover{background:#FBFCFD;}
+  .acx-flist .acx-file-miss,.acx-flist .acx-file-miss:hover{background:#FBFCFD;}
+  .acx-flist .acx-top{border-top:none;}
+  .acx-fmiss{width:40px;height:40px;border-radius:8px;background:#F6F8FA;color:#868C98;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:18px;}
 
   /* ── вкладка «Шаги» (разметку рисует страница): ход рассмотрения в оформлении прежней «Истории» ── */
   .acx-steps{list-style:none;margin:0;padding:0;}
@@ -631,13 +648,21 @@
           </div>
           <div class="acx-dcard-b">
             <sc-if value="{{ g.hasItems }}" hint-placeholder-val="{{ true }}">
-              <div class="acx-files">
-                <sc-for list="{{ g.items }}" as="d" hint-placeholder-count="2">
-                  <div class="acx-file">
-                    <span style="{{ d.badge }}">{{ d.ext }}</span>
-                    <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="acx-ftitle">{{ d.title }}<sc-if value="{{ d.hasTip }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line acx-info" tabIndex="0" role="img" aria-label="{{ d.tip }}" data-tip="{{ d.tip }}"></i></sc-if></span><span class="acx-fmeta">{{ d.meta }}</span></span>
-                    <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
-                    <button type="button" class="acx-ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button>
+              <div class="{{ g.wrapCls }}">
+                <sc-for list="{{ g.parts }}" as="p" hint-placeholder-count="1">
+                  <div class="acx-dpart">
+                    <sc-if value="{{ p.hasTitle }}" hint-placeholder-val="{{ false }}"><h3 class="{{ p.hCls }}">{{ p.title }}</h3></sc-if>
+                    <div class="{{ g.filesCls }}">
+                      <sc-for list="{{ p.items }}" as="d" hint-placeholder-count="2">
+                        <div class="{{ d.cls }}">
+                          <sc-if value="{{ d.hasFile }}" hint-placeholder-val="{{ true }}"><span style="{{ d.badge }}">{{ d.ext }}</span></sc-if>
+                          <sc-if value="{{ d.miss }}" hint-placeholder-val="{{ false }}"><span class="acx-fmiss" aria-hidden="true"><i class="ri-file-forbid-line"></i></span></sc-if>
+                          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span class="acx-ftitle">{{ d.title }}<sc-if value="{{ d.req }}" hint-placeholder-val="{{ false }}"><span class="acx-req" role="img" aria-label="обязательный" data-tip="Обязательный документ">*</span></sc-if><sc-if value="{{ d.hasTip }}" hint-placeholder-val="{{ false }}"> <i class="ri-information-line acx-info" tabIndex="0" role="img" aria-label="{{ d.tip }}" data-tip="{{ d.tip }}"></i></sc-if></span><span class="acx-fmeta">{{ d.meta }}</span></span>
+                          <sc-if value="{{ d.hasView }}" hint-placeholder-val="{{ false }}"><button type="button" class="acx-ib" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" data-tip="Просмотреть"><i class="ri-eye-line"></i></button></sc-if>
+                          <sc-if value="{{ d.hasFile }}" hint-placeholder-val="{{ true }}"><button type="button" class="acx-ib" onClick="{{ d.onDl }}" aria-label="{{ d.dlLabel }}" data-tip="Скачать"><i class="ri-download-2-line"></i></button></sc-if>
+                        </div>
+                      </sc-for>
+                    </div>
                   </div>
                 </sc-for>
               </div>
@@ -1014,9 +1039,17 @@ class Component extends DCLogic {
     return { data };
   }
   docsVals(M){
-    const docs = (M.docs || []).map(g => ({ hid:'acx-dg-' + g.id, title:g.title, items:(g.items || []).map(d => ({ ...d, hasTip: !!d.tip, tip:d.tip || '', hasView: !!d.onView,
-      viewLabel:'Просмотреть: ' + d.title, dlLabel:'Скачать: ' + d.title, onDl: d.onDl || (() => {}) })),
-      hasItems: (g.items || []).length > 0, hasCount: (g.items || []).length > 0, count:(g.items || []).length, hasEmpty: !(g.items || []).length, empty:g.empty || '', emptyIcon:g.emptyIcon || 'ri-information-line' }));
+    const it = (d) => ({ ...d, hasTip: !!d.tip, tip:d.tip || '', hasView: !!d.onView && !d.miss, hasFile: !d.miss, miss: !!d.miss, req: !!d.req,
+      // длинное название поля (ЕО) — карточка на всю строку, чтобы название читалось целиком
+      cls:'acx-file' + (d.miss ? ' acx-file-miss' : '') + (String(d.title || '').length > 110 ? ' acx-file-w' : ''),
+      viewLabel:'Просмотреть: ' + d.title, dlLabel:'Скачать: ' + d.title, onDl: d.onDl || (() => {}) });
+    const docs = (M.docs || []).map(g => {
+      const parts = (g.parts || [{ title:'', items:g.items || [] }]).map(p => { const items = (p.items || []).map(it);
+        return { title:p.title || '', hasTitle: !!p.title, hCls:'acx-dph', items, count:String(items.filter(d => !d.miss).length) }; }).filter(p => p.items.length);
+      // список: у первой строки нет верхнего разделителя (его заменяет рамка плашки)
+      if(g.list && parts[0]){ const p0 = parts[0]; if(p0.hasTitle) p0.hCls += ' acx-top'; else p0.items[0].cls += ' acx-top'; }
+      const n = parts.reduce((k, p) => k + p.items.filter(d => !d.miss).length, 0), any = parts.some(p => p.items.length);
+      return { hid:'acx-dg-' + g.id, title:g.title, parts, wrapCls: g.list ? 'acx-dparts acx-flist' : 'acx-dparts', filesCls: g.list ? 'acx-fl' : 'acx-files', hasItems:any, hasCount: n > 0, count:n, hasEmpty: !any, empty:g.empty || '', emptyIcon:g.emptyIcon || 'ri-information-line' }; });
     return { docs };
   }
 
