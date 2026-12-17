@@ -34,7 +34,8 @@
     { id, secs:[{ id, title, brief, facts:[строки], groups:[G] }], summary:[{ label, value, sub, check:{ ok, text } }],
       docs:[{ id, title, name, size, ext }], onDl(name), onView(name) }
     G: { kind:'kv', head, rows:[{ label, value, w: ''|'2'|'full', doc:[id…], empty, file }] }   file:true — поле-документ без файла (в «Ленте» не показывается)
-       { kind:'table', head, cols:[{ key, label, full, r, c, file }], rows:[{ key: значение | true }] }
+          { sub:'Контакты' } — подзаголовок внутри плашки на всю ширину; keep:true — документ виден и в «Ленте» (остаётся в своём блоке)
+       { kind:'table', head, cols:[{ key, label, full, r, c, file, keep }], rows:[{ key: значение | true }] }
        { kind:'costs', head, items:[{ n, label, v }], total, price, priceLabel }
   Отступ закреплённых элементов — CSS-переменная --nc-dtop (низ закреплённых «Назначено на» + вкладок), её ставит страница.
 -->
@@ -90,6 +91,11 @@
   @container (min-width:1300px){ .pcd-kv-g{--pcd-lw:13cqw;grid-template-columns:repeat(3,minmax(0,1fr));} .pcd-w2{grid-column:span 2;} }
   @container (min-width:1720px){ .pcd-kv-g{--pcd-lw:10cqw;grid-template-columns:repeat(4,minmax(0,1fr));} }
   @container (min-width:2150px){ .pcd-kv-g{--pcd-lw:8cqw;grid-template-columns:repeat(5,minmax(0,1fr));} }
+  /* подзаголовок внутри плашки («Контакты», «Контактное лицо», «Данные о доверенности») — строка на всю ширину */
+  .pcd .pcd-c.pcd-sub{grid-column:1 / -1;display:block;margin-top:-1px;padding:6px 12px;background:#FBFCFD;border-top:1px solid #E2E4E9;}
+  .pcd .pcd-c.pcd-sub dt{font-size:12px;line-height:16px;font-weight:600;color:#525866;}
+  .pcd-loose .pcd-c.pcd-sub{margin:0;padding:8px 0 0;background:none;border:none;}
+  .pcd-loose .pcd-c.pcd-sub dt{font-size:15px;line-height:22px;color:#0A0D14;}
   /* файл в ячейке */
   .pcd-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px;}
   .pcd-fchip{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:3px 3px 3px 6px;border:1px solid #E2E4E9;border-radius:10px;background:#fff;font-size:13px;line-height:18px;font-weight:500;transition:border-color .15s,background .15s;}
@@ -610,24 +616,26 @@ class Component extends DCLogic {
     const base = { tblCls:'pcd-tbl', isKv:false, isTable:false, isCosts:false, hasHead: !!g.head, head:g.head || '', rows:[], cols:[], trs:[], items:[] };
     if(g.kind === 'kv'){
       const W = { '2':'pcd-c pcd-w2', full:'pcd-c pcd-wf' };
-      // «Лента»: поля-документы не показываются — файлы во вкладке «Документы»
-      const kvRows = (g.rows || []).filter(r => !(bare && (r.file || (r.doc && r.doc.length))));
-      return { ...base, isKv:true, none: !kvRows.length, rows:kvRows.map(r => { const files = (r.doc || []).map(fileOf).filter(Boolean); const isFile = files.length > 0;
+      // «Лента»: поля-документы не показываются — файлы во вкладке «Документы»; keep — документ остаётся в своём блоке
+      // (доверенность и сопроводительное письмо — у доверенного лица, документы закупа ЕД — у МИ отечественного производства, доработки 17.12.2026)
+      const kvRows = (g.rows || []).filter(r => !(bare && !r.keep && (r.file || (r.doc && r.doc.length))));
+      return { ...base, isKv:true, none: !kvRows.length, rows:kvRows.map(r => { if(r.sub) return { label:r.sub, value:'', ddCls:'', isText:false, isFile:false, files:[], cls:'pcd-c pcd-sub' };
+        const files = (r.doc || []).map(fileOf).filter(Boolean); const isFile = files.length > 0;
         const empty = !isFile && (r.value == null || String(r.value).trim() === '');
         return { label:r.label, value: empty ? (r.empty || '—') : String(r.value), ddCls: empty ? 'pcd-empty' : '', isText: !isFile, isFile, files, cls: W[r.w] || 'pcd-c' }; }) };
     }
     if(g.kind === 'table'){
       const has = (c) => g.rows.some(row => { const v = row[c.key]; return !(v == null || v === '' || v === false); });
-      const gc = g.cols.filter(c => has(c) && !(bare && c.file));
+      const gc = g.cols.filter(c => has(c) && !(bare && c.file && !c.keep));
       const cols = gc.map(c => ({ label: loose ? (c.full || c.label) : c.label, full:c.full || '', hasTip: !loose && !!c.full, noTip: loose || !c.full,
         cls: c.r ? 'pcd-r' : c.c ? 'pcd-cc' : '', style: c.w && !loose ? 'width:' + c.w + ';' : '' }));
       const trs = g.rows.map(row => ({ tds: gc.map(c => { const v = row[c.key];
         const f = c.file ? fileOf(v) : null, blank = !f && (v == null || v === '' || v === false);
         return { label:c.label, cls: (c.r ? 'pcd-r' : c.c ? 'pcd-cc' : c.nw ? 'pcd-nw' : '') + (blank ? ' pcd-e' : '') + (f ? ' pcd-tf' : ''), isFile: !!f, f: f || {}, isYes: v === true, isText: !f && v !== true && !(c.url && !blank), isUrl: !!c.url && !blank,
           href: c.url && !blank ? 'https://' + String(v).replace(/^https?:\/\//, '') : '',
-          text: v === true ? '' : blank ? (c.c ? '' : '—') : c.url ? '№ ' + String(v).split('/').filter(Boolean).pop() : String(v) }; }) }));
+          text: v === true ? '' : blank ? (c.c || g.quiet ? '' : '—') : c.url ? '№ ' + String(v).split('/').filter(Boolean).pop() : String(v) }; }) }));
       // два и больше файловых столбца — в ячейке значок и действия, имя файла в подсказке (иначе таблица не помещается)
-      return { ...base, isTable:true, cols, trs, tblCls: 'pcd-tbl' + (gc.filter(c => c.file).length > 1 ? ' pcd-tbl-mf' : '') };
+      return { ...base, isTable:true, cols, trs, tblCls: 'pcd-tbl' + (gc.filter(c => c.file).length > 1 && gc.length > 5 ? ' pcd-tbl-mf' : '') };
     }
     if(g.kind === 'costs'){
       const key = M.id + ':' + sid, open = loose || !!st.zero[key];
