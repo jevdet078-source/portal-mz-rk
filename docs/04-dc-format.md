@@ -145,7 +145,7 @@ const tabs = data.map(t => ({
 | `mp-hc-slow` (sessionStorage) | `1` — медленная загрузка (скелет) | панель «Прототип» `Проверка здоровья` |
 | `mp-hc-codes` (sessionStorage) | `1` — показывать номера вопросов из ПЗ (Б8.2, Л5…) | панель «Прототип» `Проверка здоровья` |
 | `mp-org-head` | `{ iin, fio, post, bin, org }` — вошёл первый руководитель медорганизации (профиль с `firstHead`) | `Вход` → `PortalHeader`, `OrgRepData`, страницы отчётности руководителя |
-| `mp-orgrep-db` | `{ v:2, forms:[id], assigns:[{ id, emp, role, forms, at }] }` — формы организации и назначения | `OrgRepData` (window.mpOrgRep) ↔ `Администрирование отчётности`, `OrgReportsNav` (событие `mp-orgrep-change`) |
+| `mp-orgrep-db` | `{ v:3, forms:[id], resp:{ [formId]:{ exec, rev } } }` — формы организации, исполнитель и проверяющий по каждой (данные v2 сбрасываются на пример) | `OrgRepData` (window.mpOrgRep) ↔ `Администрирование отчётности`, `OrgReportsNav` (событие `mp-orgrep-change`) |
 | `mp-gr-db` | `{ v:1, edits:{ '<№ РУ>': { set:{ поле:значение }, hist:[запись истории] } } }` — правки записей Государственного реестра ЛС и МИ (смена состояния РУ, внесение изменений, исправление технической ошибки) | `GosReestrData` (window.mpGr) ↔ `АРМ КФ` (пишет), `Государственный реестр` (читает; событие `mp-gr-change`) |
 | `mp-gr-pub-scn` (sessionStorage) | `ok` / `loading` / `empty` / `down` — состояние открытого Госреестра для показа (сервис недоступен) | панель «Прототип» `Государственный реестр` |
 | `mp-arm-user-kf` | id сотрудника КФ, от имени которого работает АРМ КФ («Работать от имени»: `akhmetov` — администратор, `rakhmanberdieva` — эксперт) | `АРМ КФ` ↔ `GrArmCard` (событие `mp-arm-change`) |
@@ -155,7 +155,7 @@ const tabs = data.map(t => ({
 | `mp-repforms-role` | `exec` / `head` (медорганизация), `nnExec` / `nnHead` (ННЦРЗ), `uzExec` / `uzHead` (УЗ) — роль для показа | «Показ прототипа» страниц статических форм |
 | `mp-repforms-scn` (sessionStorage) | `{ list, pass, table, save, excel }` — состояния для показа (загрузка, ошибка, недоступна, сбой сохранения, сценарии Excel) | «Показ прототипа» страниц статических форм |
 | `mp-repforms-flash` (sessionStorage) | сообщение для следующей страницы (после удаления / создания отчёта) | `Таблица формы` → `Паспорт формы` |
-| `mp-orgrep-scn` (sessionStorage) | состояние для показа: `ok` / `loading` / `error` / `noEmp` / `saveErr` / `empty` | «Показ прототипа» на страницах отчётности руководителя |
+| `mp-orgrep-scn` (sessionStorage) | состояние для показа: `ok` / `loading` / `error` / `noEmp` / `saveErr` | «Показ прототипа» на страницах отчётности руководителя |
 | `mp-epz-child-scn` (sessionStorage) | ответ сервиса ЭПЗ ребёнка в прототипе: `data` / `partial` / `empty` / `slow` / `error` / `denied` | `ЭПЗ ребёнка` (панель «Прототип») |
 | `mp-epz-child-flt` (sessionStorage) | `{ "<ИИН>:<подраздел>": { q, dd, page } }` — поиск, фильтры и страница реестров ЭПЗ ребёнка | `ЭПЗ ребёнка` |
 | `mp-help-tab` (sessionStorage) | `help` / `npa` — последняя открытая вкладка панели «Материалы»; на страницах «Инструкции» и «Нормативная база» панель открывается на своей вкладке | `PortalHeader`, событие `mp-help-tab` от `HelpCenter` / `NpaBase` |

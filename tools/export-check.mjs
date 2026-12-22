@@ -43,8 +43,11 @@ async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
 const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|XlsxKit|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData|PriceCardData)\.dc\.html$/;
-let ok = 0;
-for (const f of (process.env.SKIP_PAGES ? [] : files)) {
+// PART=1/4 … 4/4 — страницы частями, в параллельных процессах; сценарии тогда отдельно: SKIP_PAGES=1
+const part = process.env.PART ? process.env.PART.split('/').map(Number) : null;
+let ok = 0, seen = 0;
+for (const f of (process.env.SKIP_PAGES ? [] : files.filter((_, i) => !part || i % part[1] === part[0] - 1))) {
+  seen++;
   const { page, errors, online } = await open(f);
   await wait(2500);
   const text = await page.evaluate(() => (document.body.innerText || '').trim().length);
@@ -55,10 +58,11 @@ for (const f of (process.env.SKIP_PAGES ? [] : files)) {
   if (bad.length) fails.push(f + ' — ' + bad.join('; ')); else ok++;
   await page.close();
 }
-console.log(`Страницы: ${ok} из ${files.length} без ошибок`);
+console.log(`Страницы: ${ok} из ${seen} без ошибок${part ? ` (часть ${part.join(' из ')}, всего ${files.length})` : ''}`);
 
 // 2) сценарии
 async function scenario(name, fn) {
+  if (part) return;
   try { const r = await fn(); console.log('✓', name, r ? '— ' + r : ''); }
   catch (e) { fails.push('Сценарий «' + name + '»: ' + e.message); console.log('✗', name, '—', e.message); }
 }
@@ -219,6 +223,22 @@ await scenario('Проверка здоровья: старт → «Начать
   if (errors.length) throw new Error(errors[0]);
   await page.close();
   return 'шаг 1 из 5 у 52-летней, результат с плашкой 103 и тремя направлениями';
+});
+
+await scenario('Администрирование отчётности: выбрать форму → назначить ответственных → заменить с подтверждением', async () => {
+  const { page, errors } = await open('Администрирование отчётности.dc.html', { ls: { 'mp-profile': 'medical', 'mp-org-head': JSON.stringify({ iin: '720304450218', fio: 'Жакупова Гульмира Сапаровна' }) } });
+  await page.waitForSelector('.ad-row[id]', { timeout: 30000 }); await wait(500);
+  const tap = async (sel, t = '') => { const h = await page.evaluateHandle((s, t) => [...document.querySelectorAll(s)].find((x) => x.innerText.trim().startsWith(t)), sel, t); if (!h.asElement()) throw new Error('нет «' + (t || sel) + '»'); await h.asElement().click(); await wait(250); };
+  const row = () => page.evaluate(() => (document.querySelector('#fr-f10') || { innerText: '' }).innerText);
+  await tap('.ad-hero .ad-btn', 'Выбрать отчётные формы'); await tap('.ad-po', '10-Ново'); await tap('.ad-m-ft .pri', 'Сохранить'); await wait(900);
+  await tap('#fr-f10 .ad-btn', 'Назначить ответственных');
+  await tap('#ad-s-exec'); await tap('.ad-menu.fix .ad-opt', 'Кравченко'); await tap('#ad-s-rev'); await tap('.ad-menu.fix .ad-opt', 'Исмаилов'); await tap('.ad-m-ft .pri', 'Сохранить'); await wait(900);
+  if (!/Кравченко[^]*Исмаилов/.test(await row())) throw new Error('ответственные не назначены');
+  await tap('#fr-f10 .ad-ib'); await tap('#ad-s-exec'); await tap('.ad-menu.fix .ad-opt', 'Сарсенбаева'); await tap('.ad-m-ft .pri', 'Сохранить'); await tap('.ad-m-ft .pri', 'Подтвердить'); await wait(900);
+  if (!/Сарсенбаева/.test(await row())) throw new Error('исполнитель не заменён');
+  if (errors.length) throw new Error(errors[0]);
+  await page.close();
+  return 'форма добавлена, назначена, исполнитель заменён';
 });
 
 await scenario('Главная J на телефоне 375 px — без горизонтальной прокрутки', async () => {
