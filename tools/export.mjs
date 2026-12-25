@@ -197,12 +197,12 @@ const GROUPS = [
   { title: 'Компоненты', desc: 'Общие блоки и витрины компонентов дизайн-системы', icon: 'ri-shapes-line', pages: [
     'Header', 'Footer', 'Assistant', 'BusinessNav', 'AppCard', 'TileGrid', 'DoctorNav', 'CitizenNav', 'EdSign', 'EdData', 'EdArm', 'XlsxKit', 'EdDocView', 'ArmHeader', 'ArmNav', 'ArmNotifications', 'Table', 'FileUpload', 'Dropdown', 'DatePicker', 'Toast', 'EpzView', 'EpzAmbulatory', 'EpzDiary', 'EpicrisisView', 'FamilyData', 'HcData', 'ChildEpzData', 'AttachData', 'CitizenBell',
     'HomeData', 'PortalHeader', 'PortalFooter', 'SearchBox', 'AiPanel', 'HomeFaq', 'HomeNews', 'Splash', 'ThemeKit', 'HomeArt', 'HomeBanners', 'HomeAssist',
-    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'NpaBase', 'AuthAside', 'AuthArt1', 'AuthArt2', 'AuthArt3', 'AuthArt4', 'AuthArt5', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile', 'NavUser', 'PriceCardData' ] },
+    'HealthRoute', 'LifePath', 'LifeStagesData', 'HelpCenter', 'NpaBase', 'AuthAside', 'EcpPicker', 'ServiceKinds', 'OrgRepData', 'OrgReportsNav', 'GosReestrData', 'GrArmCard', 'RepFormsSchema', 'RepFormsData', 'RepFormsUi', 'RepRoute', 'RepNav', 'UserProfile', 'NavUser', 'PriceCardData' ] },
 ];
 
 // «Что нового» на стартовой странице выгрузки — обновлять при каждой сборке для коллег
 const NEWS = [
-  ['Вход.dc.html', 'Страница входа как на eGov (25.12): QR-код eGov Mobile сразу на странице, ниже — «Войти с ЭЦП»; «Вход» и «Регистрация» в новой светлой гамме главной, слева — врачи с её первого экрана; нажмите на код — имитация сканирования'],
+  ['Вход.dc.html', 'Страница входа как на eGov (25.12): QR-код eGov Mobile сразу на странице, ниже — «Войти с ЭЦП»; «Вход» и «Регистрация» в новой светлой гамме главной, слева — 3D-композиция по референсу аналитика: блок с крестом, карта пациента, щит, стетоскоп; нажмите на код — имитация сканирования'],
   ['Администрирование отчётности.dc.html', 'Администрирование отчётности (22.12): вход первого руководителя → «Администрирование» — реестр форм организации, «Выбрать отчётные формы», назначение исполнителя и проверяющего по одной форме или сразу по нескольким, замена с подтверждением'],
   ['АРМ НЦЭЛС.dc.html#ls/7240263', 'Регистрация цены после демо (17.12): АРМ НЦЭЛС → «Сведения о заявителе» — производитель, владелец РУ, доверенное лицо с документами; цена ЛС как на портале; референтные страны; МИ РК — закуп ЕД; «Шаги» → «Действия». Мастер заявителя — таблицы как в Excel'],
   ['АРМ НЦЭЛС.dc.html#ls/7240221', 'Сворачиваемый ход рассмотрения (17.12): АРМ НЦЭЛС → карточка заявки — блок этапов и «Назначено на» сворачивается в одну строку (шкала этапов, исполнитель, срок, «Принять решение»), выбор запоминается для всех заявок'],
