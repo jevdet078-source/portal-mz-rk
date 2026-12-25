@@ -42,7 +42,7 @@ async function open(file, { hash = '', w = 1440, h = 900, ls = null } = {}) {
 // 1) все страницы и компоненты
 const files = readdirSync(dir).filter((f) => f.endsWith('.dc.html')).sort((a, b) => a.localeCompare(b, 'ru'));
 // невизуальные и всплывающие компоненты: открытые сами по себе пустые, внутри страниц работают
-const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|XlsxKit|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData|PriceCardData)\.dc\.html$/;
+const NONVISUAL = /^(HomeData|HomeArt|LifeStagesData|OrgRepData|RepFormsSchema|RepFormsData|RepFormsUi|RepRoute|RepNav|EdData|FamilyData|ChildEpzData|AttachData|Splash|ThemeKit|AiPanel|Toast|ServiceKinds|Assistant|EcpPicker|EdArm|XlsxKit|EdDocView|EdSign|HomeBanners|SearchBox|CitizenBell|AppCard|TileGrid|GosReestrData|GrArmCard|HcData|PriceCardData|AuthArt\d)\.dc\.html$/;
 // PART=1/4 … 4/4 — страницы частями, в параллельных процессах; сценарии тогда отдельно: SKIP_PAGES=1
 const part = process.env.PART ? process.env.PART.split('/').map(Number) : null;
 let ok = 0, seen = 0;
