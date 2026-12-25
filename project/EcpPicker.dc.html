@@ -14,7 +14,8 @@
   ГБД, ошибки внешних систем).
 
   Протокол (события window):
-    'mp-ecp-open'    ← страница просит открыть окно
+    'mp-ecp-open'    ← страница просит открыть окно; detail.via = 'qr' — вход через eGov Mobile
+                       (вместо NCALayer подпись ставят в приложении: другая подсказка, нет ошибки NCALayer)
     'mp-ecp-select'  → detail = объект сертификата (см. CERTS ниже)
     'mp-ecp-cancel'  → окно закрыто без выбора
 
@@ -51,7 +52,7 @@
           <div style="width:40px;height:40px;border-radius:10px;background:var(--primary-lighter);display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-key-2-line" style="font-size:20px;color:var(--primary);"></i></div>
           <div style="flex:1;min-width:0;">
             <div id="ecp-title" style="font-size:16px;font-weight:600;line-height:24px;color:var(--n900);">Выберите сертификат ЭЦП</div>
-            <div style="font-size:13px;line-height:1.5;color:var(--n500);margin-top:2px;">В рабочей версии откроется окно NCALayer. В прототипе выберите тестовый сертификат — от него зависит сценарий.</div>
+            <div style="font-size:13px;line-height:1.5;color:var(--n500);margin-top:2px;">{{ realHint }} В прототипе выберите тестовый сертификат — от него зависит сценарий.</div>
           </div>
           <button autoFocus class="ecp-btn" onClick="{{ cancel }}" aria-label="Закрыть" style="width:32px;height:32px;border:none;border-radius:8px;background:transparent;color:var(--n400);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;"><i class="ri-close-line" style="font-size:20px;"></i></button>
         </div>
@@ -154,14 +155,14 @@ const SEED = {
 };
 
 class Component extends DCLogic {
-  state = { open:false, showErr:false, resetDone:false };
+  state = { open:false, via:'ecp', showErr:false, resetDone:false };
   componentDidMount(){
     try {
       const cur = JSON.parse(localStorage.getItem('mp-users') || 'null');
       if(!cur) localStorage.setItem('mp-users', JSON.stringify(SEED));
       else if(Object.keys(SEED).some(k => !cur[k])){ Object.keys(SEED).forEach(k => { if(!cur[k]) cur[k] = SEED[k]; }); localStorage.setItem('mp-users', JSON.stringify(cur)); }
     } catch(e){}
-    this._onOpen = () => this.setState({ open:true, resetDone:false });
+    this._onOpen = (e) => this.setState({ open:true, via:(e && e.detail && e.detail.via) || 'ecp', resetDone:false });
     window.addEventListener('mp-ecp-open', this._onOpen);
   }
   componentWillUnmount(){ window.removeEventListener('mp-ecp-open', this._onOpen); }
@@ -202,10 +203,11 @@ class Component extends DCLogic {
         toggleLabel: expanded ? 'Свернуть' : 'Показать',
         toggleIcon: expanded ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line',
         onToggle:()=>this.setState({ showErr:!s.showErr }),
-        items: CERTS.filter(c => c.group === g.id).map(item) };
+        items: CERTS.filter(c => c.group === g.id && !(s.via === 'qr' && c.certErr === 'ncalayer')).map(item) };
     });
     return {
       open: s.open, groups,
+      realHint: s.via === 'qr' ? 'В рабочей версии вход подписывают в приложении eGov Mobile.' : 'В рабочей версии откроется окно NCALayer.',
       cancel:()=>this.cancel(),
       onKey:(e)=>{ if(e.key === 'Escape') this.cancel(); },
       resetLabel: s.resetDone ? 'Тестовые данные сброшены' : 'Сбросить тестовые данные',
